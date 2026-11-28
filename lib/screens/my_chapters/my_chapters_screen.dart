@@ -787,11 +787,11 @@ class _MyChaptersScreenState extends State<MyChaptersScreen> {
                     color: const Color(0xFF00875A),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 20),
-                      SizedBox(width: 8),
+                      const Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 20),
+                      const SizedBox(width: 8),
                       Text(
                         (item['record_url'] != null && item['record_url'].toString().isNotEmpty)
                             ? 'الاستماع لتسجيل الحلقة 🎧'

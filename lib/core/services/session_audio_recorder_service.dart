@@ -71,7 +71,7 @@ class SessionAudioRecorderService {
     if (!_isRecording || dataLength <= 0 || _sink == null) return;
 
     if (!_formatCaptured) {
-      final sr = param.sampleRate.value;
+      final sr = _sampleRateToHz(param.sampleRate);
       if (sr > 0) _sampleRate = sr;
       _channels = param.channel == ZegoAudioChannel.Stereo ? 2 : 1;
       _formatCaptured = true;
@@ -173,6 +173,27 @@ class SessionAudioRecorderService {
     await deleteLocalFile(_outputWavPath);
     _rawPcmPath = null;
     _outputWavPath = null;
+  }
+
+  int _sampleRateToHz(ZegoAudioSampleRate rate) {
+    switch (rate) {
+      case ZegoAudioSampleRate.SampleRate8K:
+        return 8000;
+      case ZegoAudioSampleRate.SampleRate16K:
+        return 16000;
+      case ZegoAudioSampleRate.SampleRate22K:
+        return 22050;
+      case ZegoAudioSampleRate.SampleRate24K:
+        return 24000;
+      case ZegoAudioSampleRate.SampleRate32K:
+        return 32000;
+      case ZegoAudioSampleRate.SampleRate44K:
+        return 44100;
+      case ZegoAudioSampleRate.SampleRate48K:
+        return 48000;
+      case ZegoAudioSampleRate.Unknown:
+        return 16000;
+    }
   }
 
   Future<void> deleteLocalFile(String? path) async {
