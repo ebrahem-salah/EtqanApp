@@ -24,6 +24,7 @@ import '../sections/14_muslim_woman/muslim_woman_screen.dart';
 import '../sections/15_imams/imams_hub_screen.dart';
 import '../sections/16_volunteers/volunteers_expanded_screen.dart';
 import 'section_circles_screen.dart';
+import 'review_parts_screen.dart';
 import '../../core/constants/category_mapping.dart';
 import '../../core/utils/app_feedback.dart';
 
@@ -71,8 +72,8 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
       'subs': [
         {'title': 'الحفظ (الصغار)', 'icon': '👦', 'desc': 'تحفيظ متدرج للناشئة والأشبال مع المتابعة'},
         {'title': 'الحفظ (الكبار)', 'icon': '👨', 'desc': 'مسارات الحفظ المتقن والخطط المرنة للكبار'},
-        {'title': 'المراجعة (ثلاثون جزء)', 'icon': '🔁', 'desc': 'تثبيت الأجزاء وتسميع كامل المصحف'},
-        {'title': 'المراجعة (فمي بشوق)', 'icon': '🌟', 'desc': 'تقسيم الأحزاب بالسنة النبوية الشريفة'},
+        {'title': 'المراجعة (ثلاثون جزء)', 'icon': '🔁', 'desc': 'تثبيت الـ 30 جزءاً بدخول وتشغيل فوري بضغطة واحدة'},
+        {'title': 'المراجعة (فمي بشوق)', 'icon': '🌟', 'desc': '7 أحزاب: من الفاتحة إلى الناس بتحزيب الصحابة وتشغيل فوري'},
         {'title': 'التجويد ومخارج الحروف', 'icon': '🎙️', 'desc': 'ضبط الأحكام والتطبيق العملي الدقيق'},
         {'title': 'المدارسة والتدبر', 'icon': '💡', 'desc': 'مدارسة آيات الكتاب وفهم مقاصدها'},
         {'title': 'المقرأة الجماعية', 'icon': '👥', 'desc': 'تصحيح جماعي مباشر مع كبار الشيوخ'},
@@ -301,6 +302,28 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
         );
         return;
       }
+    }
+
+    if (subTitle == 'المراجعة (ثلاثون جزء)' || subTitle == 'المراجعة (30 جزء)') {
+      Navigator.of(context)
+          .push(
+            MaterialPageRoute(
+              builder: (_) => const ReviewPartsScreen(mode: ReviewDivisionMode.thirtyJuz),
+            ),
+          )
+          .then((_) => _loadLiveClasses());
+      return;
+    }
+
+    if (subTitle == 'المراجعة (فمي بشوق)' || subTitle == 'فمي بشوق') {
+      Navigator.of(context)
+          .push(
+            MaterialPageRoute(
+              builder: (_) => const ReviewPartsScreen(mode: ReviewDivisionMode.famiBishawq),
+            ),
+          )
+          .then((_) => _loadLiveClasses());
+      return;
     }
 
     Navigator.of(context)

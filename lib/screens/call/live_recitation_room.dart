@@ -25,6 +25,7 @@ class LiveRecitationRoom extends StatefulWidget {
   final String circleTitle;
   final bool isSheikh;
   final bool isRecorded;
+  final bool autoStartCall;
   final int? classRoomId;
   final String? sheikhName;
   final int? subscribersCount;
@@ -36,6 +37,7 @@ class LiveRecitationRoom extends StatefulWidget {
     required this.circleTitle,
     this.isSheikh = false,
     this.isRecorded = false,
+    this.autoStartCall = false,
     this.classRoomId,
     this.sheikhName,
     this.subscribersCount,
@@ -2397,6 +2399,8 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
         });
         if (loginRes.errorCode != 0) {
           AppFeedback.showError(context, 'دخول غرفة Zego', 'كود الخطأ: ${loginRes.errorCode}');
+        } else if (widget.autoStartCall && !_isCallStarted) {
+          await _startCallPublish(video: false);
         }
       }
     } catch (e) {

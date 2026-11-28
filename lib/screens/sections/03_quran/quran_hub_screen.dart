@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/category_mapping.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/app_feedback.dart';
 import '../../../models/user_model.dart';
 import '../../../providers/auth_provider.dart';
 import '../../call/live_recitation_room.dart';
+import '../../chapters/review_parts_screen.dart';
 import '../dialogs/create_section_session_dialog.dart';
 
 class QuranHubScreen extends StatefulWidget {
@@ -48,13 +50,13 @@ class _QuranHubScreenState extends State<QuranHubScreen> {
       'title': 'المراجعة (ثلاثون جزء)',
       'icon': '🔄',
       'badge': 'تثبيت الحفظ',
-      'desc': 'مسار مراجعة وتثبيت القرآن الكريم كاملاً مقسماً على الأجزاء الثلاثين.',
+      'desc': 'مسار مراجعة وتثبيت القرآن الكريم كاملاً مقسماً على الأجزاء الثلاثين بتشغيل فوري.',
     },
     {
       'title': 'المراجعة (فمي بشوق)',
       'icon': '✨',
       'badge': 'التحزيب النبوي',
-      'desc': 'المراجعة الأسبوعية على طريقة الصحابة (فمي بشوق): الفاتحة، المائدة، يونس، بني إسرائيل، الشعراء، الصافات، والمفصل.',
+      'desc': '7 أحزاب: من الفاتحة للنساء، المائدة للتوبة، يونس للنحل، الإسراء للفرقان، الشعراء ليس، الصافات للحجرات، ق للناس.',
     },
     {
       'title': 'التجويد',
@@ -108,7 +110,7 @@ class _QuranHubScreenState extends State<QuranHubScreen> {
 
   Future<void> _loadLiveBackendCircles() async {
     try {
-      final res = await _apiClient.getClasses();
+      final res = await _apiClient.getClasses(perPage: 100);
       if (res.statusCode == 200 && res.data != null) {
         final List items = res.data['data'] ?? [];
         if (items.isNotEmpty) {
@@ -131,6 +133,7 @@ class _QuranHubScreenState extends State<QuranHubScreen> {
               'isLive': isOngoing,
               'viewers': item['views_count'] ?? 0,
               'description': item['description']?.toString() ?? '',
+              'raw': item,
             };
           }).toList();
 
@@ -156,6 +159,11 @@ class _QuranHubScreenState extends State<QuranHubScreen> {
     final isSheikhOrSupervisor = (auth.currentUser?.role ?? UserRole.student) != UserRole.student;
     final filteredCircles = _circles.where((c) {
       if (_selectedSub == 'الكل') return true;
+      final raw = c['raw'];
+      if (raw is Map<String, dynamic> &&
+          CategoryMapping.matchesClass(raw, mainSection: 'القرآن الكريم', subSection: _selectedSub)) {
+        return true;
+      }
       final cSub = c['sub']?.toString() ?? '';
       return cSub == _selectedSub ||
           _selectedSub.contains(cSub) ||
@@ -245,6 +253,8 @@ class _QuranHubScreenState extends State<QuranHubScreen> {
           if (_selectedSub != 'الكل') ...[
             Builder(builder: (context) {
               final currentSub = _subSections.firstWhere((s) => s['title'] == _selectedSub, orElse: () => _subSections.first);
+              final bool isThirtyJuz = _selectedSub == 'المراجعة (ثلاثون جزء)';
+              final bool isFami = _selectedSub == 'المراجعة (فمي بشوق)';
               return Container(
                 margin: const EdgeInsets.fromLTRB(14, 12, 14, 0),
                 padding: const EdgeInsets.all(12),
@@ -253,25 +263,61 @@ class _QuranHubScreenState extends State<QuranHubScreen> {
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: const Color(0xFFC8E6C9)),
                 ),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(currentSub['icon'], style: const TextStyle(fontSize: 24)),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            currentSub['title'],
-                            style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF00875A)),
+                    Row(
+                      children: [
+                        Text(currentSub['icon'], style: const TextStyle(fontSize: 24)),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                currentSub['title'],
+                                style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF00875A)),
+                              ),
+                              Text(
+                                currentSub['desc'],
+                                style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.grey.shade700),
+                              ),
+                            ],
                           ),
-                          Text(
-                            currentSub['desc'],
-                            style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.grey.shade700),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
+                    if (isThirtyJuz || isFami) ...[
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        height: 42,
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF00875A),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => ReviewPartsScreen(
+                                  mode: isThirtyJuz
+                                      ? ReviewDivisionMode.thirtyJuz
+                                      : ReviewDivisionMode.famiBishawq,
+                                ),
+                              ),
+                            ).then((_) => _loadLiveBackendCircles());
+                          },
+                          icon: const Icon(Icons.flash_on_rounded, size: 18),
+                          label: Text(
+                            isThirtyJuz
+                                ? 'عرض الـ 30 جزءاً والتشغيل الفوري'
+                                : 'عرض أحزاب فمي بشوق (7 أجزاء) والتشغيل الفوري',
+                            style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 12.5),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               );

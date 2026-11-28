@@ -194,10 +194,11 @@ class ApiClient {
   // ================= 4. CLASSES & RECITATION CIRCLES =================
 
   /// List available classes / circles
-  Future<Response> getClasses({int? categoryId, int page = 1}) async {
+  Future<Response> getClasses({int? categoryId, int page = 1, int? perPage}) async {
     return await dio.get('/classes', queryParameters: {
       if (categoryId != null) 'category_id': categoryId,
       'page': page,
+      if (perPage != null) 'per_page': perPage,
     });
   }
 
@@ -213,6 +214,7 @@ class ApiClient {
     bool isPrivate = false,
     bool allowRecording = false,
     String? imageUrl,
+    String? status,
   }) async {
     final targetCatId = subCategoryId ?? categoryId;
     return await dio.post('/classes', data: {
@@ -221,6 +223,7 @@ class ApiClient {
       if (subCategoryId != null) 'sub_category_id': subCategoryId,
       'start_time': startTime,
       'starts_at': startTime,
+      if (status != null) 'status': status,
       'capacity': maxStudents,
       'max_students': maxStudents,
       'type': type,
