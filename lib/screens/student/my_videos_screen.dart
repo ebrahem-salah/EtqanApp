@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
+import '../../core/services/user_videos_service.dart';
+import '../../core/utils/app_feedback.dart';
+import '../../providers/auth_provider.dart';
 import '../home/add_video_screen.dart';
 
 class MyVideosScreen extends StatefulWidget {
@@ -13,6 +17,7 @@ class MyVideosScreen extends StatefulWidget {
 class _MyVideosScreenState extends State<MyVideosScreen> {
   final ApiClient _apiClient = ApiClient();
   bool _isLoading = false;
+  int? _deletingVideoId;
   List<Map<String, dynamic>> _videos = [];
 
   @override
@@ -27,34 +32,99 @@ class _MyVideosScreenState extends State<MyVideosScreen> {
       dynamic res;
       try {
         res = await _apiClient.getMyVideos();
-      } catch (_) {
-        res = await _apiClient.getUserVideos(1);
+      } catch (e) {
+        final uid = Provider.of<AuthProvider>(context, listen: false).currentUser?.id;
+        if (uid != null) {
+          res = await _apiClient.getUserVideos(uid);
+        } else {
+          rethrow;
+        }
       }
       if (res != null && res.statusCode == 200 && res.data != null) {
         final List items = res.data['data'] ?? [];
-        if (items.isNotEmpty) {
-          _videos = items.map<Map<String, dynamic>>((v) => {
-            'id': v['id'],
-            'title': v['description'] ?? v['title'] ?? 'مقطع تلاوة قرآنية',
-            'video_url': v['video_url'] ?? '',
-            'views_count': v['views_count'] ?? 0,
-            'likes_count': v['likes_count'] ?? 0,
-          }).toList();
-        } else {
-          _videos = [];
-        }
+        _videos = items.map<Map<String, dynamic>>((v) => {
+          'id': v['id'],
+          'title': v['description'] ?? v['title'] ?? 'مقطع تلاوة قرآنية',
+          'video_url': v['video_url'] ?? '',
+          'views_count': v['views_count'] ?? 0,
+          'likes_count': v['likes_count'] ?? 0,
+        }).toList();
       }
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.showError(context, 'تحميل فيديوهاتك من السيرفر', e);
+      }
+    }
 
     if (mounted) {
       setState(() => _isLoading = false);
     }
   }
 
+  Future<void> _confirmAndDeleteVideo(Map<String, dynamic> vid) async {
+    final int? videoId = vid['id'] is int ? vid['id'] as int : int.tryParse('${vid['id']}');
+    if (videoId == null) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'حذف الفيديو',
+          textAlign: TextAlign.right,
+          style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold),
+        ),
+        content: Text(
+          'هل أنت متأكد من حذف فيديو "${vid['title']}" نهائياً من السيرفر؟',
+          textAlign: TextAlign.right,
+          style: const TextStyle(fontFamily: 'Dubai'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('إلغاء', style: TextStyle(fontFamily: 'Dubai', color: Colors.grey)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('حذف نهائياً', style: TextStyle(fontFamily: 'Dubai', color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _deletingVideoId = videoId);
+    try {
+      final res = await _apiClient.deleteVideo(videoId);
+      if (res.statusCode == 200 || res.statusCode == 204) {
+        if (mounted) {
+          setState(() {
+            _videos.removeWhere((item) => '${item['id']}' == '$videoId');
+          });
+          UserVideosService.instance.notifyChanged();
+          AppFeedback.showSuccess(context, 'تم حذف الفيديو من السيرفر بنجاح');
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.showError(context, 'حذف الفيديو من السيرفر', e);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _deletingVideoId = null);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFFCFBE8), // الخلفية الكريمية الرسمية
+      backgroundColor: const Color(0xFFFCFBE8),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -86,6 +156,31 @@ class _MyVideosScreenState extends State<MyVideosScreen> {
             color: Color(0xFF191919),
           ),
         ),
+        actions: [
+          Container(
+            margin: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: const Color(0xFF00875A),
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.06),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: IconButton(
+              tooltip: 'إضافة فيديو جديد',
+              icon: const Icon(Icons.add, size: 20, color: Colors.white),
+              onPressed: () {
+                Navigator.of(context)
+                    .push(MaterialPageRoute(builder: (_) => const AddVideoScreen()))
+                    .then((_) => _loadVideos());
+              },
+            ),
+          ),
+        ],
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
@@ -95,7 +190,6 @@ class _MyVideosScreenState extends State<MyVideosScreen> {
     );
   }
 
-  // Empty state matching screenshot (media_1795163260315_1dec15cd.png)
   Widget _buildEmptyState() {
     return Column(
       children: [
@@ -160,60 +254,106 @@ class _MyVideosScreenState extends State<MyVideosScreen> {
   }
 
   Widget _buildVideosGrid() {
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
-      ),
-      child: GridView.builder(
-        padding: const EdgeInsets.all(16),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          childAspectRatio: 0.7,
+    return RefreshIndicator(
+      color: const Color(0xFF00875A),
+      onRefresh: _loadVideos,
+      child: Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
         ),
-        itemCount: _videos.length,
-        itemBuilder: (context, index) {
-          final vid = _videos[index];
-          return Container(
-            decoration: BoxDecoration(
-              color: Colors.black87,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Stack(
-              children: [
-                const Center(
-                  child: Icon(Icons.play_circle_outline, size: 48, color: Colors.white),
-                ),
-                Positioned(
-                  bottom: 8,
-                  right: 8,
-                  left: 8,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        vid['title'],
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+        child: GridView.builder(
+          padding: const EdgeInsets.all(16),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            childAspectRatio: 0.72,
+          ),
+          itemCount: _videos.length,
+          itemBuilder: (context, index) {
+            final vid = _videos[index];
+            final int? vidId = vid['id'] is int ? vid['id'] as int : int.tryParse('${vid['id']}');
+            final isDeleting = _deletingVideoId != null && _deletingVideoId == vidId;
+
+            return Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFF1A221E),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Stack(
+                children: [
+                  const Center(
+                    child: Icon(Icons.play_circle_outline, size: 48, color: Colors.white70),
+                  ),
+                  Positioned(
+                    top: 8,
+                    left: 8,
+                    child: GestureDetector(
+                      onTap: isDeleting ? null : () => _confirmAndDeleteVideo(vid),
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: Colors.red.shade700.withOpacity(0.9),
+                          shape: BoxShape.circle,
+                        ),
+                        child: isDeleting
+                            ? const Padding(
+                                padding: EdgeInsets.all(8.0),
+                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                              )
+                            : const Icon(Icons.delete_outline_rounded, size: 18, color: Colors.white),
                       ),
-                      Row(
+                    ),
+                  ),
+                  Positioned(
+                    bottom: 8,
+                    right: 8,
+                    left: 8,
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.45),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          const Icon(Icons.favorite, size: 12, color: Colors.redAccent),
-                          const SizedBox(width: 4),
-                          Text('${vid['likes_count']}', style: const TextStyle(color: Colors.white, fontSize: 10)),
+                          Text(
+                            vid['title'] ?? '',
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(
+                              fontFamily: 'Dubai',
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              Text(
+                                '${vid['likes_count']}',
+                                style: const TextStyle(color: Colors.white70, fontSize: 11),
+                              ),
+                              const SizedBox(width: 4),
+                              const Icon(Icons.favorite, size: 13, color: Colors.redAccent),
+                            ],
+                          ),
                         ],
                       ),
-                    ],
+                    ),
                   ),
-                ),
-              ],
-            ),
-          );
-        },
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }

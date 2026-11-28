@@ -172,12 +172,8 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
       }
     }
 
-    // 2. Fetch locally added user videos (especially YouTube links and local uploads)
+    // 2. Clear legacy local video cache and fetch videos strictly from server
     await UserVideosService.instance.init();
-    final userVideos = UserVideosService.instance.videos;
-    for (final uv in userVideos) {
-      combined.add(Map<String, dynamic>.from(uv));
-    }
 
     try {
       final res = await _apiClient.getVideos();
@@ -186,9 +182,17 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
         if (items.isNotEmpty) {
           final liveReels = items.map<Map<String, dynamic>>((item) {
             final user = item['user'] ?? {};
+            final videoUrl = (item['video_url'] ?? '').toString();
+            final ytId = UserVideosService.instance.extractYouTubeId(videoUrl);
             return {
               'id': item['id'] ?? 1,
+              'user_id': item['user_id'] ?? user['id'],
               'isLive': false,
+              'isYouTube': ytId != null,
+              'youtubeId': ytId,
+              'thumbnail': ytId != null
+                  ? 'https://img.youtube.com/vi/$ytId/hqdefault.jpg'
+                  : null,
               'userName': user['name'] ?? 'مستخدم إتقان',
               'userRole': user['type'] == 'Sheikh' ? 'قارئ ومقرئ' : (user['is_volunteer'] == true ? 'متطوع' : 'طالب علم'),
               'isVolunteer': user['is_volunteer'] == true,
@@ -199,7 +203,7 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
               'comments': item['comments_count'] ?? 0,
               'shares': 1,
               'isLiked': item['is_liked'] == true,
-              'video_path': item['video_url'] ?? '',
+              'video_path': videoUrl,
             };
           }).toList();
           combined.addAll(liveReels);
@@ -215,6 +219,9 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
       setState(() {
         _reels.clear();
         _reels.addAll(combined);
+        if (_currentIndex >= _reels.length) {
+          _currentIndex = _reels.isEmpty ? 0 : _reels.length - 1;
+        }
         _isLoading = false;
       });
       final videoPaths = _reels
@@ -242,6 +249,70 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
       );
+    }
+  }
+
+  Future<void> _confirmAndDeleteReel(Map<String, dynamic> reel) async {
+    final int? videoId = reel['id'] is int ? reel['id'] as int : int.tryParse('${reel['id']}');
+    if (videoId == null) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'حذف الفيديو',
+          textAlign: TextAlign.right,
+          style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold),
+        ),
+        content: const Text(
+          'هل أنت متأكد من حذف هذا المقطع نهائياً من السيرفر؟',
+          textAlign: TextAlign.right,
+          style: TextStyle(fontFamily: 'Dubai'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('إلغاء', style: TextStyle(fontFamily: 'Dubai', color: Colors.grey)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('حذف', style: TextStyle(fontFamily: 'Dubai', color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final res = await _apiClient.deleteVideo(videoId);
+      if (res.statusCode == 200 || res.statusCode == 204) {
+        if (mounted) {
+          ReelsPreloadManager.instance.pauseAll();
+          setState(() {
+            _reels.removeWhere((r) => '${r['id']}' == '$videoId' && r['isLive'] != true);
+            if (_currentIndex >= _reels.length) {
+              _currentIndex = _reels.isEmpty ? 0 : _reels.length - 1;
+            }
+          });
+          final videoPaths = _reels
+              .map((r) => (r['isLive'] == true || r['isYouTube'] == true)
+                  ? ''
+                  : (r['video_path']?.toString() ?? ''))
+              .toList();
+          ReelsPreloadManager.instance.setVideos(videoPaths);
+          AppFeedback.showSuccess(context, 'تم حذف الفيديو من السيرفر بنجاح');
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.showError(context, 'حذف الفيديو من السيرفر', e);
+      }
     }
   }
 
@@ -519,6 +590,19 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                               );
                             },
                           ),
+                          if (reel['isLive'] != true &&
+                              reel['id'] is int &&
+                              Provider.of<AuthProvider>(context, listen: false).currentUser?.id != null &&
+                              '${reel['user_id'] ?? ''}' ==
+                                  '${Provider.of<AuthProvider>(context, listen: false).currentUser?.id}') ...[
+                            const SizedBox(height: 16),
+                            _buildActionIcon(
+                              icon: Icons.delete_outline_rounded,
+                              color: Colors.redAccent,
+                              label: 'حذف',
+                              onTap: () => _confirmAndDeleteReel(reel),
+                            ),
+                          ],
                         ],
                       ),
                     ),

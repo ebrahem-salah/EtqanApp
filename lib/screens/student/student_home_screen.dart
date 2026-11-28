@@ -507,7 +507,7 @@ class _MoreScreenPlaceholder extends StatelessWidget {
 
                     // رقم الإصدار
                     Text(
-                      'الاصدار v1.0.13',
+                      'الاصدار v1.0.14',
                       style: TextStyle(
                         fontFamily: 'Dubai',
                         fontSize: 13,

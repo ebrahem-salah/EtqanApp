@@ -11,6 +11,7 @@ import '../../core/network/api_client.dart';
 import '../../core/services/deep_link_service.dart';
 import '../../core/services/exam_lock_service.dart';
 import '../../core/services/zego_cloud_service.dart';
+import '../../core/services/session_audio_recorder_service.dart';
 import '../../core/services/reels_preload_manager.dart';
 import '../../core/services/user_chapters_service.dart';
 import '../../core/utils/app_feedback.dart';
@@ -66,10 +67,15 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
   int _callSeconds = 2; // عداد المكالمة الحية (00:02)
   int _chapterMinutes = 2; // مدة الحلقة (02:25)
 
-  // Recording State (حفظ وقائع الحلقة للأرشيف)
+  // Recording State (تسجيل الصوت المختلط للشيخ والطلاب ورفعه للسيرفر)
   bool _isRecording = false;
+  bool _isRecordingBusy = false;
+  bool _allowRecordingAuto = false;
   int _recordedSeconds = 0;
   Timer? _recordTimer;
+  String? _pendingRecordingPath;
+  String? _uploadedRecordUrl;
+  final SessionAudioRecorderService _audioRecorder = SessionAudioRecorderService();
   final ApiClient _apiClient = ApiClient();
 
   Widget? _localVideoWidget;
@@ -136,6 +142,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _allowRecordingAuto = widget.isRecorded;
     ReelsPreloadManager.instance.pauseAll();
     _applyAutoPresetForCircleText(widget.circleTitle);
     _initUserName();
@@ -297,6 +304,9 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
             if (data['capacity'] != null) {
               _capacity = int.tryParse('${data['capacity']}') ?? _capacity;
             }
+            if (data['allow_recording'] == true) {
+              _allowRecordingAuto = true;
+            }
           });
         }
       }
@@ -434,36 +444,42 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
     super.dispose();
   }
 
-  void _toggleRecording() {
-    setState(() {
-      _isRecording = !_isRecording;
-      if (_isRecording) {
-        _recordedSeconds = 0;
-        _recordTimer = Timer.periodic(const Duration(seconds: 1), (t) {
-          if (mounted) setState(() => _recordedSeconds++);
-        });
+  Future<void> _startMixedAudioRecording({bool silentIfNotReady = false}) async {
+    if (_isRecording || _isRecordingBusy) return;
+    if (!_isPublishing && _remoteStreams.isEmpty) {
+      if (!silentIfNotReady && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('⚠️ ابدأ المكالمة المباشرة أولاً ليتم التقاط الصوت المختلط', style: TextStyle(fontFamily: 'Dubai')),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+      return;
+    }
+
+    _isRecordingBusy = true;
+    try {
+      await _audioRecorder.startRecording(roomId: widget.roomId);
+      _recordTimer?.cancel();
+      _recordedSeconds = 0;
+      _recordTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() => _recordedSeconds++);
+      });
+      if (mounted) {
+        setState(() => _isRecording = true);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Row(
               children: [
                 Icon(Icons.fiber_manual_record, color: Colors.red, size: 18),
                 SizedBox(width: 8),
-                Text('جاري تسجيل وقائع الحلقة لحفظها في الأرشيف 🔴', style: TextStyle(fontFamily: 'Dubai')),
-              ],
-            ),
-            backgroundColor: Color(0xFF191919),
-            duration: Duration(seconds: 2),
-          ),
-        );
-      } else {
-        _recordTimer?.cancel();
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Row(
-              children: [
-                Icon(Icons.check_circle, color: Color(0xFF00875A), size: 18),
-                SizedBox(width: 8),
-                Text('تم حفظ التسجيل، وسيتاح للمشتركين بعد انتهاء الجلسة', style: TextStyle(fontFamily: 'Dubai')),
+                Expanded(
+                  child: Text(
+                    'جاري تسجيل صوت الحلقة المختلط (الشيخ + الطلاب) 🔴',
+                    style: TextStyle(fontFamily: 'Dubai'),
+                  ),
+                ),
               ],
             ),
             backgroundColor: Color(0xFF191919),
@@ -471,7 +487,193 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
           ),
         );
       }
-    });
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.showError(context, 'بدء تسجيل الصوت المختلط', e);
+      }
+    } finally {
+      _isRecordingBusy = false;
+    }
+  }
+
+  Future<String?> _stopMixedAudioRecording() async {
+    if (!_isRecording) return _pendingRecordingPath;
+    _recordTimer?.cancel();
+    if (mounted) setState(() => _isRecording = false);
+    final path = await _audioRecorder.stopRecording();
+    if (path != null) {
+      _pendingRecordingPath = path;
+    }
+    return path;
+  }
+
+  Future<String?> _uploadRecordingToServer({bool keepOpen = false}) async {
+    await _stopMixedAudioRecording();
+    final localPath = _pendingRecordingPath;
+    if (localPath == null || widget.classRoomId == null) {
+      return _uploadedRecordUrl ?? localPath;
+    }
+
+    double uploadProgress = 0.0;
+    void Function(void Function())? updateDialogState;
+    BuildContext? dialogCtx;
+
+    if (mounted && !keepOpen) {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => StatefulBuilder(
+          builder: (dCtx, setDlgState) {
+            dialogCtx = dCtx;
+            updateDialogState = setDlgState;
+            final pct = (uploadProgress * 100).clamp(0, 100).toInt();
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CircularProgressIndicator(color: Color(0xFF00875A)),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'جاري رفع تسجيل الحلقة الصوتية إلى السيرفر...',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 14),
+                  ),
+                  const SizedBox(height: 10),
+                  LinearProgressIndicator(
+                    value: uploadProgress > 0 ? uploadProgress : null,
+                    backgroundColor: Colors.grey.shade200,
+                    valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF00875A)),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '$pct%',
+                    style: const TextStyle(fontFamily: 'Dubai', fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF00875A)),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
+    }
+
+    try {
+      final res = await _apiClient.saveClassRecording(
+        widget.classRoomId!,
+        filePath: localPath,
+        keepOpen: keepOpen,
+        onProgress: (sent, total) {
+          if (total > 0) {
+            uploadProgress = sent / total;
+            updateDialogState?.call(() {});
+          }
+        },
+      );
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        final serverUrl = res.data?['data']?['record_url']?.toString();
+        if (serverUrl != null && serverUrl.isNotEmpty) {
+          _uploadedRecordUrl = serverUrl;
+        }
+        await _audioRecorder.deleteLocalFile(localPath);
+        _pendingRecordingPath = null;
+      }
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.showError(context, 'رفع تسجيل الحلقة للسيرفر', e);
+      }
+    } finally {
+      if (dialogCtx != null && dialogCtx!.mounted) {
+        Navigator.of(dialogCtx!).pop();
+      }
+    }
+    return _uploadedRecordUrl ?? _pendingRecordingPath;
+  }
+
+  Future<void> _completeAndEndSession() async {
+    await _stopMixedAudioRecording();
+
+    if (widget.classRoomId != null) {
+      try {
+        await _apiClient.endClass(
+          widget.classRoomId!,
+          recordUrl: _uploadedRecordUrl,
+        );
+      } catch (_) {}
+    }
+
+    final finalRecordUrl = await _uploadRecordingToServer(keepOpen: false);
+
+    await UserChaptersService.instance.endAndSaveChapter(
+      roomId: widget.roomId,
+      title: widget.circleTitle,
+      durationFormatted: _formatCallTimer(_callSeconds > 0 ? _callSeconds : 150),
+      recordUrl: finalRecordUrl,
+    );
+  }
+
+  Future<void> _toggleRecording() async {
+    if (_isRecordingBusy) return;
+    if (!_isRecording) {
+      await _startMixedAudioRecording();
+      return;
+    }
+
+    _isRecordingBusy = true;
+    try {
+      final path = await _stopMixedAudioRecording();
+      if (!mounted) return;
+      if (path == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('⚠️ لم يتم التقاط بيانات صوتية كافية أثناء التسجيل', style: TextStyle(fontFamily: 'Dubai')),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        return;
+      }
+
+      if (widget.classRoomId != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('جاري رفع التسجيل الصوتي إلى السيرفر...', style: TextStyle(fontFamily: 'Dubai')),
+            backgroundColor: Color(0xFF191919),
+            duration: Duration(seconds: 2),
+          ),
+        );
+        final url = await _uploadRecordingToServer(keepOpen: true);
+        if (mounted && url != null && url.startsWith('http')) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Row(
+                children: [
+                  Icon(Icons.cloud_done_rounded, color: Color(0xFF00875A), size: 18),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'تم حفظ ورفع التسجيل على السيرفر، وسيتاح للمشتركين بعد انتهاء الحلقة',
+                      style: TextStyle(fontFamily: 'Dubai'),
+                    ),
+                  ),
+                ],
+              ),
+              backgroundColor: Color(0xFF191919),
+              duration: Duration(seconds: 3),
+            ),
+          );
+        }
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تم حفظ التسجيل مؤقتاً وسيتاح بعد انتهاء الجلسة', style: TextStyle(fontFamily: 'Dubai')),
+            backgroundColor: Color(0xFF191919),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+    } finally {
+      _isRecordingBusy = false;
+    }
   }
 
   List<Map<String, dynamic>> _getMergedParticipantsList() {
@@ -1705,19 +1907,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
               onPressed: () async {
                 Navigator.pop(ctx);
                 await _batchRecordUnmarkedAttendance(unmarkedStudents);
-                await UserChaptersService.instance.endAndSaveChapter(
-                  roomId: widget.roomId,
-                  title: widget.circleTitle,
-                  durationFormatted: _formatCallTimer(_callSeconds > 0 ? _callSeconds : 150),
-                );
-                if (widget.classRoomId != null) {
-                  try {
-                    await _apiClient.endClass(
-                      widget.classRoomId!,
-                      recordUrl: 'https://etqan.site/storage/recordings/sample_recitation.mp4',
-                    );
-                  } catch (_) {}
-                }
+                await _completeAndEndSession();
                 if (mounted) {
                   AppFeedback.showSuccess(
                     context,
@@ -1736,19 +1926,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00875A)),
               onPressed: () async {
                 Navigator.pop(ctx);
-                await UserChaptersService.instance.endAndSaveChapter(
-                  roomId: widget.roomId,
-                  title: widget.circleTitle,
-                  durationFormatted: _formatCallTimer(_callSeconds > 0 ? _callSeconds : 150),
-                );
-                if (widget.classRoomId != null) {
-                  try {
-                    await _apiClient.endClass(
-                      widget.classRoomId!,
-                      recordUrl: 'https://etqan.site/storage/recordings/sample_recitation.mp4',
-                    );
-                  } catch (_) {}
-                }
+                await _completeAndEndSession();
                 if (mounted) {
                   AppFeedback.showSuccess(
                     context,
@@ -1939,19 +2117,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                             ),
                             onPressed: () async {
                               Navigator.pop(bCtx);
-                              await UserChaptersService.instance.endAndSaveChapter(
-                                roomId: widget.roomId,
-                                title: widget.circleTitle,
-                                durationFormatted: _formatCallTimer(_callSeconds > 0 ? _callSeconds : 150),
-                              );
-                              if (widget.classRoomId != null) {
-                                try {
-                                  await _apiClient.endClass(
-                                    widget.classRoomId!,
-                                    recordUrl: 'https://etqan.site/storage/recordings/sample_recitation.mp4',
-                                  );
-                                } catch (_) {}
-                              }
+                              await _completeAndEndSession();
                               if (mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
@@ -1970,11 +2136,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                         TextButton(
                           onPressed: () async {
                             Navigator.pop(bCtx);
-                            await UserChaptersService.instance.endAndSaveChapter(
-                              roomId: widget.roomId,
-                              title: widget.circleTitle,
-                              durationFormatted: _formatCallTimer(_callSeconds > 0 ? _callSeconds : 150),
-                            );
+                            await _completeAndEndSession();
                             if (mounted) Navigator.pop(context);
                           },
                           child: const Text('تخطي وخروج', style: TextStyle(fontFamily: 'Dubai', color: Colors.grey, fontWeight: FontWeight.bold)),
@@ -2296,6 +2458,9 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
           video ? 'بدأ بث الفيديو والصوت في غرفة ${widget.roomId}' : 'بدأت المكالمة الصوتية في غرفة ${widget.roomId}',
         );
       }
+      if (widget.isSheikh && _allowRecordingAuto && !_isRecording) {
+        await _startMixedAudioRecording(silentIfNotReady: true);
+      }
     } catch (e) {
       if (mounted) {
         AppFeedback.showError(context, 'بدء المكالمة', e);
@@ -2304,6 +2469,12 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
   }
 
   Future<void> _stopCallPublish() async {
+    if (_isRecording) {
+      await _stopMixedAudioRecording();
+      if (widget.classRoomId != null && _pendingRecordingPath != null) {
+        await _uploadRecordingToServer(keepOpen: true);
+      }
+    }
     try {
       await ZegoExpressEngine.instance.stopPreview();
       if (_isPublishing) {
@@ -2330,6 +2501,13 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
       ZegoExpressEngine.onRoomUserUpdate = null;
       ZegoExpressEngine.onIMRecvBroadcastMessage = null;
       ZegoExpressEngine.onRemoteCameraStateUpdate = null;
+      ZegoExpressEngine.onMixedAudioData = null;
+      if (_audioRecorder.isRecording) {
+        final orphan = await _audioRecorder.stopRecording();
+        await _audioRecorder.deleteLocalFile(orphan);
+      } else {
+        await _audioRecorder.deleteLocalFile(_pendingRecordingPath);
+      }
       await ZegoExpressEngine.instance.stopPreview();
       if (_isPublishing) {
         await ZegoExpressEngine.instance.stopPublishingStream();
@@ -2847,6 +3025,27 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        if (_isRecording) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.red.shade700,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.fiber_manual_record, color: Colors.white, size: 8),
+                                const SizedBox(width: 3),
+                                Text(
+                                  'REC ${_formatCallTimer(_recordedSeconds)}',
+                                  style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
                         const Icon(Icons.people_alt_outlined, color: Color(0xFF00875A), size: 15),
                         const SizedBox(width: 4),
                         Flexible(

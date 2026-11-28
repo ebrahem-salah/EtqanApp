@@ -290,6 +290,11 @@ class ApiClient {
     return await dio.get('/my-videos');
   }
 
+  /// Delete one of the current user's uploaded videos on server
+  Future<Response> deleteVideo(int videoId) async {
+    return await dio.delete('/my-videos/$videoId');
+  }
+
   /// Get user videos
   Future<Response> getUserVideos(int userId) async {
     return await dio.get('/users/$userId/videos');
@@ -358,15 +363,34 @@ class ApiClient {
   }
 
   /// Upload or save class recording
-  Future<Response> saveClassRecording(int classId, {String? recordUrl, String? filePath}) async {
+  Future<Response> saveClassRecording(
+    int classId, {
+    String? recordUrl,
+    String? filePath,
+    bool keepOpen = false,
+    void Function(int sent, int total)? onProgress,
+  }) async {
     if (filePath != null) {
+      final fileName = filePath.split(RegExp(r'[/\\]')).last;
       final formData = FormData.fromMap({
-        'recording': await MultipartFile.fromFile(filePath, filename: 'session_$classId.mp4'),
+        'recording': await MultipartFile.fromFile(filePath, filename: fileName),
+        if (keepOpen) 'keep_open': 1,
       });
-      return await dio.post('/classes/$classId/recording', data: formData);
+      return await dio.post(
+        '/classes/$classId/recording',
+        data: formData,
+        onSendProgress: (sent, total) {
+          if (onProgress != null && total > 0) onProgress(sent, total);
+        },
+        options: Options(
+          sendTimeout: const Duration(minutes: 5),
+          receiveTimeout: const Duration(minutes: 5),
+        ),
+      );
     } else {
       return await dio.post('/classes/$classId/recording', data: {
         if (recordUrl != null) 'record_url': recordUrl,
+        if (keepOpen) 'keep_open': 1,
       });
     }
   }

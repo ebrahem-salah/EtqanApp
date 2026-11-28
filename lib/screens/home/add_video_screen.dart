@@ -213,18 +213,14 @@ class _AddVideoScreenState extends State<AddVideoScreen>
       serverError = AppFeedback.formatError(e);
     }
 
-    await UserVideosService.instance.saveVideo(
-      description: description,
-      videoUrl: url,
-    );
-
     if (mounted) {
       setState(() => _isUploading = false);
       if (syncedToServer) {
+        UserVideosService.instance.notifyChanged();
         _showSnack('🎉 تم نشر مقطع الفيديو للجميع على السيرفر بنجاح!');
         Navigator.pop(context, true);
       } else {
-        _showSnack('❌ فشل نشر الفيديو على السيرفر: ${serverError ?? "سبب غير معروف"} (حُفظ محلياً فقط)', isError: true);
+        _showSnack('❌ فشل نشر الفيديو على السيرفر: ${serverError ?? "سبب غير معروف"}', isError: true);
       }
     }
   }
@@ -256,19 +252,14 @@ class _AddVideoScreenState extends State<AddVideoScreen>
       uploadError = AppFeedback.formatError(e);
     }
 
-    await UserVideosService.instance.saveVideo(
-      description: description,
-      videoUrl: fileToUpload.path,
-      localFilePath: fileToUpload.path,
-    );
-
     if (mounted) {
       setState(() => _isUploading = false);
       if (syncedToServer) {
+        UserVideosService.instance.notifyChanged();
         _showSnack('🎉 تم رفع ونشر الفيديو للجميع على السيرفر بنجاح!');
         Navigator.pop(context, true);
       } else {
-        _showSnack('❌ فشل رفع الفيديو للسيرفر: ${uploadError ?? "سبب غير معروف"} (حُفظ محلياً فقط)', isError: true);
+        _showSnack('❌ فشل رفع الفيديو للسيرفر: ${uploadError ?? "سبب غير معروف"}', isError: true);
       }
     }
   }

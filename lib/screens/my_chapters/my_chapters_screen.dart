@@ -88,7 +88,7 @@ class _MyChaptersScreenState extends State<MyChaptersScreen> {
         final int? cid = c['id'] is int ? c['id'] as int : int.tryParse('${c['id']}');
         if (cid != null && !seenIds.add(cid)) continue;
 
-        final isFinished = c['is_finished'] == true || c['status'] == 'completed';
+        final isFinished = c['is_finished'] == true || c['status'] == 'completed' || c['status'] == 'finished';
         final sheikhObj = c['sheikh'] ?? c['creator']?['user'] ?? c['creator'];
         final rawSupervisor = sheikhObj?['name']?.toString() ?? c['supervisor']?['name']?.toString() ?? '';
         final supervisorName = (rawSupervisor.isNotEmpty && !rawSupervisor.contains('???'))
@@ -96,6 +96,12 @@ class _MyChaptersScreenState extends State<MyChaptersScreen> {
             : 'الشيخ المقرئ';
         final studentsCount = int.tryParse('${c['students_count'] ?? 0}') ?? 0;
         final capacity = int.tryParse('${c['capacity'] ?? c['max_students'] ?? 30}') ?? 30;
+        final rawRecUrl = c['record_url']?.toString();
+        final String? cleanRecUrl = (rawRecUrl != null &&
+                rawRecUrl.isNotEmpty &&
+                !rawRecUrl.contains('sample_recitation.mp4'))
+            ? rawRecUrl
+            : null;
 
         final mapItem = {
           'id': cid ?? 1,
@@ -107,6 +113,7 @@ class _MyChaptersScreenState extends State<MyChaptersScreen> {
           'capacity': capacity,
           'subscribers': '$capacity / $studentsCount',
           'avatar': sheikhObj?['avatar_url'] ?? c['image_url'],
+          'record_url': cleanRecUrl,
           'fromServer': true,
           'isCreator': isCreator,
         };
@@ -786,8 +793,10 @@ class _MyChaptersScreenState extends State<MyChaptersScreen> {
                       Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 20),
                       SizedBox(width: 8),
                       Text(
-                        'مشاهدة تسجيل الحلقة 🎬',
-                        style: TextStyle(
+                        (item['record_url'] != null && item['record_url'].toString().isNotEmpty)
+                            ? 'الاستماع لتسجيل الحلقة 🎧'
+                            : 'عرض سجل وملاحظات الحلقة 📋',
+                        style: const TextStyle(
                           fontFamily: 'Dubai',
                           fontSize: 14,
                           fontWeight: FontWeight.bold,

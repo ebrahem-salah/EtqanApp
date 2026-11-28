@@ -132,7 +132,11 @@ class UserChaptersService {
     chapter['is_finished'] = true;
     chapter['status'] = 'completed';
     chapter['duration'] = durationFormatted ?? '00:15:30';
-    chapter['record_url'] = recordUrl ?? 'https://backup.qurango.net/radio/tarteel';
+    if (recordUrl != null && recordUrl.isNotEmpty) {
+      chapter['record_url'] = recordUrl;
+    } else {
+      chapter.remove('record_url');
+    }
     chapter['saved_at'] = DateTime.now().toIso8601String();
 
     _finished.insert(0, chapter);

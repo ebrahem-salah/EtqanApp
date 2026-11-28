@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import '../../core/constants/app_colors.dart';
@@ -24,10 +25,12 @@ class _CircleReplayScreenState extends State<CircleReplayScreen>
 
   VideoPlayerController? _videoController;
   bool _isVideoInitialized = false;
+  bool _hasRecording = false;
+  String? _playerError;
   bool _isPlaying = false;
   double _playbackSpeed = 1.0;
   Duration _currentPosition = Duration.zero;
-  Duration _totalDuration = const Duration(minutes: 3);
+  Duration _totalDuration = Duration.zero;
 
   List<Map<String, dynamic>> _messages = [];
   List<Map<String, dynamic>> _participants = [];
@@ -44,33 +47,54 @@ class _CircleReplayScreenState extends State<CircleReplayScreen>
   }
 
   void _initPlayer() {
-    final String? recordUrl = widget.chapter['record_url'];
-    if (recordUrl != null && recordUrl.isNotEmpty && recordUrl.startsWith('http')) {
-      _videoController = VideoPlayerController.networkUrl(Uri.parse(recordUrl))
-        ..initialize().then((_) {
-          if (mounted) {
-            setState(() {
-              _isVideoInitialized = true;
-              _totalDuration = _videoController!.value.duration;
-            });
-            _videoController!.addListener(_onVideoUpdate);
-          }
-        }).catchError((_) {
-          _initMockPlayer();
-        });
-    } else {
-      _initMockPlayer();
-    }
-  }
-
-  void _initMockPlayer() {
-    // Mock simulation for recitation replay
-    if (mounted) {
+    final String? recordUrl = widget.chapter['record_url']?.toString();
+    if (recordUrl == null ||
+        recordUrl.isEmpty ||
+        recordUrl.contains('sample_recitation.mp4')) {
       setState(() {
-        _isVideoInitialized = true;
-        _totalDuration = const Duration(minutes: 3, seconds: 0);
+        _hasRecording = false;
+        _isVideoInitialized = false;
+        _playerError = null;
+        _totalDuration = Duration.zero;
       });
+      return;
     }
+
+    _hasRecording = true;
+    _playerError = null;
+    final VideoPlayerController controller;
+    if (recordUrl.startsWith('http://') || recordUrl.startsWith('https://')) {
+      controller = VideoPlayerController.networkUrl(Uri.parse(recordUrl));
+    } else if (File(recordUrl).existsSync()) {
+      controller = VideoPlayerController.file(File(recordUrl));
+    } else {
+      setState(() {
+        _hasRecording = false;
+        _isVideoInitialized = false;
+        _playerError = 'ملف التسجيل غير متاح على الجهاز أو السيرفر';
+      });
+      return;
+    }
+
+    _videoController?.dispose();
+    _videoController = controller
+      ..initialize().then((_) {
+        if (mounted) {
+          setState(() {
+            _isVideoInitialized = true;
+            _playerError = null;
+            _totalDuration = _videoController!.value.duration;
+          });
+          _videoController!.addListener(_onVideoUpdate);
+        }
+      }).catchError((_) {
+        if (mounted) {
+          setState(() {
+            _isVideoInitialized = false;
+            _playerError = 'تعذر تشغيل التسجيل الصوتي من السيرفر';
+          });
+        }
+      });
   }
 
   void _onVideoUpdate() {
@@ -177,16 +201,11 @@ class _CircleReplayScreenState extends State<CircleReplayScreen>
   }
 
   void _togglePlayPause() {
-    if (_videoController != null && _videoController!.value.isInitialized) {
-      if (_isPlaying) {
-        _videoController!.pause();
-      } else {
-        _videoController!.play();
-      }
+    if (_videoController == null || !_videoController!.value.isInitialized) return;
+    if (_isPlaying) {
+      _videoController!.pause();
     } else {
-      setState(() {
-        _isPlaying = !_isPlaying;
-      });
+      _videoController!.play();
     }
   }
 
@@ -279,22 +298,105 @@ class _CircleReplayScreenState extends State<CircleReplayScreen>
                 aspectRatio: 16 / 9,
                 child: Stack(
                   children: [
-                    // Video View or Clean Audio Recitation Background
-                    if (_videoController != null && _videoController!.value.isInitialized)
-                      VideoPlayer(_videoController!)
+                    // Video View, Audio Recitation Background, Loading, Error, or No Recording State
+                    if (_videoController != null &&
+                        _videoController!.value.isInitialized &&
+                        _videoController!.value.size.width > 0)
+                      Center(
+                        child: AspectRatio(
+                          aspectRatio: _videoController!.value.aspectRatio,
+                          child: VideoPlayer(_videoController!),
+                        ),
+                      )
+                    else if (!_hasRecording && _playerError == null)
+                      Container(
+                        color: const Color(0xFF1B2A22),
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: const Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.mic_off_outlined, color: Colors.white54, size: 36),
+                              SizedBox(height: 8),
+                              Text(
+                                'لم يُسجَّل مقطع صوتي لهذه الحلقة',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontFamily: 'Dubai',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              SizedBox(height: 4),
+                              Text(
+                                'يمكنك تصفح سجل المحادثة والملاحظات وتقييمات الشيخ بالأسفل',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.white60),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else if (_playerError != null)
+                      Container(
+                        color: const Color(0xFF261717),
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.error_outline, color: Colors.redAccent, size: 34),
+                              const SizedBox(height: 6),
+                              Text(
+                                _playerError!,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontFamily: 'Dubai', fontSize: 13, color: Colors.white),
+                              ),
+                              const SizedBox(height: 8),
+                              TextButton.icon(
+                                onPressed: _initPlayer,
+                                icon: const Icon(Icons.refresh, color: Color(0xFF00C48C), size: 18),
+                                label: const Text('إعادة المحاولة', style: TextStyle(fontFamily: 'Dubai', color: Color(0xFF00C48C))),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else if (!_isVideoInitialized)
+                      Container(
+                        color: const Color(0xFF1B2A22),
+                        child: const Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              CircularProgressIndicator(color: Color(0xFF00C48C)),
+                              SizedBox(height: 10),
+                              Text(
+                                'جاري تحميل تسجيل الحلقة...',
+                                style: TextStyle(fontFamily: 'Dubai', fontSize: 12, color: Colors.white70),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
                     else
                       Container(
                         color: const Color(0xFF1B2A22),
-                        child: const Align(
-                          alignment: Alignment(0, 0.56),
+                        child: Align(
+                          alignment: const Alignment(0, 0.56),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.graphic_eq_rounded, color: Color(0xFF00C48C), size: 18),
-                              SizedBox(width: 6),
+                              Icon(
+                                _isPlaying ? Icons.graphic_eq_rounded : Icons.headphones_rounded,
+                                color: const Color(0xFF00C48C),
+                                size: 20,
+                              ),
+                              const SizedBox(width: 6),
                               Text(
-                                'تسجيل تلاوة الجلسة',
-                                style: TextStyle(
+                                _isPlaying ? 'جاري تشغيل التسجيل الصوتي للحلقة...' : 'تسجيل صوتي للحلقة (الشيخ والطلاب)',
+                                style: const TextStyle(
                                   fontFamily: 'Dubai',
                                   fontSize: 13,
                                   fontWeight: FontWeight.bold,
@@ -307,136 +409,137 @@ class _CircleReplayScreenState extends State<CircleReplayScreen>
                       ),
 
                     // Top Bar inside Player: Speed Badge & Recorded Badge
-                    Positioned(
-                      top: 10,
-                      left: 12,
-                      right: 12,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          // Playback Speed Button
-                          GestureDetector(
-                            onTap: _changeSpeed,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: Colors.black54,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: Colors.white30),
-                              ),
-                              child: Text(
-                                '${_playbackSpeed}x',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
+                    if (_isVideoInitialized)
+                      Positioned(
+                        top: 10,
+                        left: 12,
+                        right: 12,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            // Playback Speed Button
+                            GestureDetector(
+                              onTap: _changeSpeed,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: Colors.black54,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: Colors.white30),
                                 ),
-                              ),
-                            ),
-                          ),
-
-                          // Red Recorded Badge
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: Colors.red.shade700,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'تسجيل محفوظ',
-                                  style: TextStyle(
-                                    fontFamily: 'Dubai',
+                                child: Text(
+                                  '${_playbackSpeed}x',
+                                  style: const TextStyle(
                                     color: Colors.white,
-                                    fontSize: 11,
+                                    fontSize: 12,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
-                                SizedBox(width: 4),
-                                Icon(Icons.fiber_manual_record, color: Colors.white, size: 10),
-                              ],
+                              ),
                             ),
-                          ),
-                        ],
+
+                            // Green/Red Recorded Badge
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF00875A),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'تسجيل صوتي محفوظ',
+                                    style: TextStyle(
+                                      fontFamily: 'Dubai',
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  SizedBox(width: 4),
+                                  Icon(Icons.mic_rounded, color: Colors.white, size: 12),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
 
                     // Central Play / Pause Button
-                    Center(
-                      child: GestureDetector(
-                        onTap: _togglePlayPause,
-                        child: Container(
-                          width: 58,
-                          height: 58,
-                          decoration: BoxDecoration(
-                            color: Colors.black.withOpacity(0.55),
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2),
-                          ),
-                          child: Icon(
-                            _isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                            color: Colors.white,
-                            size: 34,
+                    if (_isVideoInitialized)
+                      Center(
+                        child: GestureDetector(
+                          onTap: _togglePlayPause,
+                          child: Container(
+                            width: 58,
+                            height: 58,
+                            decoration: BoxDecoration(
+                              color: Colors.black.withOpacity(0.55),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 2),
+                            ),
+                            child: Icon(
+                              _isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                              color: Colors.white,
+                              size: 34,
+                            ),
                           ),
                         ),
                       ),
-                    ),
 
                     // Bottom Scrubber & Timestamps
-                    Positioned(
-                      bottom: 8,
-                      left: 12,
-                      right: 12,
-                      child: Row(
-                        children: [
-                          Text(
-                            _formatDuration(_currentPosition),
-                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: SliderTheme(
-                              data: SliderTheme.of(context).copyWith(
-                                trackHeight: 3,
-                                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                                overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
-                                activeTrackColor: const Color(0xFF00875A),
-                                inactiveTrackColor: Colors.white30,
-                                thumbColor: Colors.white,
-                              ),
-                              child: Slider(
-                                value: _currentPosition.inSeconds.toDouble().clamp(
-                                      0.0,
-                                      _totalDuration.inSeconds.toDouble() > 0
-                                          ? _totalDuration.inSeconds.toDouble()
-                                          : 1.0,
-                                    ),
-                                min: 0.0,
-                                max: _totalDuration.inSeconds.toDouble() > 0
-                                    ? _totalDuration.inSeconds.toDouble()
-                                    : 1.0,
-                                onChanged: (val) {
-                                  final newPos = Duration(seconds: val.toInt());
-                                  if (_videoController != null &&
-                                      _videoController!.value.isInitialized) {
-                                    _videoController!.seekTo(newPos);
-                                  } else {
-                                    setState(() => _currentPosition = newPos);
-                                  }
-                                },
+                    if (_isVideoInitialized)
+                      Positioned(
+                        bottom: 8,
+                        left: 12,
+                        right: 12,
+                        child: Row(
+                          children: [
+                            Text(
+                              _formatDuration(_currentPosition),
+                              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: SliderTheme(
+                                data: SliderTheme.of(context).copyWith(
+                                  trackHeight: 3,
+                                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+                                  overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
+                                  activeTrackColor: const Color(0xFF00875A),
+                                  inactiveTrackColor: Colors.white30,
+                                  thumbColor: Colors.white,
+                                ),
+                                child: Slider(
+                                  value: _currentPosition.inSeconds.toDouble().clamp(
+                                        0.0,
+                                        _totalDuration.inSeconds.toDouble() > 0
+                                            ? _totalDuration.inSeconds.toDouble()
+                                            : 1.0,
+                                      ),
+                                  min: 0.0,
+                                  max: _totalDuration.inSeconds.toDouble() > 0
+                                      ? _totalDuration.inSeconds.toDouble()
+                                      : 1.0,
+                                  onChanged: (val) {
+                                    final newPos = Duration(seconds: val.toInt());
+                                    if (_videoController != null &&
+                                        _videoController!.value.isInitialized) {
+                                      _videoController!.seekTo(newPos);
+                                    }
+                                  },
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            _formatDuration(_totalDuration),
-                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                          ),
-                        ],
+                            const SizedBox(width: 8),
+                            Text(
+                              _formatDuration(_totalDuration),
+                              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
