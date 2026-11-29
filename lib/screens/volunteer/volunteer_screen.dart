@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
+import '../../core/utils/app_feedback.dart';
 
 class VolunteerScreen extends StatefulWidget {
   const VolunteerScreen({super.key});
@@ -19,13 +20,42 @@ class _VolunteerScreenState extends State<VolunteerScreen> {
   String _selectedCategory = 'تحفيظ وتلقين الصغار';
   bool _isSubmitting = false;
 
-  final List<String> _categories = [
+  List<String> _categories = [
     'تحفيظ وتلقين الصغار',
     'تصحيح التلاوة وأحكام التجويد',
     'المقارئ الإلكترونية العامة',
     'شرح وتدبر السنة النبوية',
     'مقرأة إهداء الثواب',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadVolunteerCategories();
+  }
+
+  Future<void> _loadVolunteerCategories() async {
+    try {
+      final res = await _apiClient.getVolunteerTypes();
+      if (res.statusCode == 200 && res.data != null && mounted) {
+        final raw = res.data['data'] ?? res.data;
+        if (raw is List && raw.isNotEmpty) {
+          final loaded = raw
+              .map((item) => item is Map ? (item['name'] ?? item['title'] ?? '').toString() : item.toString())
+              .where((s) => s.trim().isNotEmpty)
+              .toList();
+          if (loaded.isNotEmpty) {
+            setState(() {
+              _categories = loaded;
+              if (!_categories.contains(_selectedCategory)) {
+                _selectedCategory = _categories.first;
+              }
+            });
+          }
+        }
+      }
+    } catch (_) {}
+  }
 
   @override
   void dispose() {
@@ -86,15 +116,9 @@ class _VolunteerScreenState extends State<VolunteerScreen> {
           ),
         );
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('تم توثيق طلب التطوع بنجاح!'),
-            backgroundColor: Color(0xFF00875A),
-          ),
-        );
-        Navigator.of(context).pop();
+        AppFeedback.showError(context, 'تعذر إرسال طلب التطوع', e);
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);

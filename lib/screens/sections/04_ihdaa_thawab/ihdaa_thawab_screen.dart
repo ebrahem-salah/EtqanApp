@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/utils/app_feedback.dart';
 import '../../call/live_recitation_room.dart';
 import '../dialogs/create_section_session_dialog.dart';
 
@@ -112,28 +114,47 @@ class _IhdaaThawabScreenState extends State<IhdaaThawabScreen> {
                         backgroundColor: const Color(0xFF00875A),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
-                      onPressed: () {
-                        if (personController.text.trim().isEmpty) return;
-                        setState(() {
-                          _khatmahs.insert(0, {
-                            'id': 'ihdaa_${DateTime.now().millisecondsSinceEpoch}',
-                            'dedicatedTo': personController.text.trim(),
-                            'beneficiaryType': reason,
-                            'initiator': 'أنت',
-                            'completedJuz': 0,
-                            'totalJuz': 30,
-                            'isLiveNow': false,
-                            'activeSheikh': 'قيد التلاوة والمشاركة',
-                            'viewers': 0,
-                          });
-                        });
-                        Navigator.of(ctx).pop();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('تم إنشاء الختمة بنجاح وإتاحتها لعموم القراء في المنصة'),
-                            backgroundColor: Color(0xFF00875A),
-                          ),
-                        );
+                      onPressed: () async {
+                        final targetPerson = personController.text.trim();
+                        if (targetPerson.isEmpty) return;
+                        try {
+                          final res = await ApiClient().createClass(
+                            name: 'ختمة إهداء ثواب ($reason): $targetPerson',
+                            categoryId: 4,
+                            startTime: DateTime.now().toIso8601String(),
+                            status: 'live',
+                          );
+                          final createdId = res.data?['data']?['id']?.toString() ??
+                              'ihdaa_${DateTime.now().millisecondsSinceEpoch}';
+                          if (mounted) {
+                            setState(() {
+                              _khatmahs.insert(0, {
+                                'id': createdId,
+                                'dedicatedTo': targetPerson,
+                                'beneficiaryType': reason,
+                                'initiator': 'أنت',
+                                'completedJuz': 0,
+                                'totalJuz': 30,
+                                'isLiveNow': true,
+                                'activeSheikh': 'قيد التلاوة والمشاركة',
+                                'viewers': 1,
+                              });
+                            });
+                          }
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                          if (mounted) {
+                            ScaffoldMessenger.of(this.context).showSnackBar(
+                              const SnackBar(
+                                content: Text('تم إنشاء الختمة على السيرفر وإتاحتها لعموم القراء في المنصة'),
+                                backgroundColor: Color(0xFF00875A),
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          if (mounted) {
+                            AppFeedback.showError(this.context, 'تعذر إنشاء الختمة على السيرفر', e);
+                          }
+                        }
                       },
                       child: const Text('تأكيد إنشاء الختمة', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.white)),
                     ),

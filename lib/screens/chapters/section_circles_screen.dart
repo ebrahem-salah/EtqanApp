@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants/category_mapping.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/share_service.dart';
+import '../../core/utils/age_stage_helper.dart';
 import '../../core/utils/app_feedback.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
@@ -37,6 +38,8 @@ class _SectionCirclesScreenState extends State<SectionCirclesScreen> {
 
   Future<void> _loadCircles() async {
     setState(() => _isLoading = true);
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    final currentUser = auth.currentUser;
     final List<Map<String, dynamic>> loaded = [];
     final Set<int> seenIds = {};
 
@@ -52,6 +55,7 @@ class _SectionCirclesScreenState extends State<SectionCirclesScreen> {
         final List items = resFiltered.data['data'] ?? [];
         for (final item in items) {
           final map = Map<String, dynamic>.from(item);
+          if (!AgeStageHelper.canUserViewClass(map, currentUser)) continue;
           final id = int.tryParse('${map['id']}');
           if (id != null && seenIds.add(id)) {
             loaded.add(map);
@@ -65,6 +69,7 @@ class _SectionCirclesScreenState extends State<SectionCirclesScreen> {
         final List items = resAll.data['data'] ?? [];
         for (final item in items) {
           final map = Map<String, dynamic>.from(item);
+          if (!AgeStageHelper.canUserViewClass(map, currentUser)) continue;
           final id = int.tryParse('${map['id']}');
           if (id != null &&
               !seenIds.contains(id) &&
@@ -94,6 +99,16 @@ class _SectionCirclesScreenState extends State<SectionCirclesScreen> {
 
   Future<void> _enterCircle(Map<String, dynamic> cls) async {
     final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (!AgeStageHelper.canUserViewClass(cls, auth.currentUser)) {
+      if (mounted) {
+        AppFeedback.showError(
+          context,
+          'دخول الحلقة',
+          'عذراً، هذه الحلقة مخصصة للنساء فقط ولا يمكن للرجال الدخول إليها',
+        );
+      }
+      return;
+    }
     final userRole = auth.currentUser?.role ?? UserRole.student;
     final bool isCreatorOrSheikh = userRole != UserRole.student || cls['is_owner'] == true;
 
@@ -362,6 +377,26 @@ class _SectionCirclesScreenState extends State<SectionCirclesScreen> {
                       color: Colors.grey.shade700,
                     ),
                   ),
+                  if (AgeStageHelper.isWomenOnlyClass(cls)) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF3E5F5),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFFCE93D8)),
+                      ),
+                      child: const Text(
+                        '🌸 للنساء فقط 🔒',
+                        style: TextStyle(
+                          fontFamily: 'Dubai',
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF8E24AA),
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   // Subscribers pill
                   Container(

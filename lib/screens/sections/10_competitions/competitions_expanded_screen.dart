@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/utils/app_feedback.dart';
+import '../../../providers/auth_provider.dart';
+import '../../competitions/competitions_screen.dart';
 import '../../competitions/widgets/competition_exam_sheet.dart';
 import '../dialogs/create_section_session_dialog.dart';
 
@@ -24,6 +29,7 @@ class _CompetitionsExpandedScreenState extends State<CompetitionsExpandedScreen>
       'deadline': 'ينتهي بعد 5 أيام',
       'isLiveTesting': true,
       'badge': 'مسابقة القرآن',
+      'ageStage': 'جميع الأعمار',
       'icon': '📖',
     },
     {
@@ -36,6 +42,7 @@ class _CompetitionsExpandedScreenState extends State<CompetitionsExpandedScreen>
       'deadline': 'ينتهي بعد 12 يوماً',
       'isLiveTesting': false,
       'badge': 'مسابقة السنة',
+      'ageStage': 'من 10 إلى 22 سنة',
       'icon': '📜',
     },
     {
@@ -48,6 +55,7 @@ class _CompetitionsExpandedScreenState extends State<CompetitionsExpandedScreen>
       'deadline': 'تصفيات جارية الآن',
       'isLiveTesting': true,
       'badge': 'مسابقة القرآن',
+      'ageStage': 'من 6 إلى 14 سنة',
       'icon': '🎙️',
     },
   ];
@@ -182,14 +190,26 @@ class _CompetitionsExpandedScreenState extends State<CompetitionsExpandedScreen>
                     backgroundColor: const Color(0xFF00875A),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
-                  onPressed: () {
-                    Navigator.of(ctx).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('🎉 تم تسجيلك بنجاح! صدرت بطاقة المتسابق ورقم الجلوس في قسم الشهادات.'),
-                        backgroundColor: Color(0xFF00875A),
-                      ),
-                    );
+                  onPressed: () async {
+                    final compId = int.tryParse('${comp['id'] ?? ''}');
+                    try {
+                      if (compId != null) {
+                        await ApiClient().joinCompetition(compId);
+                      }
+                      if (ctx.mounted) Navigator.of(ctx).pop();
+                      if (mounted) {
+                        ScaffoldMessenger.of(this.context).showSnackBar(
+                          const SnackBar(
+                            content: Text('🎉 تم تسجيلك في المسابقة على السيرفر بنجاح!'),
+                            backgroundColor: Color(0xFF00875A),
+                          ),
+                        );
+                      }
+                    } catch (e) {
+                      if (mounted) {
+                        AppFeedback.showError(this.context, 'تعذر التسجيل في المسابقة', e);
+                      }
+                    }
                   },
                   child: const Text('تأكيد التسجيل وإصدار بطاقة المتسابق', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.white)),
                 ),
@@ -240,12 +260,57 @@ class _CompetitionsExpandedScreenState extends State<CompetitionsExpandedScreen>
   }
 
   Widget _buildOnlineList() {
+    final user = Provider.of<AuthProvider>(context).currentUser;
     return ListView.separated(
       padding: const EdgeInsets.all(16),
-      itemCount: _onlineCompetitions.length,
+      itemCount: _onlineCompetitions.length + 1,
       separatorBuilder: (_, __) => const SizedBox(height: 14),
       itemBuilder: (context, idx) {
-        final c = _onlineCompetitions[idx];
+        if (idx == 0) {
+          return Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFE8F5E9),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFA5D6A7)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.cake_rounded, color: Color(0xFF00875A)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        user != null && user.hasAge
+                            ? 'سنك المسجل: ${user.age} سنة'
+                            : 'كل مسابقة تحدد الفئة العمرية عند الإنشاء',
+                        style: const TextStyle(
+                          fontFamily: 'Dubai',
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF00695C),
+                        ),
+                      ),
+                      const Text(
+                        'عرض المسابقات الحية على السيرفر والفلترة حسب سنك',
+                        style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.black54),
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const CompetitionsScreen()),
+                  ),
+                  child: const Text('الحية', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Color(0xFF00875A))),
+                ),
+              ],
+            ),
+          );
+        }
+        final c = _onlineCompetitions[idx - 1];
         final bool isLive = c['isLiveTesting'] == true;
 
         return Container(
@@ -298,14 +363,15 @@ class _CompetitionsExpandedScreenState extends State<CompetitionsExpandedScreen>
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                   onPressed: () {
+                    final currentUser = Provider.of<AuthProvider>(context, listen: false).currentUser;
                     showModalBottomSheet(
                       context: context,
                       isScrollControlled: true,
                       backgroundColor: Colors.transparent,
                       builder: (_) => CompetitionExamSheet(
                         competitionId: c['id'] as int,
-                        studentId: 1,
-                        studentName: 'إبراهيم صلاح',
+                        studentId: currentUser?.id ?? 1,
+                        studentName: currentUser?.name ?? 'طالب إتقان',
                         onEvaluationSubmitted: () {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(

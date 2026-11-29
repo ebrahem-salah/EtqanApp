@@ -1,16 +1,22 @@
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/network/api_client.dart';
+import '../../core/utils/app_feedback.dart';
 
 class EvaluationRubricScreen extends StatefulWidget {
   final String studentName;
   final String sheikhName;
   final String surahTested;
+  final int? studentId;
+  final int? classId;
 
   const EvaluationRubricScreen({
     super.key,
-    this.studentName = 'أحمد عبد المنعم موسى',
-    this.sheikhName = 'الشيخ عبد الله السويسي',
+    this.studentName = 'طالب إتقان',
+    this.sheikhName = 'المقرئ المشرف',
     this.surahTested = 'سورة الفاتحة وأول سورة البقرة (1-20)',
+    this.studentId,
+    this.classId,
   });
 
   @override
@@ -18,6 +24,9 @@ class EvaluationRubricScreen extends StatefulWidget {
 }
 
 class _EvaluationRubricScreenState extends State<EvaluationRubricScreen> {
+  final ApiClient _apiClient = ApiClient();
+  bool _isSaving = false;
+  String? _issuedCertCode;
   double _makharijScore = 24.0; // out of 25
   double _ahkamScore = 23.0;    // out of 25
   double _mudoodScore = 25.0;   // out of 25
@@ -329,16 +338,16 @@ class _EvaluationRubricScreenState extends State<EvaluationRubricScreen> {
                 elevation: 4,
               ),
               icon: const Icon(Icons.workspace_premium, color: AppColors.gold, size: 24),
-              label: const Text(
-                'إصدار وتوثيق شهادة إتقان التلاوة',
-                style: TextStyle(
+              label: Text(
+                _isSaving ? 'جاري التوثيق على السيرفر...' : 'إصدار وتوثيق شهادة إتقان التلاوة',
+                style: const TextStyle(
                   fontFamily: 'Dubai',
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                   color: Colors.white,
                 ),
               ),
-              onPressed: () => _showDigitalCertificate(context),
+              onPressed: _isSaving ? null : () => _showDigitalCertificate(context),
             ),
           ],
         ),
@@ -419,7 +428,41 @@ class _EvaluationRubricScreenState extends State<EvaluationRubricScreen> {
     );
   }
 
-  void _showDigitalCertificate(BuildContext context) {
+  Future<void> _showDigitalCertificate(BuildContext context) async {
+    setState(() => _isSaving = true);
+    String certCode = _issuedCertCode ?? 'ETQ-${DateTime.now().year}-${DateTime.now().millisecondsSinceEpoch % 10000}';
+    try {
+      if (widget.classId != null && widget.studentId != null) {
+        await _apiClient.sendAppreciation(widget.classId!, {
+          'student_id': widget.studentId,
+          'score': _totalScore.round(),
+          'notes': _notesController.text.trim(),
+        });
+      }
+      if (widget.studentId != null) {
+        final certRes = await _apiClient.issueCertificate({
+          'student_id': widget.studentId,
+          if (widget.classId != null) 'class_id': widget.classId,
+          'title': 'شهادة إتقان وضبط التلاوة - ${widget.surahTested}',
+          'grade': '${_totalScore.toStringAsFixed(0)}% ($_gradeTier)',
+          'notes': _notesController.text.trim(),
+        });
+        final serverCode = certRes.data?['data']?['cert_number'] ?? certRes.data?['data']?['certificate_code'];
+        if (serverCode != null && serverCode.toString().isNotEmpty) {
+          certCode = serverCode.toString();
+        }
+      }
+      _issuedCertCode = certCode;
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.showError(context, 'تعذر حفظ التقييم على السيرفر', e);
+      }
+      if (mounted) setState(() => _isSaving = false);
+      return;
+    }
+    if (mounted) setState(() => _isSaving = false);
+    if (!mounted) return;
+
     showDialog(
       context: context,
       builder: (ctx) {
@@ -550,9 +593,9 @@ class _EvaluationRubricScreenState extends State<EvaluationRubricScreen> {
                     ),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
-                      children: const [
-                        Text('الرمز التوثيقي:', style: TextStyle(fontFamily: 'Dubai', fontSize: 10, color: Colors.grey)),
-                        Text('ETQ-2026-9842', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.gold)),
+                      children: [
+                        const Text('الرمز التوثيقي:', style: TextStyle(fontFamily: 'Dubai', fontSize: 10, color: Colors.grey)),
+                        Text(certCode, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.gold)),
                       ],
                     ),
                   ],

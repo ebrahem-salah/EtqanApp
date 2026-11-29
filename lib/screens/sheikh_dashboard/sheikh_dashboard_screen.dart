@@ -6,6 +6,8 @@ import '../../core/utils/app_feedback.dart';
 import '../../providers/auth_provider.dart';
 import '../call/live_recitation_room.dart';
 import '../notifications/notifications_screen.dart';
+import '../sections/11_certificates/certificates_hub_screen.dart';
+import '../wallet/withdrawals_screen.dart';
 
 class SheikhDashboardScreen extends StatefulWidget {
   const SheikhDashboardScreen({super.key});
@@ -174,7 +176,57 @@ class _SheikhDashboardScreenState extends State<SheikhDashboardScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 46,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFD4AF37),
+                          foregroundColor: const Color(0xFF191919),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const CertificatesHubScreen()),
+                          );
+                        },
+                        icon: const Icon(Icons.workspace_premium_rounded, size: 19),
+                        label: const Text(
+                          'إصدار الشهادات 🎖️',
+                          style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 12.5),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: SizedBox(
+                      height: 46,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF00875A),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const WithdrawalsScreen()),
+                          );
+                        },
+                        icon: const Icon(Icons.account_balance_wallet_rounded, size: 19),
+                        label: const Text(
+                          'سحب الأرباح 💸',
+                          style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 12.5),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
 
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,

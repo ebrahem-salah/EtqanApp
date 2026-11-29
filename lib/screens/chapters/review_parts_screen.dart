@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/category_mapping.dart';
 import '../../core/network/api_client.dart';
+import '../../core/utils/age_stage_helper.dart';
 import '../../core/utils/app_feedback.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
@@ -66,12 +67,14 @@ class _ReviewPartsScreenState extends State<ReviewPartsScreen> {
     final targetIds = _parts.map((p) => p.categoryId).toSet();
 
     try {
+      final currentUser = Provider.of<AuthProvider>(context, listen: false).currentUser;
       final res = await _apiClient.getClasses(perPage: 100);
       if (res.statusCode == 200 && res.data != null) {
         final List items = res.data['data'] ?? [];
         for (final raw in items) {
           final map = Map<String, dynamic>.from(raw);
           if (map['status'] == 'finished') continue;
+          if (!AgeStageHelper.canUserViewClass(map, currentUser)) continue;
           final catId = int.tryParse('${map['category_id'] ?? map['category']?['id'] ?? ''}');
           if (catId != null && targetIds.contains(catId)) {
             grouped.putIfAbsent(catId, () => []).add(map);
@@ -93,8 +96,14 @@ class _ReviewPartsScreenState extends State<ReviewPartsScreen> {
   }
 
   List<Map<String, dynamic>> _sortRooms(List<Map<String, dynamic>> rooms) {
+    final isFemale = Provider.of<AuthProvider>(context, listen: false).currentUser?.isFemale == true;
     final copy = List<Map<String, dynamic>>.from(rooms);
     copy.sort((a, b) {
+      if (isFemale) {
+        final aW = AgeStageHelper.isWomenOnlyClass(a);
+        final bW = AgeStageHelper.isWomenOnlyClass(b);
+        if (aW != bW) return aW ? -1 : 1;
+      }
       final aLive = a['status'] == 'ongoing' || a['is_ongoing'] == true;
       final bLive = b['status'] == 'ongoing' || b['is_ongoing'] == true;
       if (aLive != bLive) return aLive ? -1 : 1;
@@ -105,12 +114,13 @@ class _ReviewPartsScreenState extends State<ReviewPartsScreen> {
 
   Future<List<Map<String, dynamic>>> _fetchPartRoomsLive(int categoryId) async {
     try {
+      final currentUser = Provider.of<AuthProvider>(context, listen: false).currentUser;
       final res = await _apiClient.getClasses(categoryId: categoryId, perPage: 30);
       if (res.statusCode == 200 && res.data != null) {
         final List items = res.data['data'] ?? [];
         final list = items
             .map((e) => Map<String, dynamic>.from(e))
-            .where((c) => c['status'] != 'finished')
+            .where((c) => c['status'] != 'finished' && AgeStageHelper.canUserViewClass(c, currentUser))
             .toList();
         return _sortRooms(list);
       }
@@ -130,13 +140,26 @@ class _ReviewPartsScreenState extends State<ReviewPartsScreen> {
     setState(() => _launchingCategoryId = part.categoryId);
 
     try {
+      final auth = Provider.of<AuthProvider>(context, listen: false);
+      final isFemale = auth.currentUser?.isFemale == true;
       final activeRooms = await _fetchPartRoomsLive(part.categoryId);
       if (!mounted) return;
 
-      if (activeRooms.isNotEmpty) {
-        await _enterExistingRoom(part, activeRooms.first);
+      if (isFemale) {
+        // للنساء: أولوية الدخول لغرفة نساء نشطة، وإلا تُنشأ غرفة للنساء فقط تلقائياً
+        final womenRooms = activeRooms.where(AgeStageHelper.isWomenOnlyClass).toList();
+        if (womenRooms.isNotEmpty) {
+          await _enterExistingRoom(part, womenRooms.first);
+        } else {
+          await _createAndEnterInstantRoom(part, existingCount: activeRooms.length);
+        }
       } else {
-        await _createAndEnterInstantRoom(part, existingCount: 0);
+        final openRooms = activeRooms.where((c) => !AgeStageHelper.isWomenOnlyClass(c)).toList();
+        if (openRooms.isNotEmpty) {
+          await _enterExistingRoom(part, openRooms.first);
+        } else {
+          await _createAndEnterInstantRoom(part, existingCount: 0);
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -158,7 +181,10 @@ class _ReviewPartsScreenState extends State<ReviewPartsScreen> {
     final bool isOwner = cls['is_owner'] == true ||
         (user != null && cls['creator_id']?.toString() == '${user.id}');
     final bool isHostOrSheikh =
-        isOwner || userRole == UserRole.sheikh || userRole == UserRole.supervisor;
+        isOwner ||
+        userRole == UserRole.sheikh ||
+        userRole == UserRole.supervisor ||
+        userRole == UserRole.institution;
 
     if (userRole == UserRole.student &&
         !isOwner &&
@@ -226,6 +252,7 @@ class _ReviewPartsScreenState extends State<ReviewPartsScreen> {
       price: 0.0,
       isPrivate: false,
       allowRecording: false,
+      gender: user?.isFemale == true ? 'women' : 'men',
     );
 
     final data = res.data?['data'];
@@ -376,7 +403,7 @@ class _ReviewPartsScreenState extends State<ReviewPartsScreen> {
                           ),
                         ),
                         subtitle: Text(
-                          '$creatorName • المشاركون $studentsCount / $capacity',
+                          '${AgeStageHelper.isWomenOnlyClass(r) ? "🌸 للنساء فقط • " : ""}$creatorName • المشاركون $studentsCount / $capacity',
                           style: TextStyle(
                             fontFamily: 'Dubai',
                             fontSize: 11.5,

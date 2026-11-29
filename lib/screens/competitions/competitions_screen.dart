@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/share_service.dart';
+import '../../core/utils/age_stage_helper.dart';
 import '../../core/utils/app_feedback.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
@@ -20,6 +21,7 @@ class _CompetitionsScreenState extends State<CompetitionsScreen>
   late TabController _tabController;
   final ApiClient _apiClient = ApiClient();
   bool _isLoading = false;
+  bool _onlyMyAgeStage = false;
 
   final List<Map<String, dynamic>> _competitions = [];
 
@@ -64,6 +66,11 @@ class _CompetitionsScreenState extends State<CompetitionsScreen>
             'sheikh_name': (sheikhObj?['name'] ?? c['sheikh_name'] ?? 'مشرف المسابقة').toString(),
             'sheikh_avatar': (sheikhObj?['avatar_url'] ?? '').toString(),
             'institution_name': (c['institution']?['name'] ?? c['institution_name'] ?? 'مؤسسة إتقان').toString(),
+            'gender': c['gender']?.toString() ?? 'all',
+            'age_stage_name': (c['age_stage_name'] ?? c['age_group'] ?? '').toString(),
+            'age_range_label': (c['age_range_label'] ?? c['age_stage_label'] ?? '').toString(),
+            'min_age': c['min_age'],
+            'max_age': c['max_age'],
           };
         }).toList();
 
@@ -100,6 +107,14 @@ class _CompetitionsScreenState extends State<CompetitionsScreen>
   Future<void> _joinCompetition(Map<String, dynamic> comp) async {
     final int compId = comp['id'] as int? ?? 0;
     if (compId <= 0) return;
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    final elig = AgeStageHelper.checkCompetitionEligibility(comp, auth.currentUser);
+    if (!elig.eligible) {
+      if (mounted) {
+        AppFeedback.showError(context, 'شروط المسابقة', elig.reason ?? 'لا تنطبق الشروط');
+      }
+      return;
+    }
     try {
       await _apiClient.joinCompetition(compId);
       if (mounted) {
@@ -361,7 +376,64 @@ class _CompetitionsScreenState extends State<CompetitionsScreen>
             ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
+
+          // شريط السن والفلتر حسب عمر المتسابق
+          Builder(builder: (context) {
+            final user = Provider.of<AuthProvider>(context).currentUser;
+            final ageText = user != null && user.hasAge
+                ? '${user.age} سنة'
+                : 'لم يُحدد بعد';
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE8F5E9),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFC8E6C9)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.cake_outlined, size: 15, color: Color(0xFF00875A)),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'سنك المسجل: $ageText',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: 'Dubai',
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF00695C),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilterChip(
+                    label: const Text(
+                      'المناسب لسني',
+                      style: TextStyle(fontFamily: 'Dubai', fontSize: 11, fontWeight: FontWeight.bold),
+                    ),
+                    selected: _onlyMyAgeStage,
+                    selectedColor: const Color(0xFF00875A).withOpacity(0.18),
+                    checkmarkColor: const Color(0xFF00875A),
+                    onSelected: (v) => setState(() => _onlyMyAgeStage = v),
+                  ),
+                ],
+              ),
+            );
+          }),
+
+          const SizedBox(height: 12),
 
           // محتوى التابات
           Expanded(
@@ -383,7 +455,14 @@ class _CompetitionsScreenState extends State<CompetitionsScreen>
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator(color: Color(0xFF00875A)));
     }
-    final list = _competitions.where((c) => c['status'] == filterStatus).toList();
+    final currentUser = Provider.of<AuthProvider>(context).currentUser;
+    final list = _competitions.where((c) {
+      if (c['status'] != filterStatus) return false;
+      final elig = AgeStageHelper.checkCompetitionEligibility(c, currentUser);
+      if (elig.isWomenOnly && currentUser?.isFemale != true) return false;
+      if (_onlyMyAgeStage && !elig.eligible) return false;
+      return true;
+    }).toList();
 
     if (list.isEmpty) {
       return RefreshIndicator(
@@ -427,6 +506,8 @@ class _CompetitionsScreenState extends State<CompetitionsScreen>
   Widget _buildCompetitionCard(Map<String, dynamic> comp) {
     final isFinished = comp['status'] == 'finished';
     final isOngoing = comp['status'] == 'ongoing';
+    final currentUser = Provider.of<AuthProvider>(context, listen: false).currentUser;
+    final elig = AgeStageHelper.checkCompetitionEligibility(comp, currentUser);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -511,6 +592,54 @@ class _CompetitionsScreenState extends State<CompetitionsScreen>
               ),
               const SizedBox(width: 6),
               const Icon(Icons.access_time_rounded, size: 18, color: Color(0xFF191919)),
+            ],
+          ),
+
+          const SizedBox(height: 8),
+
+          // شارة المرحلة العمرية وخصوصية النساء للمسابقة
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              if (elig.isWomenOnly)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF3E5F5),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFCE93D8)),
+                  ),
+                  child: const Text(
+                    '🌸 للنساء فقط',
+                    style: TextStyle(
+                      fontFamily: 'Dubai',
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF8E24AA),
+                    ),
+                  ),
+                ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: elig.eligible ? const Color(0xFFE3F2FD) : const Color(0xFFFFEBEE),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: elig.eligible ? const Color(0xFF90CAF9) : const Color(0xFFEF9A9A),
+                  ),
+                ),
+                child: Text(
+                  '🎯 السن المطلوب: ${elig.rangeLabel}',
+                  style: TextStyle(
+                    fontFamily: 'Dubai',
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: elig.eligible ? const Color(0xFF1565C0) : const Color(0xFFC62828),
+                  ),
+                ),
+              ),
             ],
           ),
 

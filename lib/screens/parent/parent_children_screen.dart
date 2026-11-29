@@ -17,6 +17,7 @@ class _ParentChildrenScreenState extends State<ParentChildrenScreen> {
   bool _isLoading = true;
   List<LinkedChildItem> _children = [];
   final Map<int, StudentRatingSummary> _summaries = {};
+  final Map<int, Map<String, dynamic>> _weeklyReports = {};
 
   @override
   void initState() {
@@ -32,6 +33,7 @@ class _ParentChildrenScreenState extends State<ParentChildrenScreen> {
       final parentId = _parentId;
       final list = await ParentChildrenService.instance.getChildren(parentId);
       final Map<int, StudentRatingSummary> nextSummaries = {};
+      final Map<int, Map<String, dynamic>> nextWeekly = {};
 
       for (final child in list) {
         try {
@@ -45,6 +47,10 @@ class _ParentChildrenScreenState extends State<ParentChildrenScreen> {
         } catch (_) {
           nextSummaries[child.studentId] = StudentRatingSummary.empty;
         }
+        try {
+          final rep = await ParentChildrenService.instance.fetchWeeklyReport(child.studentId);
+          if (rep != null) nextWeekly[child.studentId] = rep;
+        } catch (_) {}
       }
 
       if (mounted) {
@@ -53,6 +59,9 @@ class _ParentChildrenScreenState extends State<ParentChildrenScreen> {
           _summaries
             ..clear()
             ..addAll(nextSummaries);
+          _weeklyReports
+            ..clear()
+            ..addAll(nextWeekly);
         });
       }
     } catch (e) {
@@ -395,6 +404,40 @@ class _ParentChildrenScreenState extends State<ParentChildrenScreen> {
                                       ),
                                     ],
                                   ),
+                                  if (_weeklyReports[child.studentId] != null) ...[
+                                    const SizedBox(height: 10),
+                                    Builder(builder: (_) {
+                                      final wr = _weeklyReports[child.studentId]!;
+                                      return Container(
+                                        padding: const EdgeInsets.all(10),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFFFFDF4),
+                                          borderRadius: BorderRadius.circular(12),
+                                          border: Border.all(color: const Color(0xFFD4AF37).withOpacity(0.45)),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            const Text(
+                                              'التقرير الأسبوعي (آخر 7 أيام) 📊',
+                                              style: TextStyle(fontFamily: 'Dubai', fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFFB78103)),
+                                            ),
+                                            const SizedBox(height: 6),
+                                            Wrap(
+                                              spacing: 10,
+                                              runSpacing: 4,
+                                              children: [
+                                                Text('حفظ: ${wr['pages_memorized'] ?? 0} ص', style: const TextStyle(fontFamily: 'Dubai', fontSize: 11.5, fontWeight: FontWeight.w600)),
+                                                Text('مراجعة: ${wr['pages_reviewed'] ?? 0} ص', style: const TextStyle(fontFamily: 'Dubai', fontSize: 11.5, fontWeight: FontWeight.w600)),
+                                                Text('الالتزام: ${wr['streak_days'] ?? 0} يوم 🔥', style: const TextStyle(fontFamily: 'Dubai', fontSize: 11.5, fontWeight: FontWeight.w600)),
+                                                Text('الشهادات: ${wr['certificates_count'] ?? 0} 🎖️', style: const TextStyle(fontFamily: 'Dubai', fontSize: 11.5, fontWeight: FontWeight.w600)),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    }),
+                                  ],
                                   if (nextHw != null) ...[
                                     const SizedBox(height: 10),
                                     Container(

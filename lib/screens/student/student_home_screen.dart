@@ -20,18 +20,23 @@ import '../sheikh_dashboard/sheikh_dashboard_screen.dart';
 import 'my_videos_screen.dart';
 import '../profile/edit_profile_screen.dart';
 import '../chat/chat_conversation_screen.dart';
+import '../chat/direct_chats_list_screen.dart';
 import '../supervisors/supervisors_screen.dart';
 import '../volunteer/volunteer_screen.dart';
 import '../appreciations/appreciations_screen.dart';
 import '../support/support_screen.dart';
 import 'student_record_screen.dart';
 import '../parent/parent_children_screen.dart';
+import '../institution/institution_dashboard_screen.dart';
+import '../sections/11_certificates/certificates_hub_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../sections/sections_hub_screen.dart';
 import '../sections/dialogs/create_section_session_dialog.dart';
 import '../../core/services/reels_preload_manager.dart';
 import '../../core/services/parent_children_service.dart';
 import '../../core/services/student_rating_service.dart';
+import '../../core/utils/age_stage_helper.dart';
+import '../../core/utils/app_feedback.dart';
 
 class StudentHomeScreen extends StatefulWidget {
   const StudentHomeScreen({super.key});
@@ -44,10 +49,190 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   int _selectedTabIndex = 0;
   int _tabRefreshTick = 0;
 
+  bool _genderAgePromptShown = false;
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkParentAlerts());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkParentAlerts();
+      _checkMandatoryGenderAndAge();
+    });
+  }
+
+  Future<void> _checkMandatoryGenderAndAge() async {
+    if (!mounted || _genderAgePromptShown) return;
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    final user = auth.currentUser;
+    if (user == null || user.role == UserRole.institution) return;
+    if (user.hasGender && user.hasAge) return;
+
+    _genderAgePromptShown = true;
+    String? chosenGender = user.gender;
+    final ageCtrl = TextEditingController(text: user.age != null ? '${user.age}' : '');
+    bool saving = false;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: StatefulBuilder(
+          builder: (ctx, setDlg) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              title: const Text(
+                'استكمال بيانات الحساب',
+                textAlign: TextAlign.right,
+                style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 18),
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'لضمان خصوصية حلقات النساء والتحقق من السن في المسابقات، يرجى تحديد البيانات التالية لمرة واحدة:',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(fontFamily: 'Dubai', fontSize: 12.5, color: Colors.grey.shade700),
+                    ),
+                    const SizedBox(height: 14),
+                    if (!user.hasGender) ...[
+                      const Text(
+                        'النوع * (يُقفل على الحساب ولا يتغير لاحقاً)',
+                        textAlign: TextAlign.right,
+                        style: TextStyle(fontFamily: 'Dubai', fontSize: 12.5, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => setDlg(() => chosenGender = 'male'),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(vertical: 10),
+                                decoration: BoxDecoration(
+                                  color: chosenGender == 'male' ? const Color(0xFFE8F5E9) : const Color(0xFFF8F9FA),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: chosenGender == 'male' ? const Color(0xFF00875A) : Colors.grey.shade300,
+                                    width: chosenGender == 'male' ? 1.8 : 1,
+                                  ),
+                                ),
+                                child: const Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(Icons.man_rounded, color: Color(0xFF00875A)),
+                                    SizedBox(width: 4),
+                                    Text('ذكر', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold)),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => setDlg(() => chosenGender = 'female'),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(vertical: 10),
+                                decoration: BoxDecoration(
+                                  color: chosenGender == 'female' ? const Color(0xFFF3E5F5) : const Color(0xFFF8F9FA),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: chosenGender == 'female' ? const Color(0xFF8E24AA) : Colors.grey.shade300,
+                                    width: chosenGender == 'female' ? 1.8 : 1,
+                                  ),
+                                ),
+                                child: const Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(Icons.woman_rounded, color: Color(0xFF8E24AA)),
+                                    SizedBox(width: 4),
+                                    Text('أنثى', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold)),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                    if (!user.hasAge) ...[
+                      const Text(
+                        'السن (بالسنوات) * للمسابقات',
+                        textAlign: TextAlign.right,
+                        style: TextStyle(fontFamily: 'Dubai', fontSize: 12.5, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: ageCtrl,
+                        keyboardType: TextInputType.number,
+                        textAlign: TextAlign.right,
+                        decoration: InputDecoration(
+                          hintText: 'مثال: 18',
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          isDense: true,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF00875A),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: saving
+                        ? null
+                        : () async {
+                            if (!user.hasGender && chosenGender == null) {
+                              AppFeedback.showError(context, 'البيانات المطلوبة', 'يرجى اختيار النوع (ذكر أو أنثى)');
+                              return;
+                            }
+                            int? finalAge = user.age;
+                            if (!user.hasAge) {
+                              finalAge = int.tryParse(ageCtrl.text.trim());
+                              if (finalAge == null || finalAge < 4 || finalAge > 100) {
+                                AppFeedback.showError(context, 'البيانات المطلوبة', 'يرجى إدخال سن صحيح من 4 إلى 100 سنة');
+                                return;
+                              }
+                            }
+                            setDlg(() => saving = true);
+                            final ok = await auth.completeRequiredGenderAndAge(
+                              gender: user.hasGender ? null : chosenGender,
+                              age: finalAge,
+                            );
+                            if (ok && ctx.mounted) {
+                              Navigator.of(ctx).pop();
+                            } else {
+                              setDlg(() => saving = false);
+                              if (mounted) {
+                                AppFeedback.showError(context, 'حفظ البيانات', auth.errorMessage ?? 'تعذر الحفظ');
+                              }
+                            }
+                          },
+                    child: Text(
+                      saving ? 'جاري الحفظ...' : 'حفظ وتأكيد 🔒',
+                      style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    ageCtrl.dispose();
   }
 
   Future<void> _checkParentAlerts() async {
@@ -71,14 +256,20 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   Widget build(BuildContext context) {
     final auth = Provider.of<AuthProvider>(context);
     final bool isParent = auth.currentUser?.role == UserRole.parent;
+    final bool isInstitution = auth.currentUser?.role == UserRole.institution;
     final canCreateCircle = auth.currentUser?.role == UserRole.sheikh ||
-        auth.currentUser?.role == UserRole.supervisor;
+        auth.currentUser?.role == UserRole.supervisor ||
+        isInstitution;
 
     final List<Widget> screens = [
       ReelsHomeScreen(isActive: _selectedTabIndex == 0),
       ChaptersScreen(refreshTick: _tabRefreshTick),
       const SheikhsScreen(),
-      isParent ? const ParentChildrenScreen() : MyChaptersScreen(refreshTick: _tabRefreshTick),
+      isParent
+          ? const ParentChildrenScreen()
+          : (isInstitution
+              ? const InstitutionDashboardScreen()
+              : MyChaptersScreen(refreshTick: _tabRefreshTick)),
       const _MoreScreenPlaceholder(),
     ];
 
@@ -139,7 +330,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
           BottomNavigationBarItem(
             icon: SvgPicture.asset(AppAssets.myChapters, width: 22, height: 22, colorFilter: ColorFilter.mode(Colors.grey.shade500, BlendMode.srcIn)),
             activeIcon: SvgPicture.asset(AppAssets.myChapters, width: 22, height: 22, colorFilter: const ColorFilter.mode(AppColors.primary, BlendMode.srcIn)),
-            label: isParent ? 'أبنائي' : 'حلقاتي',
+            label: isParent ? 'أبنائي' : (isInstitution ? 'المؤسسة' : 'حلقاتي'),
           ),
           BottomNavigationBarItem(
             icon: SvgPicture.asset(AppAssets.more, width: 22, height: 22, colorFilter: ColorFilter.mode(Colors.grey.shade500, BlendMode.srcIn)),
@@ -287,10 +478,14 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                           ),
                           child: Text(
                             user?.role == UserRole.parent
-                                ? 'حساب ولي أمر 👨‍👧‍👦'
-                                : (user?.role == UserRole.sheikh
-                                    ? 'شيخ / محفّظ 📖'
-                                    : (user?.role == UserRole.supervisor ? 'مشرف الحلقة ⭐' : 'حساب طالب 🎓')),
+                                ? (user?.isFemale == true ? 'حساب ولية أمر 👩' : 'حساب ولي أمر 👨‍👧‍👦')
+                                : (user?.role == UserRole.institution
+                                    ? 'حساب مؤسسة 🏛️'
+                                    : (user?.role == UserRole.sheikh
+                                        ? (user?.isFemale == true ? 'معلمة / محفّظة 📖' : 'شيخ / محفّظ 📖')
+                                        : (user?.role == UserRole.supervisor
+                                            ? 'مشرف الحلقة ⭐'
+                                            : (user?.isFemale == true ? 'حساب طالبة 🎓' : 'حساب طالب 🎓')))),
                             style: const TextStyle(
                               fontFamily: 'Dubai',
                               fontSize: 11.5,
@@ -299,6 +494,21 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                             ),
                           ),
                         ),
+                        if (user != null && user.role != UserRole.institution && (user.hasGender || user.hasAge)) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            [
+                              if (user.hasGender) '${user.genderLabel} 🔒',
+                              if (user.hasAge) '${user.age} سنة',
+                            ].join(' • '),
+                            style: TextStyle(
+                              fontFamily: 'Dubai',
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.grey.shade700,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 12),
                       ],
                     ),
@@ -322,9 +532,7 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                       onTap: () {
                         Navigator.of(context).push(
                           MaterialPageRoute(
-                            builder: (_) => const ChatConversationScreen(
-                              userName: 'مشرف الدعم الفني',
-                            ),
+                            builder: (_) => const DirectChatsListScreen(),
                           ),
                         );
                       },
@@ -370,6 +578,34 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 20.0),
                 child: Column(
                   children: [
+                    if (user?.role == UserRole.institution) ...[
+                      _buildMenuItem(
+                        title: 'لوحة إدارة المؤسسة (المشرفون والشيوخ والطلاب) 🏛️',
+                        icon: Icons.apartment_rounded,
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const InstitutionDashboardScreen()),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+
+                    _buildMenuItem(
+                      title: (user?.role == UserRole.sheikh ||
+                              user?.role == UserRole.supervisor ||
+                              user?.role == UserRole.institution)
+                          ? 'إصدار الشهادات والإجازات للطلاب 🎖️'
+                          : 'شهاداتي وإجازاتي المعتمدة 🎖️',
+                      icon: Icons.workspace_premium_outlined,
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const CertificatesHubScreen()),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 12),
+
                     // متابعة الأبناء والحضور (متاحة لولي الأمر والجميع)
                     _buildMenuItem(
                       title: 'متابعة الأبناء والحضور 👨‍👧‍👦',
@@ -463,7 +699,8 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                         Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => const ChatConversationScreen(
-                              userName: 'الدعم الفني - تطبيق إتقان',
+                              userName: 'الدعم الفني - منصة إتقان',
+                              isSupportChat: true,
                             ),
                           ),
                         );

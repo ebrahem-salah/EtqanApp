@@ -1,15 +1,21 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants/app_colors.dart';
-import '../../core/services/supabase_service.dart';
+import '../../core/network/api_client.dart';
+import '../../core/utils/app_feedback.dart';
 
 class ChatConversationScreen extends StatefulWidget {
+  final int? peerUserId;
+  final bool isSupportChat;
   final String userName;
   final String userAvatar;
 
   const ChatConversationScreen({
     super.key,
+    this.peerUserId,
+    this.isSupportChat = false,
     required this.userName,
     this.userAvatar = 'assets/images/profile.png',
   });
@@ -19,10 +25,15 @@ class ChatConversationScreen extends StatefulWidget {
 }
 
 class _ChatConversationScreenState extends State<ChatConversationScreen> {
+  final ApiClient _apiClient = ApiClient();
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final List<Map<String, dynamic>> _messages = [];
   bool _isLoading = true;
+  bool _isSending = false;
+  int? _resolvedPeerId;
+  String? _displayPeerName;
+  Timer? _pollTimer;
 
   final List<String> _quickReplies = [
     'السلام عليكم ورحمة الله',
@@ -34,56 +45,82 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
   @override
   void initState() {
     super.initState();
+    _resolvedPeerId = widget.peerUserId;
+    _displayPeerName = widget.userName;
     _loadMessages();
+    _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (mounted && _resolvedPeerId != null) {
+        _loadMessages(silent: true);
+      }
+    });
   }
 
   @override
   void dispose() {
+    _pollTimer?.cancel();
     _messageController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
-  String get _storageKey => 'chat_${widget.userName.replaceAll(' ', '_')}';
+  String get _storageKey => 'chat_cache_v3_${_resolvedPeerId ?? widget.userName.replaceAll(' ', '_')}';
 
-  Future<void> _loadMessages() async {
+  Future<void> _loadMessages({bool silent = false}) async {
+    if (!silent && _messages.isEmpty) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final cachedJson = prefs.getString(_storageKey);
+        if (cachedJson != null) {
+          final List decoded = jsonDecode(cachedJson);
+          _messages.addAll(decoded.map((m) => Map<String, dynamic>.from(m as Map)));
+        }
+      } catch (_) {}
+    }
+
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final cachedJson = prefs.getString(_storageKey);
-      if (cachedJson != null) {
-        final List decoded = jsonDecode(cachedJson);
-        _messages.addAll(decoded.map((m) => Map<String, dynamic>.from(m)));
-      }
-    } catch (_) {}
+      final res = widget.isSupportChat && _resolvedPeerId == null
+          ? await _apiClient.getSupportChat()
+          : (_resolvedPeerId != null
+              ? await _apiClient.getDirectChatMessages(_resolvedPeerId!)
+              : null);
 
-    if (_messages.isEmpty) {
-      // Initial default welcome conversation with sheikh
-      _messages.addAll([
-        {
-          'text': 'السلام عليكم ورحمة الله وبركاته يا بني، مرحباً بك في حلقة إتقان القرآن الكريم.',
-          'isMe': false,
-          'time': '09:00 ص',
-          'status': 'read',
-        },
-        {
-          'text': 'وعليكم السلام ورحمة الله وبركاته فضيلة الشيخ، متى نبدأ تسميع سورة مريم؟',
-          'isMe': true,
-          'time': '09:05 ص',
-          'status': 'read',
-        },
-        {
-          'text': 'اليوم بإذن الله في تمام الساعة الخامسة والنصف مساءً، حضّر الآيات من 1 إلى 30 جيداً.',
-          'isMe': false,
-          'time': '09:10 ص',
-          'status': 'read',
-        },
-      ]);
-      _saveMessages();
+      if (res != null && res.statusCode == 200 && res.data != null) {
+        final data = res.data['data'] ?? {};
+        final peer = data['peer'];
+        if (peer is Map) {
+          _resolvedPeerId = int.tryParse('${peer['id'] ?? _resolvedPeerId ?? ''}');
+          if ((peer['name'] ?? '').toString().isNotEmpty) {
+            _displayPeerName = peer['name'].toString();
+          }
+        }
+        final List rawMsgs = data['messages'] is List ? data['messages'] : [];
+        final parsed = rawMsgs.map<Map<String, dynamic>>((m) {
+          return {
+            'id': m['id'],
+            'text': (m['text'] ?? m['message'] ?? '').toString(),
+            'isMe': m['is_me'] == true,
+            'time': (m['time'] ?? '').toString(),
+            'isRead': m['is_read'] == true,
+          };
+        }).toList();
+
+        final bool changed = parsed.length != _messages.length ||
+            (parsed.isNotEmpty && _messages.isNotEmpty && parsed.last['id'] != _messages.last['id']);
+        _messages
+          ..clear()
+          ..addAll(parsed);
+        await _saveMessages();
+        if (changed && mounted) _scrollToBottom();
+      }
+    } catch (e) {
+      if (!silent && mounted) {
+        AppFeedback.showError(context, 'تحميل الرسائل', e);
+      }
     }
 
     if (mounted) {
       setState(() => _isLoading = false);
-      _scrollToBottom();
+      if (!silent) _scrollToBottom();
     }
   }
 
@@ -99,63 +136,56 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
       if (_scrollController.hasClients) {
         _scrollController.animateTo(
           _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 300),
+          duration: const Duration(milliseconds: 250),
           curve: Curves.easeOut,
         );
       }
     });
   }
 
-  String _formatCurrentTime() {
-    final now = DateTime.now();
-    final hour = now.hour > 12 ? now.hour - 12 : (now.hour == 0 ? 12 : now.hour);
-    final period = now.hour >= 12 ? 'م' : 'ص';
-    final minute = now.minute.toString().padLeft(2, '0');
-    return '$hour:$minute $period';
-  }
+  Future<void> _sendMessage([String? quickText]) async {
+    final text = (quickText ?? _messageController.text).trim();
+    if (text.isEmpty || _isSending) return;
 
-  void _sendMessage([String? quickText]) {
-    final text = quickText ?? _messageController.text.trim();
-    if (text.isEmpty) return;
-
-    final newMsg = {
-      'text': text,
-      'isMe': true,
-      'time': _formatCurrentTime(),
-      'status': 'delivered',
-    };
-
-    setState(() {
-      _messages.add(newMsg);
-      if (quickText == null) _messageController.clear();
-    });
-
-    _saveMessages();
-    _scrollToBottom();
-
-    // Auto smart response from sheikh / supervisor if addressed
-    Future.delayed(const Duration(milliseconds: 1400), () {
-      if (!mounted) return;
-      String replyText = 'بارك الله فيك وجعلك من أهل القرآن الذين هم أهل الله وخاصته 🌿';
-      if (text.contains('موعد') || text.contains('حلقة')) {
-        replyText = 'موعد حلقتنا اليوم في تمام الساعة 5:30 م إن شاء الله، نلقاك على خير.';
-      } else if (text.contains('السلام')) {
-        replyText = 'وعليكم السلام ورحمة الله وبركاته ومغفرته، أهلاً بك يا بني.';
-      } else if (text.contains('واجب') || text.contains('ورد')) {
-        replyText = 'ما شاء الله تبارك الله، زادك الله حرصاً وإتقاناً وتثبيتاً في صدرك.';
+    if (_resolvedPeerId == null) {
+      await _loadMessages(silent: true);
+    }
+    if (_resolvedPeerId == null) {
+      if (mounted) {
+        AppFeedback.showError(context, 'إرسال الرسالة', 'تعذر تحديد حساب المستلم على السيرفر');
       }
+      return;
+    }
 
-      setState(() {
-        _messages.add({
-          'text': replyText,
-          'isMe': false,
-          'time': _formatCurrentTime(),
-          'status': 'read',
-        });
-      });
-      _saveMessages();
-      _scrollToBottom();
-    });
+    setState(() => _isSending = true);
+    if (quickText == null) _messageController.clear();
+
+    try {
+      final res = await _apiClient.sendDirectChatMessage(_resolvedPeerId!, text);
+      if (res.statusCode != null && res.statusCode! >= 200 && res.statusCode! < 300) {
+        final d = res.data?['data'];
+        if (d is Map) {
+          _messages.add({
+            'id': d['id'],
+            'text': (d['text'] ?? text).toString(),
+            'isMe': true,
+            'time': (d['time'] ?? '').toString(),
+            'isRead': d['is_read'] == true,
+          });
+        }
+        await _saveMessages();
+        if (mounted) {
+          setState(() {});
+          _scrollToBottom();
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.showError(context, 'إرسال الرسالة', e);
+      }
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
   }
 
   @override
@@ -199,7 +229,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  widget.userName,
+                  _displayPeerName ?? widget.userName,
                   style: const TextStyle(
                     color: Color(0xFF1E2822),
                     fontWeight: FontWeight.bold,
@@ -207,12 +237,12 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
                     fontFamily: 'Dubai',
                   ),
                 ),
-                Row(
-                  children: const [
-                    CircleAvatar(radius: 4, backgroundColor: Color(0xFF00875A)),
+                const Row(
+                  children: [
+                    Icon(Icons.forum_outlined, size: 12, color: Color(0xFF00875A)),
                     SizedBox(width: 4),
                     Text(
-                      'متصل الآن',
+                      'المراسلات',
                       style: TextStyle(
                         color: Color(0xFF00875A),
                         fontSize: 11,
@@ -234,11 +264,44 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
               children: [
                 // Messages List
                 Expanded(
-                  child: ListView.builder(
-                    controller: _scrollController,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    itemCount: _messages.length,
-                    itemBuilder: (context, index) {
+                  child: _messages.isEmpty
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24.0),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.chat_bubble_outline_rounded, size: 48, color: Colors.grey.shade400),
+                                const SizedBox(height: 10),
+                                Text(
+                                  'لا توجد رسائل مع ${widget.userName} بعد',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontFamily: 'Dubai',
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.grey.shade600,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'اكتب رسالتك بالأسفل (تم إيقاف أي ردود تلقائية أو ذكاء اصطناعي).',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontFamily: 'Dubai',
+                                    fontSize: 12,
+                                    color: Colors.grey.shade500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      : ListView.builder(
+                          controller: _scrollController,
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                          itemCount: _messages.length,
+                          itemBuilder: (context, index) {
                       final msg = _messages[index];
                       final isMe = msg['isMe'] == true;
                       return Align(
@@ -373,36 +436,16 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
                               borderRadius: BorderRadius.circular(30),
                               border: Border.all(color: Colors.grey.shade300, width: 1.2),
                             ),
-                            child: Row(
-                              children: [
-                                IconButton(
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(),
-                                  icon: const Icon(Icons.mic_none_rounded, color: Color(0xFF00875A), size: 22),
-                                  onPressed: () {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('🎙️ جاري تفعيل التسجيل الصوتي للرسالة...'),
-                                        duration: Duration(seconds: 2),
-                                      ),
-                                    );
-                                  },
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: TextField(
-                                    controller: _messageController,
-                                    textAlign: TextAlign.right,
-                                    decoration: const InputDecoration(
-                                      hintText: '...اكتب رسالتك لفضيلة الشيخ',
-                                      hintStyle: TextStyle(color: Colors.grey, fontSize: 13, fontFamily: 'Dubai'),
-                                      border: InputBorder.none,
-                                      contentPadding: EdgeInsets.symmetric(vertical: 10),
-                                    ),
-                                    onSubmitted: (_) => _sendMessage(),
-                                  ),
-                                ),
-                              ],
+                            child: TextField(
+                              controller: _messageController,
+                              textAlign: TextAlign.right,
+                              decoration: const InputDecoration(
+                                hintText: '...اكتب رسالتك هنا',
+                                hintStyle: TextStyle(color: Colors.grey, fontSize: 13, fontFamily: 'Dubai'),
+                                border: InputBorder.none,
+                                contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                              ),
+                              onSubmitted: (_) => _sendMessage(),
                             ),
                           ),
                         ),

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/utils/app_feedback.dart';
 
 class ImamsHubScreen extends StatefulWidget {
   const ImamsHubScreen({super.key});
@@ -167,14 +169,38 @@ class _ImamsHubScreenState extends State<ImamsHubScreen> with SingleTickerProvid
                       backgroundColor: const Color(0xFF00875A),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
-                    onPressed: () {
-                      Navigator.of(ctx).pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('تم إرسال طلبك وسيرتك الذاتية بنجاح إلى منصة توظيف المساجد!'),
-                          backgroundColor: Color(0xFF00875A),
-                        ),
-                      );
+                    onPressed: () async {
+                      final name = nameController.text.trim();
+                      final phone = phoneController.text.trim();
+                      final city = cityController.text.trim();
+                      if (name.isEmpty || phone.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('يرجى إدخال الاسم ورقم الهاتف')),
+                        );
+                        return;
+                      }
+                      try {
+                        await ApiClient().submitVolunteerRequest({
+                          'name': name,
+                          'phone': phone,
+                          'qualification': 'طلب وظيفة: $role${city.isNotEmpty ? ' - المدينة: $city' : ''}',
+                          'hours_per_week': '40',
+                          'category': role,
+                        });
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                        if (mounted) {
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            const SnackBar(
+                              content: Text('تم إرسال طلبك بنجاح إلى منصة توظيف المساجد على السيرفر!'),
+                              backgroundColor: Color(0xFF00875A),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (mounted) {
+                          AppFeedback.showError(this.context, 'تعذر إرسال طلب الوظيفة', e);
+                        }
+                      }
                     },
                     child: const Text('إرسال الطلب واعتماده', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.white)),
                   ),

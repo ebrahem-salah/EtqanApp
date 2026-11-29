@@ -12,47 +12,8 @@ class NotificationsScreen extends StatefulWidget {
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
   final ApiClient _apiClient = ApiClient();
-  bool _isLoading = false;
-
-  // قائمة الإشعارات المطابقة بكسل ببكسل للصورة 19 (Screenshot 19)
-  final List<Map<String, dynamic>> _notifications = [
-    {
-      'id': 1,
-      'title': 'حلقة جديدة',
-      'body': 'تم بدء حلقة new',
-      'time': 'PM 08:55 - 20/11/2026',
-    },
-    {
-      'id': 2,
-      'title': 'حلقة جديدة',
-      'body': 'تم بدء حلقة تيست',
-      'time': 'PM 07:32 - 17/11/2026',
-    },
-    {
-      'id': 3,
-      'title': 'حلقة جديدة',
-      'body': 'تم بدء حلقة ت 1',
-      'time': 'PM 04:02 - 16/11/2026',
-    },
-    {
-      'id': 4,
-      'title': 'حلقة جديدة',
-      'body': 'تم بدء حلقة newwww',
-      'time': 'AM 09:39 - 16/11/2026',
-    },
-    {
-      'id': 5,
-      'title': 'حلقة جديدة',
-      'body': 'تم بدء حلقة new',
-      'time': 'AM 09:38 - 16/11/2026',
-    },
-    {
-      'id': 6,
-      'title': 'إذاعة جديدة',
-      'body': 'تم إضافة إذاعة جديدة',
-      'time': 'AM 01:15 - 16/10/2026',
-    },
-  ];
+  bool _isLoading = true;
+  final List<Map<String, dynamic>> _notifications = [];
 
   @override
   void initState() {
@@ -61,34 +22,57 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Future<void> _loadLiveNotifications() async {
-    try {
-      final res = await _apiClient.getNotifications();
-      if (res.statusCode == 200 && res.data != null) {
-        final List apiNotifs = res.data['data'] ?? [];
-        if (apiNotifs.isNotEmpty) {
-          final mapped = apiNotifs.map<Map<String, dynamic>>((n) {
-            return {
-              'id': n['id'],
-              'title': n['title'] ?? 'حلقة جديدة',
-              'body': n['message'] ?? n['body'] ?? 'تم بدء حلقة جديدة في إتقان',
-              'time': n['created_at'] != null ? n['created_at'].toString().substring(0, 16) : 'مؤخراً',
-            };
-          }).toList();
+    setState(() => _isLoading = true);
+    final List<Map<String, dynamic>> loaded = [];
+    final Set<String> seenKeys = {};
 
-          if (mounted) {
-            setState(() {
-              _notifications.insertAll(0, mapped);
+    Future<void> fetchEndpoint(Future<dynamic> call, {required bool isAppEndpoint}) async {
+      try {
+        final res = await call;
+        if (res.statusCode == 200 && res.data != null) {
+          final List apiNotifs = res.data['data'] is List ? res.data['data'] : [];
+          for (final n in apiNotifs) {
+            final title = (n['title'] ?? 'إشعار جديد').toString();
+            final body = (n['message'] ?? n['body'] ?? '').toString();
+            final key = '${n['id']}_$title';
+            if (!seenKeys.add(key)) continue;
+            final rawTime = (n['created_at'] ?? '').toString();
+            loaded.add({
+              'id': int.tryParse('${n['id'] ?? 0}') ?? 0,
+              'isApp': isAppEndpoint,
+              'title': title,
+              'body': body,
+              'time': rawTime.length >= 16 ? rawTime.substring(0, 16) : (rawTime.isNotEmpty ? rawTime : 'مؤخراً'),
             });
           }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+    }
+
+    await fetchEndpoint(_apiClient.getAppNotifications(), isAppEndpoint: true);
+    await fetchEndpoint(_apiClient.getNotifications(), isAppEndpoint: false);
+
+    if (mounted) {
+      setState(() {
+        _notifications
+          ..clear()
+          ..addAll(loaded);
+        _isLoading = false;
+      });
+    }
   }
 
-  void _deleteNotification(int id) {
+  Future<void> _deleteNotification(Map<String, dynamic> notif) async {
+    final int id = int.tryParse('${notif['id'] ?? 0}') ?? 0;
+    final bool isApp = notif['isApp'] == true;
     setState(() {
-      _notifications.removeWhere((n) => n['id'] == id);
+      _notifications.removeWhere((n) => n['id'] == notif['id'] && n['title'] == notif['title']);
     });
+    if (isApp && id > 0) {
+      try {
+        await _apiClient.deleteAppNotification(id);
+      } catch (_) {}
+    }
   }
 
   @override
@@ -127,25 +111,33 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           ),
         ),
       ),
-      body: _notifications.isEmpty
-          ? Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.notifications_off_outlined, size: 64, color: Colors.grey.shade400),
-                  const SizedBox(height: 12),
-                  Text(
-                    'لا توجد إشعارات حالياً',
-                    style: TextStyle(
-                      fontFamily: 'Dubai',
-                      fontSize: 16,
-                      color: Colors.grey.shade600,
-                    ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator(color: Color(0xFF00875A)))
+          : _notifications.isEmpty
+              ? RefreshIndicator(
+                  onRefresh: _loadLiveNotifications,
+                  color: const Color(0xFF00875A),
+                  child: ListView(
+                    children: [
+                      const SizedBox(height: 160),
+                      Icon(Icons.notifications_off_outlined, size: 64, color: Colors.grey.shade400),
+                      const SizedBox(height: 12),
+                      Text(
+                        'لا توجد إشعارات حالياً',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: 'Dubai',
+                          fontSize: 16,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            )
-          : ListView.builder(
+                )
+              : RefreshIndicator(
+                  onRefresh: _loadLiveNotifications,
+                  color: const Color(0xFF00875A),
+                  child: ListView.builder(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
               itemCount: _notifications.length,
               itemBuilder: (context, index) {
@@ -214,7 +206,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
                       // Close 'X' Button on right
                       GestureDetector(
-                        onTap: () => _deleteNotification(notif['id']),
+                        onTap: () => _deleteNotification(notif),
                         child: Container(
                           width: 26,
                           height: 26,
@@ -232,6 +224,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 );
               },
             ),
+          ),
     );
   }
 }

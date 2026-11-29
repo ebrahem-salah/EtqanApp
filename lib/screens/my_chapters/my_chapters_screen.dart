@@ -123,13 +123,14 @@ class _MyChaptersScreenState extends State<MyChaptersScreen> {
           userOngoing.add(mapItem);
         }
       }
+      await UserChaptersService.instance.reconcileWithServerIds(seenIds);
     } catch (e) {
       if (mounted) {
         AppFeedback.showError(context, 'جلب حلقاتك من السيرفر', e);
       }
     }
 
-    // دمج الحلقات المحلية التي لم تُحفظ بعد على السيرفر فقط
+    // دمج الحلقات المحلية التي أنشئت تواً قبل المزامنة إن وجدت فقط
     for (final local in UserChaptersService.instance.ongoingChapters) {
       final exists = userOngoing.any((s) => s['title'] == local['title']);
       if (!exists) userOngoing.add(local);

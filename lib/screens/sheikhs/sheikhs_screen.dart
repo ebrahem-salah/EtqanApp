@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
+import '../../core/utils/age_stage_helper.dart';
+import '../../providers/auth_provider.dart';
 import '../notifications/notifications_screen.dart';
 import '../profile/user_profile_screen.dart';
 
@@ -18,53 +21,7 @@ class _SheikhsScreenState extends State<SheikhsScreen> {
   bool _isLoading = false;
 
   List<Map<String, dynamic>> _liveSheikhs = [];
-
-  final List<Map<String, dynamic>> _fallbackSheikhs = [
-    {
-      'id': 1,
-      'name': 'etqan app',
-      'institution': 'مؤسسة التعاون',
-      'institution_logo': null,
-      'friends': 1,
-      'videos': 0,
-      'episodes': 0,
-      'is_following': false,
-      'avatar': null,
-    },
-    {
-      'id': 2,
-      'name': 'أحمد',
-      'institution': 'مؤسسة إتقان التجريب...',
-      'institution_logo': null,
-      'friends': 3,
-      'videos': 0,
-      'episodes': 2,
-      'is_following': false,
-      'avatar': null,
-    },
-    {
-      'id': 3,
-      'name': 'hemdan',
-      'institution': 'مؤسسة إتقان التجريبية',
-      'institution_logo': null,
-      'friends': 3,
-      'videos': 0,
-      'episodes': 0,
-      'is_following': false,
-      'avatar': null,
-    },
-    {
-      'id': 4,
-      'name': 'sheikh saad ali',
-      'institution': 'مؤسسة النور والقرآن',
-      'institution_logo': null,
-      'friends': 5,
-      'videos': 2,
-      'episodes': 4,
-      'is_following': false,
-      'avatar': null,
-    },
-  ];
+  String? _loadError;
 
   @override
   void initState() {
@@ -73,33 +30,37 @@ class _SheikhsScreenState extends State<SheikhsScreen> {
   }
 
   Future<void> _loadLiveSheikhs() async {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
     try {
+      final viewer = Provider.of<AuthProvider>(context, listen: false).currentUser;
       final res = await _apiClient.getSheikhs();
       if (res.statusCode == 200 && res.data != null) {
         final List items = res.data['data'] ?? [];
-        if (items.isNotEmpty) {
-          _liveSheikhs = items.map<Map<String, dynamic>>((s) {
-            final user = s['user'] ?? {};
-            final inst = s['institution'] ?? {};
-            return {
-              'id': s['id'] ?? user['id'] ?? 1,
-              'name': user['name'] ?? s['name'] ?? 'فضيلة الشيخ المقرئ',
-              'institution': inst['name'] ?? 'مؤسسة إتقان القرآنية',
-              'institution_logo': inst['image_url'],
-              'friends': s['friends_count'] ?? s['followers_count'] ?? 1,
-              'videos': s['videos_count'] ?? 0,
-              'episodes': s['classes_count'] ?? 0,
-              'is_following': s['is_following'] ?? false,
-              'avatar': user['avatar_url'],
-            };
-          }).toList();
-        }
+        _liveSheikhs = items.where((s) {
+          final u = s['user'] ?? {};
+          return AgeStageHelper.canUserViewSheikhOrVideo(s['gender'] ?? u['gender'], viewer);
+        }).map<Map<String, dynamic>>((s) {
+          final user = s['user'] ?? {};
+          final inst = s['institution'] ?? {};
+          return {
+            'id': s['id'] ?? user['id'] ?? 1,
+            'name': user['name'] ?? s['name'] ?? 'فضيلة الشيخ المقرئ',
+            'gender': AgeStageHelper.normalizeUserGender(s['gender'] ?? user['gender']) ?? 'male',
+            'institution': inst['name'] ?? 'مقرأة مستقلة',
+            'institution_logo': inst['image_url'],
+            'friends': s['friends_count'] ?? s['followers_count'] ?? 0,
+            'videos': s['videos_count'] ?? 0,
+            'episodes': s['classes_count'] ?? 0,
+            'is_following': s['is_following'] ?? false,
+            'avatar': user['avatar_url'],
+          };
+        }).toList();
       }
-    } catch (_) {}
-
-    if (_liveSheikhs.isEmpty) {
-      _liveSheikhs = List.from(_fallbackSheikhs);
+    } catch (_) {
+      _loadError = 'تعذر الاتصال بالسيرفر لتحميل قائمة الشيوخ';
     }
 
     if (mounted) {
@@ -259,7 +220,34 @@ class _SheikhsScreenState extends State<SheikhsScreen> {
                   : RefreshIndicator(
                       onRefresh: _loadLiveSheikhs,
                       color: AppColors.primary,
-                      child: ListView.builder(
+                      child: list.isEmpty
+                          ? ListView(
+                              padding: const EdgeInsets.all(32),
+                              children: [
+                                const SizedBox(height: 60),
+                                Icon(
+                                  _loadError != null ? Icons.cloud_off_rounded : Icons.people_outline_rounded,
+                                  size: 56,
+                                  color: Colors.grey.shade400,
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  _loadError ?? 'لا يوجد شيوخ مطابقون حالياً',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(fontFamily: 'Dubai', fontSize: 15, color: Colors.grey.shade600),
+                                ),
+                                const SizedBox(height: 14),
+                                Center(
+                                  child: ElevatedButton.icon(
+                                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+                                    onPressed: _loadLiveSheikhs,
+                                    icon: const Icon(Icons.refresh, color: Colors.white),
+                                    label: const Text('إعادة التحميل', style: TextStyle(fontFamily: 'Dubai', color: Colors.white)),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : ListView.builder(
                         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
                         itemCount: list.length,
                         itemBuilder: (context, index) {

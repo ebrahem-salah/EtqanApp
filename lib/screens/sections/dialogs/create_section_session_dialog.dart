@@ -5,6 +5,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/services/live_streams_service.dart';
 import '../../../core/services/user_chapters_service.dart';
 import '../../../core/utils/app_feedback.dart';
+import '../../../models/user_model.dart';
 import '../../../providers/auth_provider.dart';
 import '../../call/live_recitation_room.dart';
 
@@ -49,6 +50,7 @@ class _CreateSectionSessionDialogState extends State<CreateSectionSessionDialog>
   bool _allowRecording = false;
   bool _isPrivate = false;
   bool _isSubmitting = false;
+  String _targetGender = 'men';
 
   final Map<String, List<String>> _sectionsWithSub = {
     'المكتبة الإلكترونية': [
@@ -583,6 +585,101 @@ class _CreateSectionSessionDialogState extends State<CreateSectionSessionDialog>
                   ),
                 ),
               ),
+              const SizedBox(height: 10),
+
+              // 9. خصوصية الرجال / النساء (قاعدة الخيار ب: حلقة أي أخت تكون للنساء فقط 🔒)
+              Builder(builder: (_) {
+                final bool isFemaleCreator = user?.isFemale == true;
+                final bool isInstitutionOrSupervisor =
+                    user?.role == UserRole.institution || (user?.role == UserRole.supervisor && !isFemaleCreator);
+                if (isFemaleCreator) {
+                  return Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF3E5F5),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFCE93D8)),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.lock_rounded, color: Color(0xFF8E24AA), size: 20),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '🌸 حلقة مخصصة للنساء فقط: تلقائياً ستظهر للنساء فقط ويُمنع الرجال من رؤيتها أو دخولها.',
+                            style: TextStyle(
+                              fontFamily: 'Dubai',
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF6A1B9A),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+                if (isInstitutionOrSupervisor) {
+                  return Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8F9FA),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.grey.shade300),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'الفئة المخصصة للحلقة',
+                          style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 12.5),
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ChoiceChip(
+                                label: const Text('عامة / للرجال', style: TextStyle(fontFamily: 'Dubai', fontSize: 11.5)),
+                                selected: _targetGender == 'men',
+                                selectedColor: const Color(0xFFE8F5E9),
+                                onSelected: (_) => setState(() => _targetGender = 'men'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: ChoiceChip(
+                                label: const Text('للنساء فقط 🌸', style: TextStyle(fontFamily: 'Dubai', fontSize: 11.5)),
+                                selected: _targetGender == 'women',
+                                selectedColor: const Color(0xFFF3E5F5),
+                                onSelected: (_) => setState(() => _targetGender = 'women'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                }
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE8F5E9),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.verified_user_outlined, color: Color(0xFF00875A), size: 18),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'حلقة عامة (متاحة للرجال ويمكن للنساء حضورها والاستفادة منها)',
+                          style: TextStyle(fontFamily: 'Dubai', fontSize: 11.5, color: Color(0xFF00695C)),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
               const SizedBox(height: 18),
 
               // Submit & Launch Button
@@ -613,6 +710,11 @@ class _CreateSectionSessionDialogState extends State<CreateSectionSessionDialog>
                           final sectionName = _selectedSection!;
                           final subSectionName = _selectedSubSection ?? 'عام';
                           final priceDouble = _isPaid ? (double.tryParse(_priceController.text) ?? 35.0) : 0.0;
+                          final String effectiveGender = user?.isFemale == true
+                              ? 'women'
+                              : ((user?.role == UserRole.institution || user?.role == UserRole.supervisor)
+                                  ? _targetGender
+                                  : 'men');
 
                           int? createdClassId;
                           String? serverError;
@@ -638,6 +740,7 @@ class _CreateSectionSessionDialogState extends State<CreateSectionSessionDialog>
                               price: priceDouble,
                               isPrivate: _isPrivate,
                               allowRecording: _allowRecording,
+                              gender: effectiveGender,
                             );
                             final idVal = res.data?['data']?['id'];
                             if (idVal != null) {
@@ -675,6 +778,7 @@ class _CreateSectionSessionDialogState extends State<CreateSectionSessionDialog>
                             supervisorName: creatorName,
                             serverId: createdClassId,
                             customRoomId: roomId,
+                            gender: effectiveGender,
                           );
 
                           if (!_isPrivate) {
@@ -690,6 +794,7 @@ class _CreateSectionSessionDialogState extends State<CreateSectionSessionDialog>
                                 roomId: roomId,
                                 isVideo: true,
                                 startedAt: DateTime.now(),
+                                gender: effectiveGender,
                               ),
                             );
                           }

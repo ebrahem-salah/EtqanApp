@@ -26,6 +26,7 @@ import '../sections/16_volunteers/volunteers_expanded_screen.dart';
 import 'section_circles_screen.dart';
 import 'review_parts_screen.dart';
 import '../../core/constants/category_mapping.dart';
+import '../../core/utils/age_stage_helper.dart';
 import '../../core/utils/app_feedback.dart';
 
 class ChaptersScreen extends StatefulWidget {
@@ -456,17 +457,20 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
   }
 
   Widget _buildSectionDetails(Map<String, dynamic> section) {
+    final currentUser = Provider.of<AuthProvider>(context).currentUser;
     final List subs = section['subs'] as List;
     final sectionTitle = section['title'] as String;
 
-    // Filter user created chapters matching this section
+    // Filter user created chapters matching this section (إخفاء حلقات النساء عن الرجال)
     final userChapters = UserChaptersService.instance.ongoingChapters.where((c) {
-      return (c['mainCategory'] ?? '') == sectionTitle;
+      return (c['mainCategory'] ?? '') == sectionTitle &&
+          AgeStageHelper.canUserViewClass(c, currentUser);
     }).toList();
 
     // Filter live server classes matching this main section or any of its subsections
     final mainCatId = CategoryMapping.mainCategoryIds[sectionTitle];
     final serverClasses = _liveClasses.where((c) {
+      if (!AgeStageHelper.canUserViewClass(c, currentUser)) return false;
       final catObj = c['category'];
       final catName = catObj?['name']?.toString() ?? '';
       final catId = int.tryParse('${c['category_id'] ?? catObj?['id'] ?? ''}');

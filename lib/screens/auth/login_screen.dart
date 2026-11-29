@@ -21,7 +21,9 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _phoneController = TextEditingController();
+  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  bool _loginByEmail = false;
   bool _rememberMe = true;
   bool _obscurePassword = true;
   String _selectedCountryCode = '+20';
@@ -42,20 +44,24 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _initBiometrics() async {
     final available = await BiometricService.instance.isBiometricAvailable();
-    final enabled = await BiometricService.instance.isBiometricEnabled();
+    final enabled = await BiometricService.instance.isBoundToCurrentDevice();
     final savedPhone = await BiometricService.instance.getSavedPhone();
 
     if (mounted) {
       setState(() {
         _canUseBiometrics = available;
         _isBiometricEnabled = enabled;
-        if (savedPhone != null && savedPhone.isNotEmpty && _phoneController.text.isEmpty) {
-          _phoneController.text = savedPhone;
+        if (savedPhone != null && savedPhone.isNotEmpty) {
+          if (savedPhone.contains('@') && _emailController.text.isEmpty) {
+            _emailController.text = savedPhone;
+          } else if (!savedPhone.contains('@') && _phoneController.text.isEmpty) {
+            _phoneController.text = savedPhone;
+          }
         }
       });
     }
 
-    // If biometric login is enabled by user, prompt authentication automatically
+    // If biometric login is enabled & bound to this user+device, prompt authentication automatically
     if (available && enabled && savedPhone != null && savedPhone.isNotEmpty) {
       Future.delayed(const Duration(milliseconds: 300), () {
         if (mounted) _handleBiometricLogin();
@@ -64,22 +70,50 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleBiometricLogin() async {
+    final isBound = await BiometricService.instance.isBoundToCurrentDevice();
+    final savedToken = await BiometricService.instance.getSavedToken();
+    if (!isBound || savedToken == null || savedToken.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('يرجى تسجيل الدخول بكلمة المرور أولاً لربط البصمة بهذا الجهاز',
+                style: TextStyle(fontFamily: 'Dubai')),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+      return;
+    }
+
     final authenticated = await BiometricService.instance.authenticate(
       customReason: 'يرجى تأكيد بصمة الإصبع أو FaceID لتسجيل الدخول إلى تطبيق إتقان',
     );
 
     if (authenticated && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('✅ تم التحقق من البصمة بنجاح! مرحباً بك في إتقان',
-              style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold)),
-          backgroundColor: Color(0xFF00875A),
-          duration: Duration(seconds: 2),
-        ),
-      );
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const StudentHomeScreen()),
-      );
+      final auth = Provider.of<AuthProvider>(context, listen: false);
+      final ok = await auth.loginWithBiometricToken(savedToken);
+      if (!mounted) return;
+      if (ok) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('✅ تم التحقق من البصمة بنجاح! مرحباً بك في إتقان',
+                style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold)),
+            backgroundColor: Color(0xFF00875A),
+            duration: Duration(seconds: 2),
+          ),
+        );
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const StudentHomeScreen()),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(auth.errorMessage ?? 'انتهت صلاحية الجلسة، يرجى تسجيل الدخول بكلمة المرور',
+                style: const TextStyle(fontFamily: 'Dubai')),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
     }
   }
 
@@ -142,8 +176,16 @@ class _LoginScreenState extends State<LoginScreen> {
                     customReason: 'تأكيد تفعيل البصمة لتطبيق إتقان',
                   );
                   if (ok) {
-                    await BiometricService.instance.setBiometricEnabled(true);
-                    await BiometricService.instance.saveUserSession(phone);
+                    final auth = Provider.of<AuthProvider>(context, listen: false);
+                    final userId = auth.currentUser?.id;
+                    final token = auth.token;
+                    if (userId != null && token != null && token.isNotEmpty) {
+                      await BiometricService.instance.bindToUserAndDevice(
+                        userId: userId,
+                        identifier: phone,
+                        token: token,
+                      );
+                    }
                   }
                   if (mounted) {
                     Navigator.of(context).pushReplacement(
@@ -195,18 +237,21 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void dispose() {
     _phoneController.dispose();
+    _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
   void _handleLogin() async {
-    final phone = _phoneController.text.trim();
+    final identifier = _loginByEmail ? _emailController.text.trim() : _phoneController.text.trim();
     final password = _passwordController.text;
 
-    if (phone.isEmpty || password.isEmpty) {
+    if (identifier.isEmpty || password.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('يرجى إدخال رقم الجوال وكلمة المرور'),
+        SnackBar(
+          content: Text(_loginByEmail
+              ? 'يرجى إدخال البريد الإلكتروني وكلمة المرور'
+              : 'يرجى إدخال رقم الجوال وكلمة المرور'),
           backgroundColor: AppColors.error,
         ),
       );
@@ -214,7 +259,12 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     final auth = Provider.of<AuthProvider>(context, listen: false);
-    final success = await auth.login(phone, password, countryCode: _selectedCountryCode);
+    final success = await auth.login(
+      identifier,
+      password,
+      countryCode: _selectedCountryCode,
+      isEmail: _loginByEmail,
+    );
 
     if (success && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -224,11 +274,12 @@ class _LoginScreenState extends State<LoginScreen> {
           duration: Duration(seconds: 2),
         ),
       );
+      final sessionKey = auth.currentUser?.phone ?? identifier;
       if (_canUseBiometrics && !_isBiometricEnabled) {
-        _showBiometricOptInBottomSheet(phone);
+        _showBiometricOptInBottomSheet(sessionKey);
       } else {
         if (_rememberMe) {
-          await BiometricService.instance.saveUserSession(phone);
+          await BiometricService.instance.saveUserSession(sessionKey);
         }
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(builder: (_) => const StudentHomeScreen()),
@@ -238,7 +289,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '❌ ${auth.errorMessage ?? "رقم الجوال أو كلمة المرور غير صحيحة"}',
+            '❌ ${auth.errorMessage ?? "بيانات الدخول غير صحيحة"}',
             style: const TextStyle(fontFamily: 'Dubai'),
           ),
           backgroundColor: Colors.red.shade700,
@@ -249,11 +300,15 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _navigateToOtp() async {
-    final phone = _phoneController.text.trim();
-    if (phone.isEmpty) {
+    final target = _loginByEmail
+        ? _emailController.text.trim()
+        : (_emailController.text.trim().isNotEmpty
+            ? _emailController.text.trim()
+            : _phoneController.text.trim());
+    if (target.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('يرجى إدخال رقم الجوال أولاً لإرسال رمز التحقق السريع',
+          content: Text('يرجى إدخال البريد الإلكتروني أو رقم الجوال لإرسال رمز التحقق',
               style: TextStyle(fontFamily: 'Dubai')),
           backgroundColor: AppColors.error,
         ),
@@ -262,25 +317,38 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     final auth = Provider.of<AuthProvider>(context, listen: false);
-    await auth.sendOtp(phone: phone, countryCode: _selectedCountryCode, viaWhatsApp: true);
+    final ok = await auth.sendOtp(phone: target, countryCode: _selectedCountryCode, channel: 'email');
 
-    if (mounted) {
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => OtpVerificationScreen(
-            phone: phone,
-            countryCode: _selectedCountryCode,
-            initialViaWhatsApp: true,
+    if (!mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            auth.errorMessage ?? 'تعذر إرسال رمز التحقق إلى البريد الإلكتروني حالياً',
+            style: const TextStyle(fontFamily: 'Dubai'),
           ),
+          backgroundColor: AppColors.error,
         ),
       );
+      return;
     }
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => OtpVerificationScreen(
+          phone: target,
+          countryCode: _selectedCountryCode,
+          initialViaWhatsApp: false,
+        ),
+      ),
+    );
   }
 
   void _handleGoogleSignIn() async {
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final success = await auth.signInWithGoogle();
-    if (success && mounted) {
+    if (!mounted) return;
+    if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('✅ تم تسجيل الدخول بحساب Google بنجاح!',
@@ -291,13 +359,24 @@ class _LoginScreenState extends State<LoginScreen> {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const StudentHomeScreen()),
       );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            auth.errorMessage ?? 'يرجى تسجيل الدخول بالبريد الإلكتروني أو الجوال وكلمة المرور',
+            style: const TextStyle(fontFamily: 'Dubai'),
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
     }
   }
 
   void _handleAppleSignIn() async {
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final success = await auth.signInWithApple();
-    if (success && mounted) {
+    if (!mounted) return;
+    if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('✅ تم تسجيل الدخول بـ Apple ID بنجاح!',
@@ -307,6 +386,16 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const StudentHomeScreen()),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            auth.errorMessage ?? 'يرجى تسجيل الدخول بالبريد الإلكتروني أو الجوال وكلمة المرور',
+            style: const TextStyle(fontFamily: 'Dubai'),
+          ),
+          backgroundColor: AppColors.error,
+        ),
       );
     }
   }
@@ -355,8 +444,107 @@ class _LoginScreenState extends State<LoginScreen> {
                         color: Color(0xFF1E2822),
                       ),
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
 
+                    // Mode Toggle: رقم الجوال / البريد الإلكتروني
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.grey.shade300),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () => setState(() => _loginByEmail = false),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(vertical: 10),
+                                decoration: BoxDecoration(
+                                  color: !_loginByEmail ? const Color(0xFF00875A) : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    'رقم الجوال',
+                                    style: TextStyle(
+                                      fontFamily: 'Dubai',
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                      color: !_loginByEmail ? Colors.white : Colors.black87,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () => setState(() => _loginByEmail = true),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(vertical: 10),
+                                decoration: BoxDecoration(
+                                  color: _loginByEmail ? const Color(0xFF00875A) : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    'البريد الإلكتروني',
+                                    style: TextStyle(
+                                      fontFamily: 'Dubai',
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                      color: _loginByEmail ? Colors.white : Colors.black87,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+              if (_loginByEmail)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.grey.shade300),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.email_outlined, color: Color(0xFF00875A), size: 22),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'البريد الإلكتروني',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.black87),
+                            ),
+                            TextField(
+                              controller: _emailController,
+                              keyboardType: TextInputType.emailAddress,
+                              textDirection: TextDirection.ltr,
+                              decoration: const InputDecoration(
+                                hintText: 'name@etqan.site',
+                                border: InputBorder.none,
+                                isDense: true,
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
               // Field 1: رقم الجوال (With +966 Saudi flag)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),

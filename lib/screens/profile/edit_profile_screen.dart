@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
+import '../../core/utils/age_stage_helper.dart';
+import '../../core/utils/app_feedback.dart';
 import '../../providers/auth_provider.dart';
 import '../auth/login_screen.dart';
 
@@ -20,6 +22,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late TextEditingController _nameController;
   late TextEditingController _phoneController;
   late TextEditingController _emailController;
+  late TextEditingController _ageController;
   String _selectedCountryCode = '+966';
 
   // Tab 2 controllers
@@ -41,9 +44,33 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _nameController = TextEditingController(text: (user != null && user.name.isNotEmpty) ? user.name : 'مستخدم إتقان');
     _phoneController = TextEditingController(text: (user?.phone != null && user!.phone!.isNotEmpty) ? user.phone! : '966111111');
     _emailController = TextEditingController(text: (user != null && user.email.isNotEmpty) ? user.email : 'supervisor3@test.com');
+    _ageController = TextEditingController(text: user?.age != null ? '${user!.age}' : '');
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _phoneController.dispose();
+    _emailController.dispose();
+    _ageController.dispose();
+    _currentPasswordController.dispose();
+    _newPasswordController.dispose();
+    _confirmPasswordController.dispose();
+    super.dispose();
   }
 
   Future<void> _saveBasicInfo() async {
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    final currentUser = auth.currentUser;
+    int? oneTimeAge;
+    if (currentUser != null && !currentUser.hasAge && _ageController.text.trim().isNotEmpty) {
+      oneTimeAge = int.tryParse(_ageController.text.trim());
+      if (oneTimeAge == null || oneTimeAge < 4 || oneTimeAge > 100) {
+        AppFeedback.showError(context, 'حفظ البيانات', 'يرجى إدخال سن صحيح (من 4 إلى 100 سنة)');
+        return;
+      }
+    }
+
     setState(() => _isLoading = true);
     try {
       await _apiClient.updateProfile(
@@ -51,13 +78,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         email: _emailController.text.trim(),
         phone: _phoneController.text.trim(),
         countryCode: _selectedCountryCode,
+        age: oneTimeAge,
       );
 
-      final auth = Provider.of<AuthProvider>(context, listen: false);
       if (auth.currentUser != null) {
         auth.updateUserData(
           name: _nameController.text.trim(),
+          email: _emailController.text.trim(),
           phone: _phoneController.text.trim(),
+          age: oneTimeAge,
         );
       }
 
@@ -69,14 +98,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           ),
         );
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('تم تحديث البيانات بنجاح', style: TextStyle(fontFamily: 'Dubai')),
-            backgroundColor: Color(0xFF00875A),
-          ),
-        );
+        AppFeedback.showError(context, 'فشل حفظ البيانات', e);
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -125,12 +149,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('تم تحديث كلمة المرور', style: TextStyle(fontFamily: 'Dubai')),
-            backgroundColor: Color(0xFF00875A),
-          ),
-        );
+        AppFeedback.showError(context, 'فشل تغيير كلمة المرور', e);
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -441,7 +460,125 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             ),
           ),
 
-          const SizedBox(height: 30),
+          const SizedBox(height: 16),
+
+          // Locked Gender & Age Stage (مقفل ولا يمكن تغييره من التطبيق)
+          Builder(builder: (ctx) {
+            final user = Provider.of<AuthProvider>(ctx).currentUser;
+            final bool isFemale = user?.isFemale == true;
+            return Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF4F6F4),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: Colors.grey.shade300),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            isFemale ? Icons.woman_rounded : Icons.man_rounded,
+                            color: isFemale ? const Color(0xFF8E24AA) : const Color(0xFF00875A),
+                            size: 20,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'النوع: ${user?.genderLabel ?? "غير محدد"}',
+                            style: const TextStyle(
+                              fontFamily: 'Dubai',
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF191919),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade200,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.lock_outline_rounded, size: 13, color: Colors.black54),
+                            SizedBox(width: 4),
+                            Text(
+                              'مقفل',
+                              style: TextStyle(fontFamily: 'Dubai', fontSize: 11, fontWeight: FontWeight.bold, color: Colors.black54),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'لا يمكن تعديل النوع من داخل التطبيق حفاظاً على خصوصية حلقات النساء.',
+                    style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.grey.shade600),
+                  ),
+                  const Divider(height: 18),
+                  if (user != null && user.hasAge) ...[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'السن المسجل: ${user.age} سنة',
+                          style: const TextStyle(fontFamily: 'Dubai', fontSize: 13.5, fontWeight: FontWeight.bold),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE8F5E9),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Text(
+                            'معتمد للمسابقات ✓',
+                            style: TextStyle(
+                              fontFamily: 'Dubai',
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF00875A),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ] else ...[
+                    const Text(
+                      'السن (يُضبط مرة واحدة للمسابقات)',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(fontFamily: 'Dubai', fontSize: 12.5, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: _ageController,
+                      keyboardType: TextInputType.number,
+                      textAlign: TextAlign.right,
+                      decoration: InputDecoration(
+                        hintText: 'أدخل سنك بالسنوات (4 - 100)',
+                        filled: true,
+                        fillColor: Colors.white,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide(color: Colors.grey.shade300),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          }),
+
+          const SizedBox(height: 24),
 
           // Save button (حفظ)
           ElevatedButton(

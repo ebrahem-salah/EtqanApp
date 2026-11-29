@@ -7,6 +7,7 @@ import '../../core/services/student_rating_service.dart';
 import '../../core/utils/app_feedback.dart';
 import '../../providers/auth_provider.dart';
 import '../appreciations/appreciations_screen.dart';
+import '../sections/11_certificates/certificates_hub_screen.dart';
 
 class StudentRecordScreen extends StatefulWidget {
   final int? studentId;
@@ -191,6 +192,34 @@ class _StudentRecordScreenState extends State<StudentRecordScreen> with SingleTi
                     ],
                   ),
                 ],
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            SizedBox(
+              height: 46,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF00875A),
+                  side: const BorderSide(color: Color(0xFF00875A), width: 1.3),
+                  backgroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => CertificatesHubScreen(
+                        targetStudentId: _targetStudentId,
+                        targetStudentName: _targetStudentName,
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.workspace_premium_rounded, color: Color(0xFFD4AF37)),
+                label: const Text(
+                  'شهادات وإجازات الطالب المعتمدة 🎖️',
+                  style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13.5),
+                ),
               ),
             ),
             const SizedBox(height: 12),

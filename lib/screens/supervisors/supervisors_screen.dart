@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
+import '../../core/utils/app_feedback.dart';
 
 class SupervisorsScreen extends StatefulWidget {
   const SupervisorsScreen({super.key});
@@ -25,39 +26,15 @@ class _SupervisorsScreenState extends State<SupervisorsScreen> {
     setState(() => _isLoading = true);
     try {
       final res = await _apiClient.getSupervisors();
-      if (res.statusCode == 200 && res.data != null) {
+      if (res.statusCode == 200 && res.data != null && mounted) {
         setState(() {
           _supervisors = res.data['data'] ?? [];
         });
       }
-    } catch (_) {
-      // Fallback sample data if empty
-      _supervisors = [
-        {
-          'id': 1,
-          'name': 'الشيخ الدكتور إبراهيم المنشاوي',
-          'institution': 'مؤسسة إتقان الدولية',
-          'sheikhs_count': 14,
-          'circles_count': 32,
-          'phone': '+966501112233',
-        },
-        {
-          'id': 2,
-          'name': 'الشيخ عبد الله بن محمد الدوسري',
-          'institution': 'جمعية تحفيظ القرآن الكريم بالرياض',
-          'sheikhs_count': 8,
-          'circles_count': 19,
-          'phone': '+966504445566',
-        },
-        {
-          'id': 3,
-          'name': 'المشرف العام م. أحمد عبد العزيز',
-          'institution': 'مقرأة مكة المكرمة الإلكترونية',
-          'sheikhs_count': 22,
-          'circles_count': 45,
-          'phone': '+966507778899',
-        },
-      ];
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.showError(context, 'تعذر تحميل قائمة المشرفين', e);
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -118,25 +95,36 @@ class _SupervisorsScreenState extends State<SupervisorsScreen> {
               backgroundColor: const Color(0xFF00875A),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
-            onPressed: () {
-              if (nameCtrl.text.isNotEmpty) {
-                setState(() {
-                  _supervisors.insert(0, {
-                    'id': DateTime.now().millisecondsSinceEpoch,
-                    'name': nameCtrl.text,
-                    'institution': instCtrl.text.isEmpty ? 'مؤسسة إتقان' : instCtrl.text,
-                    'sheikhs_count': 0,
-                    'circles_count': 0,
-                    'phone': phoneCtrl.text,
-                  });
-                });
-                Navigator.of(ctx).pop();
+            onPressed: () async {
+              final name = nameCtrl.text.trim();
+              final phone = phoneCtrl.text.trim();
+              final inst = instCtrl.text.trim();
+              if (name.isEmpty || phone.isEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('✅ تم تسجيل المشرف وإضافته للمنظومة التعليمية بنجاح!'),
-                    backgroundColor: Color(0xFF00875A),
-                  ),
+                  const SnackBar(content: Text('يرجى إدخال اسم المشرف ورقم الهاتف')),
                 );
+                return;
+              }
+              Navigator.of(ctx).pop();
+              try {
+                await _apiClient.createSupervisor({
+                  'name': name,
+                  'phone': phone,
+                  if (inst.isNotEmpty) 'institution': inst,
+                });
+                await _loadSupervisors();
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('✅ تم تسجيل المشرف وإضافته للمنظومة التعليمية بنجاح!'),
+                      backgroundColor: Color(0xFF00875A),
+                    ),
+                  );
+                }
+              } catch (e) {
+                if (mounted) {
+                  AppFeedback.showError(context, 'تعذر إضافة المشرف', e);
+                }
               }
             },
             child: const Text('إضافة المشرف', style: TextStyle(color: Colors.white, fontFamily: 'Dubai')),
@@ -149,8 +137,8 @@ class _SupervisorsScreenState extends State<SupervisorsScreen> {
   @override
   Widget build(BuildContext context) {
     final filtered = _supervisors.where((s) {
-      final name = s['name']?.toString() ?? '';
-      final inst = s['institution']?.toString() ?? '';
+      final name = (s['user']?['name'] ?? s['name'] ?? '').toString();
+      final inst = (s['institution']?['name'] ?? s['institution'] ?? '').toString();
       return name.contains(_searchQuery) || inst.contains(_searchQuery);
     }).toList();
 
@@ -211,6 +199,9 @@ class _SupervisorsScreenState extends State<SupervisorsScreen> {
                     itemCount: filtered.length,
                     itemBuilder: (ctx, idx) {
                       final s = filtered[idx];
+                      final supName = (s['user']?['name'] ?? s['name'] ?? 'مشرف').toString();
+                      final instName = (s['institution']?['name'] ?? s['institution'] ?? 'مؤسسة إتقان').toString();
+                      final supPhone = (s['user']?['phone'] ?? s['phone'] ?? '+966...').toString();
                       return Container(
                         margin: const EdgeInsets.only(bottom: 12),
                         padding: const EdgeInsets.all(16),
@@ -241,7 +232,7 @@ class _SupervisorsScreenState extends State<SupervisorsScreen> {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        s['name'] ?? '',
+                                        supName,
                                         style: const TextStyle(
                                           fontFamily: 'Dubai',
                                           fontWeight: FontWeight.bold,
@@ -256,7 +247,7 @@ class _SupervisorsScreenState extends State<SupervisorsScreen> {
                                           borderRadius: BorderRadius.circular(6),
                                         ),
                                         child: Text(
-                                          s['institution'] ?? 'مؤسسة إتقان',
+                                          instName,
                                           style: const TextStyle(
                                             fontSize: 11,
                                             color: Color(0xFF00875A),
@@ -275,7 +266,7 @@ class _SupervisorsScreenState extends State<SupervisorsScreen> {
                               children: [
                                 _buildStatItem('الشيوخ التابعين', '${s['sheikhs_count'] ?? 0}'),
                                 _buildStatItem('الحلقات النشطة', '${s['circles_count'] ?? 0}'),
-                                _buildStatItem('التواصل', s['phone'] ?? '+966...'),
+                                _buildStatItem('التواصل', supPhone),
                               ],
                             ),
                           ],

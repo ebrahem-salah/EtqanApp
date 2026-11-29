@@ -19,6 +19,7 @@ import '../sections/sections_hub_screen.dart';
 import '../sections/dialogs/create_section_session_dialog.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../core/services/user_videos_service.dart';
+import '../../core/utils/age_stage_helper.dart';
 import '../../core/utils/app_feedback.dart';
 import 'add_video_screen.dart';
 
@@ -97,17 +98,105 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
     setState(() => _isLoading = true);
     final List<Map<String, dynamic>> combined = [];
 
+    // 0. القنوات التلفزيونية الرسمية المباشرة (قناة القرآن الكريم والسنة النبوية) في أول الريلز دائماً
+    final List<Map<String, dynamic>> liveTvReels = [];
+    try {
+      final tvRes = await _apiClient.getLiveTvChannels();
+      if (tvRes.statusCode == 200 && tvRes.data != null && tvRes.data['data'] is List) {
+        final List items = tvRes.data['data'];
+        for (final raw in items) {
+          final ch = Map<String, dynamic>.from(raw);
+          if (ch['enabled'] == false) continue;
+          String ytId = (ch['youtube_id'] ?? '').toString().trim();
+          final handle = (ch['channel_handle'] ?? '').toString().trim();
+          if (ytId.isEmpty && handle.isNotEmpty) {
+            ytId = await _apiClient.resolveYouTubeLiveIdFromHandle(handle) ?? '';
+          }
+          if (ytId.isEmpty) continue;
+          liveTvReels.add({
+            'id': 'live_tv_${ch['key'] ?? ytId}',
+            'isLive': false,
+            'isLiveTv': true,
+            'isYouTube': true,
+            'youtubeId': ytId,
+            'youtubeUrl': ch['youtube_url']?.toString() ?? 'https://www.youtube.com/watch?v=$ytId',
+            'thumbnail': 'https://img.youtube.com/vi/$ytId/hqdefault.jpg',
+            'userName': ch['name']?.toString() ?? 'بث الحرمين المباشر',
+            'userRole': ch['subtitle']?.toString() ?? 'بث مباشر 24/7',
+            'isVolunteer': false,
+            'timeAgo': '🔴 بث حي ومباشر 24 ساعة',
+            'avatar': 'assets/images/profile.png',
+            'caption': ch['caption']?.toString() ?? 'البث المباشر الرسمي من المملكة العربية السعودية',
+            'likes': 0,
+            'comments': 0,
+            'shares': 0,
+            'isLiked': false,
+            'video_path': '',
+          });
+        }
+      }
+    } catch (_) {}
+
+    // احتياطي إذا لم يرجع الخادم القنوات بعد: الاستخراج المباشر من القناتين الرسميتين
+    if (liveTvReels.isEmpty) {
+      final defaults = [
+        {
+          'key': 'quran_tv',
+          'handle': '@SaudiQuranTv',
+          'name': 'قناة القرآن الكريم السعودية 🕋',
+          'subtitle': 'بث مباشر 24/7 • المسجد الحرام',
+          'caption': 'البث المباشر الرسمي لقناة القرآن الكريم من المسجد الحرام بمكة المكرمة',
+        },
+        {
+          'key': 'sunnah_tv',
+          'handle': '@SaudiSunnahTv',
+          'name': 'قناة السنة النبوية السعودية 🕌',
+          'subtitle': 'بث مباشر 24/7 • المسجد النبوي',
+          'caption': 'البث المباشر الرسمي لقناة السنة النبوية من المسجد النبوي بالمدينة المنورة',
+        },
+      ];
+      for (final d in defaults) {
+        final ytId = await _apiClient.resolveYouTubeLiveIdFromHandle(d['handle']!);
+        if (ytId != null && ytId.isNotEmpty) {
+          liveTvReels.add({
+            'id': 'live_tv_${d['key']}',
+            'isLive': false,
+            'isLiveTv': true,
+            'isYouTube': true,
+            'youtubeId': ytId,
+            'youtubeUrl': 'https://www.youtube.com/watch?v=$ytId',
+            'thumbnail': 'https://img.youtube.com/vi/$ytId/hqdefault.jpg',
+            'userName': d['name'],
+            'userRole': d['subtitle'],
+            'isVolunteer': false,
+            'timeAgo': '🔴 بث حي ومباشر 24 ساعة',
+            'avatar': 'assets/images/profile.png',
+            'caption': d['caption'],
+            'likes': 0,
+            'comments': 0,
+            'shares': 0,
+            'isLiked': false,
+            'video_path': '',
+          });
+        }
+      }
+    }
+    combined.addAll(liveTvReels);
+
     // 1. Fetch live broadcasts from local service AND ongoing classes from server
+    final currentUser = Provider.of<AuthProvider>(context, listen: false).currentUser;
     final Set<String> seenLiveRooms = {};
     final liveStreams = LiveStreamsService.instance.activeStreams;
     for (final stream in liveStreams) {
+      if (stream.gender == 'women' && currentUser?.isFemale != true) continue;
       seenLiveRooms.add(stream.roomId);
       combined.add({
         'id': stream.id,
         'isLive': true,
+        'isWomenOnly': stream.gender == 'women',
         'roomId': stream.roomId,
         'userName': stream.sheikhName,
-        'userRole': 'بث مباشر • ${stream.sectionName} (${stream.subSectionName})',
+        'userRole': '${stream.gender == 'women' ? '🌸 للنساء فقط • ' : ''}بث مباشر • ${stream.sectionName} (${stream.subSectionName})',
         'isVolunteer': false,
         'timeAgo': 'مباشر الآن',
         'avatar': stream.sheikhAvatar ?? 'assets/images/profile.png',
@@ -123,39 +212,43 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
       });
     }
 
-    // Fetch ongoing live classes from server so broadcasts appear to ALL users
+    // Fetch ongoing live classes from server so broadcasts appear to ALL allowed users
     try {
       final clsRes = await _apiClient.getClasses();
       if (clsRes.statusCode == 200 && clsRes.data != null) {
         final List items = clsRes.data['data'] ?? [];
         for (final cls in items) {
-          final isOngoing = cls['is_ongoing'] == true || cls['status'] == 'ongoing';
-          final isPrivate = cls['is_private'] == true;
+          final clsMap = Map<String, dynamic>.from(cls as Map);
+          final isOngoing = clsMap['is_ongoing'] == true || clsMap['status'] == 'ongoing';
+          final isPrivate = clsMap['is_private'] == true;
           if (!isOngoing || isPrivate) continue;
-          final classId = cls['id'] is int ? cls['id'] as int : int.tryParse('${cls['id']}');
+          if (!AgeStageHelper.canUserViewClass(clsMap, currentUser)) continue;
+          final classId = clsMap['id'] is int ? clsMap['id'] as int : int.tryParse('${clsMap['id']}');
           if (classId == null) continue;
           final rId = 'room_srv_$classId';
           if (seenLiveRooms.contains(rId)) continue;
           seenLiveRooms.add(rId);
 
-          final sheikhObj = cls['sheikh'] ?? cls['creator']?['user'] ?? cls['creator'];
+          final sheikhObj = clsMap['sheikh'] ?? clsMap['creator']?['user'] ?? clsMap['creator'];
           final rawName = sheikhObj?['name']?.toString() ?? '';
           final sheikhName = (rawName.isNotEmpty && !rawName.contains('???')) ? rawName : 'الشيخ المقرئ';
-          final catName = cls['category']?['name']?.toString() ?? 'حلقة قرآنية';
-          final studentsCount = int.tryParse('${cls['students_count'] ?? 1}') ?? 1;
-          final capacity = int.tryParse('${cls['capacity'] ?? cls['max_students'] ?? 30}') ?? 30;
+          final catName = clsMap['category']?['name']?.toString() ?? 'حلقة قرآنية';
+          final studentsCount = int.tryParse('${clsMap['students_count'] ?? 1}') ?? 1;
+          final capacity = int.tryParse('${clsMap['capacity'] ?? clsMap['max_students'] ?? 30}') ?? 30;
+          final bool isWomenOnly = AgeStageHelper.isWomenOnlyClass(clsMap);
 
           combined.add({
             'id': 'srv_$classId',
             'classRoomId': classId,
             'isLive': true,
+            'isWomenOnly': isWomenOnly,
             'roomId': rId,
             'userName': sheikhName,
-            'userRole': 'بث مباشر • $catName',
+            'userRole': '${isWomenOnly ? '🌸 للنساء فقط • ' : ''}بث مباشر • $catName',
             'isVolunteer': false,
             'timeAgo': 'مباشر الآن',
             'avatar': sheikhObj?['avatar_url'] ?? 'assets/images/profile.png',
-            'caption': cls['name']?.toString() ?? 'بث مباشر مبارك',
+            'caption': clsMap['name']?.toString() ?? 'بث مباشر مبارك',
             'likes': studentsCount * 2,
             'comments': studentsCount,
             'shares': 1,
@@ -180,7 +273,10 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
       if (res.statusCode == 200 && res.data != null) {
         final List items = res.data['data'] ?? [];
         if (items.isNotEmpty) {
-          final liveReels = items.map<Map<String, dynamic>>((item) {
+          final liveReels = items.where((item) {
+            final u = item['user'] ?? {};
+            return AgeStageHelper.canUserViewSheikhOrVideo(u['gender'] ?? item['gender'], currentUser);
+          }).map<Map<String, dynamic>>((item) {
             final user = item['user'] ?? {};
             final videoUrl = (item['video_url'] ?? '').toString();
             final ytId = UserVideosService.instance.extractYouTubeId(videoUrl);
@@ -194,7 +290,9 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                   ? 'https://img.youtube.com/vi/$ytId/hqdefault.jpg'
                   : null,
               'userName': user['name'] ?? 'مستخدم إتقان',
-              'userRole': user['type'] == 'Sheikh' ? 'قارئ ومقرئ' : (user['is_volunteer'] == true ? 'متطوع' : 'طالب علم'),
+              'userRole': user['type'] == 'Sheikh'
+                  ? (AgeStageHelper.normalizeUserGender(user['gender']) == 'female' ? 'قارئة ومحفّظة' : 'قارئ ومقرئ')
+                  : (user['is_volunteer'] == true ? 'متطوع' : 'طالب علم'),
               'isVolunteer': user['is_volunteer'] == true,
               'timeAgo': 'جديد',
               'avatar': user['avatar_url'] ?? 'assets/images/profile.png',
@@ -317,6 +415,13 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
   }
 
   void _openUserProfile(Map<String, dynamic> reel) {
+    if (reel['isLiveTv'] == true) {
+      AppFeedback.showSuccess(
+        context,
+        '${reel['userName']} • اسحب للأعلى لمشاهدة بقية المقاطع والحلقات',
+      );
+      return;
+    }
     _navigateTo(
       UserProfileScreen(
         userName: reel['userName'],
@@ -482,6 +587,7 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                           ? YouTubeReelPlayerItem(
                               youtubeId: reel['youtubeId']?.toString() ?? '',
                               thumbnail: reel['thumbnail']?.toString(),
+                              isLive: reel['isLiveTv'] == true,
                               isCurrent: isCurrent,
                               isActive: widget.isActive,
                               onTap: () {
@@ -583,7 +689,10 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                             color: Colors.white,
                             label: '',
                             onTap: () {
-                              final textToShare = '${reel['caption']}\nhttps://etqan.site/videos/${reel['id']}';
+                              final String shareUrl = reel['isLiveTv'] == true
+                                  ? (reel['youtubeUrl']?.toString() ?? 'https://www.youtube.com/watch?v=${reel['youtubeId']}')
+                                  : 'https://etqan.site/videos/${reel['id']}';
+                              final textToShare = '${reel['caption']}\n$shareUrl';
                               ShareService.shareText(
                                 text: textToShare,
                                 title: 'Share text',
@@ -1535,6 +1644,20 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
   // مشغل ملء الشاشة الأفقي المطابق للصورة 3 (Screenshot 3)
   void _showFullscreenPlayer(BuildContext context, Map<String, dynamic> reel) {
     ReelsPreloadManager.instance.pauseAll();
+    final String ytId = reel['youtubeId']?.toString() ?? '';
+    final bool isYt = reel['isYouTube'] == true && ytId.isNotEmpty;
+    YoutubePlayerController? fsYtCtrl = isYt
+        ? YoutubePlayerController(
+            initialVideoId: ytId,
+            flags: YoutubePlayerFlags(
+              autoPlay: true,
+              mute: false,
+              isLive: reel['isLiveTv'] == true,
+              loop: reel['isLiveTv'] != true,
+            ),
+          )
+        : null;
+
     showDialog(
       context: context,
       useSafeArea: false,
@@ -1545,18 +1668,26 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
             backgroundColor: Colors.black,
             body: Stack(
               children: [
-                // Mock Video Player Background
-                Center(
-                  child: AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: Container(
-                      color: Colors.black87,
-                      child: const Center(
-                        child: Icon(Icons.videocam_rounded, size: 70, color: Colors.white24),
+                if (fsYtCtrl != null)
+                  Center(
+                    child: YoutubePlayer(
+                      controller: fsYtCtrl,
+                      showVideoProgressIndicator: reel['isLiveTv'] != true,
+                      progressIndicatorColor: const Color(0xFF00875A),
+                    ),
+                  )
+                else
+                  Center(
+                    child: AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: Container(
+                        color: Colors.black87,
+                        child: const Center(
+                          child: Icon(Icons.videocam_rounded, size: 70, color: Colors.white24),
+                        ),
                       ),
                     ),
                   ),
-                ),
 
                 // Close Button X (Top Left) من الصورة 3
                 Positioned(
@@ -1575,6 +1706,7 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                   ),
                 ),
 
+                if (fsYtCtrl == null) ...[
                 // Center Pause/Play Button (دائرة بيضاء وزر إيقاف مؤقت) من الصورة 3
                 Center(
                   child: GestureDetector(
@@ -1633,12 +1765,16 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                     ],
                   ),
                 ),
+                ],
               ],
             ),
           ),
         );
       },
     ).then((_) {
+      try {
+        fsYtCtrl?.dispose();
+      } catch (_) {}
       if (mounted && widget.isActive) {
         ReelsPreloadManager.instance.resumeIndex(_currentIndex);
       }
@@ -1957,10 +2093,11 @@ class _ReelVideoPlayerItemState extends State<ReelVideoPlayerItem> {
   }
 }
 
-/// مشغل تفاعلي حقيقي لفيديوهات اليوتيوب داخل الريلز (يدعم التشغيل والتحكم التلقائي بالصوت)
+/// مشغل تفاعلي حقيقي لفيديوهات اليوتيوب داخل الريلز (يدعم التشغيل والتحكم التلقائي بالصوت والبث المباشر)
 class YouTubeReelPlayerItem extends StatefulWidget {
   final String youtubeId;
   final String? thumbnail;
+  final bool isLive;
   final bool isCurrent;
   final bool isActive;
   final VoidCallback onTap;
@@ -1969,6 +2106,7 @@ class YouTubeReelPlayerItem extends StatefulWidget {
     super.key,
     required this.youtubeId,
     this.thumbnail,
+    this.isLive = false,
     required this.isCurrent,
     this.isActive = true,
     required this.onTap,
@@ -1995,7 +2133,8 @@ class _YouTubeReelPlayerItemState extends State<YouTubeReelPlayerItem> {
       flags: YoutubePlayerFlags(
         autoPlay: widget.isCurrent && widget.isActive,
         mute: false,
-        loop: true,
+        isLive: widget.isLive,
+        loop: !widget.isLive,
         hideControls: true,
         disableDragSeek: true,
         showLiveFullscreenButton: false,
@@ -2015,6 +2154,9 @@ class _YouTubeReelPlayerItemState extends State<YouTubeReelPlayerItem> {
   void didUpdateWidget(covariant YouTubeReelPlayerItem oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_ytController != null) {
+      if (widget.youtubeId != oldWidget.youtubeId && widget.youtubeId.isNotEmpty) {
+        _ytController!.load(widget.youtubeId);
+      }
       final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
       final shouldPlay = widget.isCurrent && widget.isActive && isCurrentRoute;
       final wasPlaying = oldWidget.isCurrent && oldWidget.isActive;
@@ -2111,6 +2253,41 @@ class _YouTubeReelPlayerItemState extends State<YouTubeReelPlayerItem> {
                   fit: BoxFit.cover,
                   placeholder: (_, __) => const Center(
                     child: CircularProgressIndicator(color: Color(0xFF00875A)),
+                  ),
+                ),
+              ),
+
+            if (widget.isLive)
+              Positioned(
+                top: 66,
+                right: 16,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE53935),
+                    borderRadius: BorderRadius.circular(18),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFFE53935).withOpacity(0.45),
+                        blurRadius: 8,
+                      ),
+                    ],
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.circle, color: Colors.white, size: 8),
+                      SizedBox(width: 5),
+                      Text(
+                        'بث مباشر رسمي 24/7',
+                        style: TextStyle(
+                          fontFamily: 'Dubai',
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user_model.dart';
 import '../core/network/api_client.dart';
-import '../core/services/supabase_service.dart';
+import '../core/services/notification_service.dart';
+import '../core/utils/age_stage_helper.dart';
 import '../core/utils/app_feedback.dart';
 
 class AuthProvider extends ChangeNotifier {
   final ApiClient _apiClient = ApiClient();
-  final SupabaseService _supabase = SupabaseService();
 
   UserModel? _currentUser;
   bool _isLoading = false;
@@ -35,6 +35,17 @@ class AuthProvider extends ChangeNotifier {
       await prefs.setString('user_name', user.name);
       await prefs.setString('user_email', user.email);
       await prefs.setString('user_role', user.role.name);
+      if (user.gender != null && user.gender!.isNotEmpty) {
+        await prefs.setString('user_gender', user.gender!);
+      } else {
+        await prefs.remove('user_gender');
+      }
+      await prefs.setBool('user_gender_locked', user.genderLocked);
+      if (user.age != null) {
+        await prefs.setInt('user_age', user.age!);
+      } else {
+        await prefs.remove('user_age');
+      }
     }
   }
 
@@ -48,6 +59,9 @@ class AuthProvider extends ChangeNotifier {
       final savedName = prefs.getString('user_name');
       final savedEmail = prefs.getString('user_email');
       final savedRole = prefs.getString('user_role');
+      final savedGender = AgeStageHelper.normalizeUserGender(prefs.getString('user_gender'));
+      final savedGenderLocked = prefs.getBool('user_gender_locked') ?? (savedGender != null);
+      final savedAge = prefs.getInt('user_age');
 
       if (_token != null &&
           _token!.isNotEmpty &&
@@ -65,10 +79,15 @@ class AuthProvider extends ChangeNotifier {
               ? UserRole.sheikh
               : (savedRole == 'supervisor'
                   ? UserRole.supervisor
-                  : (savedRole == 'parent' ? UserRole.parent : UserRole.student)),
+                  : (savedRole == 'institution'
+                      ? UserRole.institution
+                      : (savedRole == 'parent' ? UserRole.parent : UserRole.student))),
           avatar: '',
-          walletBalance: 150.0,
+          walletBalance: 0.0,
           quranHifzAmount: '3 أجزاء',
+          gender: savedGender,
+          genderLocked: savedGenderLocked,
+          age: savedAge,
         );
         notifyListeners();
 
@@ -79,9 +98,8 @@ class AuthProvider extends ChangeNotifier {
             final userData = response.data['data']?['user'] ?? response.data['data'];
             if (userData != null) {
               _currentUser = _mapJsonToUserModel(userData, fallbackRole: _currentUser?.role);
-              await prefs.setInt('user_id', _currentUser!.id);
-              await prefs.setString('user_name', _currentUser!.name);
-              await prefs.setString('user_role', _currentUser!.role.name);
+              await _persistSession(_token!, _currentUser!.phone ?? savedPhone ?? '', user: _currentUser);
+              NotificationService().syncDeviceTokenWithServer();
               notifyListeners();
             }
           }
@@ -98,22 +116,6 @@ class AuthProvider extends ChangeNotifier {
         // حذف التوكن الوهمي القديم لإجبار تسجيل دخول حقيقي على السيرفر
         await prefs.remove('auth_token');
         _token = null;
-      }
-
-      // فحص بديل من Supabase
-      final sbUser = _supabase.currentUser;
-      if (sbUser != null) {
-        _currentUser = UserModel(
-          id: int.tryParse(sbUser.id) ?? 1,
-          name: sbUser.userMetadata?['full_name'] ?? 'مستخدم إتقان',
-          email: sbUser.email ?? '',
-          phone: sbUser.userMetadata?['phone'] ?? '',
-          role: sbUser.userMetadata?['role'] == 'sheikh' ? UserRole.sheikh : UserRole.student,
-          avatar: '',
-          walletBalance: 150.0,
-          quranHifzAmount: '3 أجزاء',
-        );
-        notifyListeners();
       }
     } catch (_) {}
   }
@@ -134,25 +136,33 @@ class AuthProvider extends ChangeNotifier {
       avatar: _currentUser!.avatar,
       walletBalance: _currentUser!.walletBalance,
       quranHifzAmount: _currentUser!.quranHifzAmount,
+      gender: _currentUser!.gender,
+      genderLocked: _currentUser!.genderLocked,
+      age: _currentUser!.age,
     );
     notifyListeners();
   }
 
-  /// تسجيل الدخول الحقيقي عبر سيرفر لارافيل (POST /api/v1/login)
+  /// تسجيل الدخول الحقيقي عبر سيرفر لارافيل (POST /api/v1/login) بالهاتف أو البريد الإلكتروني
   Future<bool> login(
-    String phone, 
+    String phoneOrEmail,
     String password, {
     String countryCode = '+966',
+    bool isEmail = false,
   }) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
+    final trimmed = phoneOrEmail.trim();
+    final bool useEmail = isEmail || trimmed.contains('@');
+
     try {
       // 1. الاتصال المباشر بسيرفر لارافيل الرسمي
       final response = await _apiClient.login(
-        countryCode: countryCode,
-        phone: phone.trim(),
+        countryCode: useEmail ? null : countryCode,
+        phone: useEmail ? null : trimmed,
+        email: useEmail ? trimmed : null,
         password: password,
       );
 
@@ -163,8 +173,8 @@ class AuthProvider extends ChangeNotifier {
         final userData = data?['user'];
         final prefs = await SharedPreferences.getInstance();
         final parentPhones = prefs.getStringList('etqan_parent_phones') ?? const [];
-        final bool isMarkedParent = parentPhones.contains('$countryCode${phone.trim()}') ||
-            parentPhones.contains(phone.trim());
+        final bool isMarkedParent = parentPhones.contains('$countryCode$trimmed') ||
+            parentPhones.contains(trimmed);
         if (userData != null) {
           _currentUser = _mapJsonToUserModel(
             userData,
@@ -181,22 +191,32 @@ class AuthProvider extends ChangeNotifier {
               avatar: _currentUser!.avatar,
               walletBalance: _currentUser!.walletBalance,
               quranHifzAmount: _currentUser!.quranHifzAmount,
+              gender: _currentUser!.gender,
+              genderLocked: _currentUser!.genderLocked,
+              age: _currentUser!.age,
             );
           }
         } else {
-          final isSheikhPhone = phone == '0600000000' || phone == '0501122334' || phone.contains('roily');
-          _currentUser = UserModel(
-            id: isSheikhPhone ? 134 : 1,
-            name: isSheikhPhone ? 'الشيخ عبد الله الرويلي' : (phone == '0500000000' ? 'طالب إتقان التجريبي' : 'طالب إتقان'),
-            email: isSheikhPhone ? 'roily@etqan.com' : (phone == '0500000000' ? 'student.test@etqan.site' : '$phone@etqan.com'),
-            phone: phone,
-            role: (isSheikhPhone || data?['user_type'] == 'sheikh') ? UserRole.sheikh : UserRole.student,
-            walletBalance: 150.0,
-            quranHifzAmount: 'سورة البقرة',
-          );
+          _errorMessage = 'تعذر استرجاع بيانات الحساب من السيرفر';
+          _token = null;
+          _isLoading = false;
+          notifyListeners();
+          return false;
         }
 
-        await _persistSession(_token ?? 'session_${DateTime.now().millisecondsSinceEpoch}', phone, user: _currentUser);
+        if (_token == null || _token!.isEmpty) {
+          _errorMessage = 'لم يتم استلام رمز الجلسة من السيرفر';
+          _isLoading = false;
+          notifyListeners();
+          return false;
+        }
+
+        await _persistSession(
+          _token!,
+          _currentUser?.phone ?? trimmed,
+          user: _currentUser,
+        );
+        NotificationService().syncDeviceTokenWithServer();
         _isLoading = false;
         notifyListeners();
         return true;
@@ -219,6 +239,8 @@ class AuthProvider extends ChangeNotifier {
     required String email,
     required String phone,
     required String password,
+    required String gender,
+    required int age,
     String countryCode = '+966',
     String userType = 'student',
     bool isParent = false,
@@ -230,6 +252,8 @@ class AuthProvider extends ChangeNotifier {
 
     try {
       final serverType = isParent ? 'student' : userType;
+      final normalizedGender = AgeStageHelper.normalizeUserGender(gender) ?? 'male';
+
       final response = await _apiClient.register(
         userType: serverType,
         name: name,
@@ -237,6 +261,8 @@ class AuthProvider extends ChangeNotifier {
         phone: phone,
         email: email,
         password: password,
+        gender: normalizedGender,
+        age: age,
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
@@ -249,12 +275,31 @@ class AuthProvider extends ChangeNotifier {
           await prefs.setStringList('etqan_parent_phones', list);
         }
         final loggedIn = await login(phone, password, countryCode: countryCode);
+        if (loggedIn && _currentUser != null && (!_currentUser!.hasGender || !_currentUser!.hasAge)) {
+          _currentUser = UserModel(
+            id: _currentUser!.id,
+            name: _currentUser!.name,
+            email: _currentUser!.email,
+            phone: _currentUser!.phone,
+            role: _currentUser!.role,
+            avatar: _currentUser!.avatar,
+            walletBalance: _currentUser!.walletBalance,
+            quranHifzAmount: _currentUser!.quranHifzAmount,
+            gender: _currentUser!.gender ?? normalizedGender,
+            genderLocked: true,
+            age: _currentUser!.age ?? age,
+          );
+          await _persistSession(_token ?? '', _currentUser!.phone ?? phone, user: _currentUser);
+          notifyListeners();
+        }
         if (loggedIn && wantsVolunteer && !isParent) {
           try {
             await _apiClient.submitVolunteerRequest({
               'name': name,
               'phone': '$countryCode$phone',
-              'qualification': userType == 'sheikh' ? 'شيخ / محفّظ متطوع' : 'طالب متطوع',
+              'qualification': userType == 'sheikh'
+                  ? (normalizedGender == 'female' ? 'معلمة / محفّظة متطوعة' : 'شيخ / محفّظ متطوع')
+                  : (normalizedGender == 'female' ? 'طالبة متطوعة' : 'طالب متطوع'),
               'hours_per_week': '4',
               'category': 'تحفيظ وتلقين الصغار',
             });
@@ -271,9 +316,52 @@ class AuthProvider extends ChangeNotifier {
     return false;
   }
 
-  /// Update current user data in memory
-  void updateUserData({String? name, String? phone, String? email}) {
+  /// إكمال النوع (مرة واحدة فقط ويُقفل) والسن للمستخدمين الحاليين أو الدخول السريع
+  Future<bool> completeRequiredGenderAndAge({
+    String? gender,
+    int? age,
+  }) async {
+    if (_currentUser == null) return false;
+    final current = _currentUser!;
+    // قفل صارم: لا يُسمح مطلقاً بتغيير النوع إذا كان محدداً مسبقاً
+    final String? finalGender = current.hasGender
+        ? current.gender
+        : AgeStageHelper.normalizeUserGender(gender);
+    final int? finalAge = age ?? current.age;
+
+    try {
+      await _apiClient.updateProfile(
+        gender: current.hasGender ? null : finalGender,
+        age: finalAge,
+      );
+    } catch (e) {
+      _errorMessage = AppFeedback.formatError(e);
+      notifyListeners();
+      return false;
+    }
+
+    _currentUser = UserModel(
+      id: current.id,
+      name: current.name,
+      email: current.email,
+      phone: current.phone,
+      role: current.role,
+      avatar: current.avatar,
+      walletBalance: current.walletBalance,
+      quranHifzAmount: current.quranHifzAmount,
+      gender: finalGender,
+      genderLocked: finalGender != null,
+      age: finalAge,
+    );
+    await _persistSession(_token ?? '', current.phone ?? current.email, user: _currentUser);
+    notifyListeners();
+    return true;
+  }
+
+  /// Update current user data in memory (gender remains permanently locked once set)
+  void updateUserData({String? name, String? phone, String? email, int? age}) {
     if (_currentUser != null) {
+      final int? resolvedAge = age ?? _currentUser!.age;
       _currentUser = UserModel(
         id: _currentUser!.id,
         name: name ?? _currentUser!.name,
@@ -283,36 +371,88 @@ class AuthProvider extends ChangeNotifier {
         avatar: _currentUser!.avatar,
         walletBalance: _currentUser!.walletBalance,
         quranHifzAmount: _currentUser!.quranHifzAmount,
+        gender: _currentUser!.gender,
+        genderLocked: _currentUser!.genderLocked,
+        age: resolvedAge,
       );
+      if (_token != null) {
+        _persistSession(_token!, _currentUser!.phone ?? _currentUser!.email, user: _currentUser);
+      }
       notifyListeners();
     }
   }
 
-  /// إرسال كود التحقق السريع (WhatsApp أولاً، أو رسالة نصية قصيرة SMS)
+  /// إرسال كود التحقق عبر البريد الإلكتروني من السيرفر
   Future<bool> sendOtp({
     required String phone,
     String countryCode = '+966',
-    bool viaWhatsApp = true,
+    String channel = 'email',
   }) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      // محاكاة إرسال الكود عبر WhatsApp API أو بوابة SMS معتمدة (مثل Unifonic أو Taqnyat)
-      await Future.delayed(const Duration(milliseconds: 600));
+      final res = await _apiClient.sendOtp(
+        target: phone.trim(),
+        countryCode: countryCode,
+        channel: channel,
+        purpose: 'login',
+      );
       _isLoading = false;
       notifyListeners();
-      return true;
+      return res.statusCode == 200;
     } catch (e) {
-      _errorMessage = e.toString();
+      _errorMessage = AppFeedback.formatError(e);
       _isLoading = false;
       notifyListeners();
       return false;
     }
   }
 
-  /// التحقق من كود الـ OTP وتسجيل الدخول المباشر
+  /// استعادة الجلسة عبر البصمة المربوطة بالمستخدم والجهاز بعد التحقق من السيرفر
+  Future<bool> loginWithBiometricToken(String savedToken) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('auth_token', savedToken);
+      _token = savedToken;
+
+      final response = await _apiClient.getProfile();
+      if (response.statusCode == 200 && response.data != null) {
+        final userData = response.data['data']?['user'] ?? response.data['data'];
+        if (userData is Map<String, dynamic>) {
+          _currentUser = _mapJsonToUserModel(userData);
+          await _persistSession(
+            savedToken,
+            _currentUser!.phone ?? _currentUser!.email,
+            user: _currentUser,
+          );
+          NotificationService().syncDeviceTokenWithServer();
+          _isLoading = false;
+          notifyListeners();
+          return true;
+        }
+      }
+      await prefs.remove('auth_token');
+      _token = null;
+      _errorMessage = 'انتهت صلاحية الجلسة، يرجى تسجيل الدخول بكلمة المرور';
+    } catch (e) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('auth_token');
+      _token = null;
+      _errorMessage = AppFeedback.formatError(e);
+    }
+
+    _isLoading = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// التحقق من كود الـ OTP الحقيقي وتسجيل الدخول من السيرفر
   Future<bool> verifyOtpAndLogin({
     required String phone,
     required String otp,
@@ -323,100 +463,91 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // التحقق من صحة الكود (كود تجريبي معتمد: 1234 أو أي 4 أرقام مدخلة)
-      await Future.delayed(const Duration(milliseconds: 600));
-
-      final token = 'otp_session_${DateTime.now().millisecondsSinceEpoch}';
-      _currentUser = UserModel(
-        id: 1,
-        name: 'طالب إتقان',
-        email: '$phone@etqan.com',
-        phone: '$countryCode$phone',
-        role: UserRole.student,
-        avatar: '',
-        walletBalance: 150.0,
-        quranHifzAmount: 'سورة البقرة',
+      final res = await _apiClient.verifyOtpLogin(
+        target: phone.trim(),
+        otp: otp.trim(),
+        countryCode: countryCode,
       );
-
-      await _persistSession(token, '$countryCode$phone', user: _currentUser);
-      _isLoading = false;
-      notifyListeners();
-      return true;
+      if (res.statusCode == 200 && res.data != null) {
+        final data = res.data['data'];
+        final token = data?['token']?.toString();
+        final userData = data?['user'];
+        if (token != null && token.isNotEmpty && userData is Map<String, dynamic>) {
+          _currentUser = _mapJsonToUserModel(
+            userData,
+            fallbackType: data?['user_type']?.toString(),
+          );
+          await _persistSession(
+            token,
+            _currentUser!.phone ?? '$countryCode$phone',
+            user: _currentUser,
+          );
+          NotificationService().syncDeviceTokenWithServer();
+          _isLoading = false;
+          notifyListeners();
+          return true;
+        }
+      }
+      _errorMessage = 'فشل التحقق من الحساب';
     } catch (e) {
-      _errorMessage = e.toString();
-      _isLoading = false;
-      notifyListeners();
-      return false;
+      _errorMessage = AppFeedback.formatError(e);
     }
+
+    _isLoading = false;
+    notifyListeners();
+    return false;
   }
 
-  /// تسجيل الدخول السريع بنقرة واحدة عبر حساب Google
-  Future<bool> signInWithGoogle() async {
+  /// تسجيل الدخول عبر Google (يتطلب id_token حقيقي للتحقق منه على السيرفر)
+  Future<bool> signInWithGoogle({String? idToken}) async {
+    return _signInWithSocialProvider('google', idToken);
+  }
+
+  /// تسجيل الدخول عبر Apple ID (يتطلب id_token حقيقي للتحقق منه على السيرفر)
+  Future<bool> signInWithApple({String? idToken}) async {
+    return _signInWithSocialProvider('apple', idToken);
+  }
+
+  Future<bool> _signInWithSocialProvider(String provider, String? idToken) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
-    try {
-      await Future.delayed(const Duration(milliseconds: 700));
-      final token = 'google_token_${DateTime.now().millisecondsSinceEpoch}';
-      _currentUser = UserModel(
-        id: 1,
-        name: 'طالب إتقان (Google)',
-        email: 'student.google@gmail.com',
-        phone: '',
-        role: UserRole.student,
-        avatar: '',
-        walletBalance: 150.0,
-        quranHifzAmount: '3 أجزاء',
-      );
-      await _persistSession(token, 'student.google@gmail.com', user: _currentUser);
-      _isLoading = false;
-      notifyListeners();
-      return true;
-    } catch (e) {
-      _errorMessage = e.toString();
+    if (idToken == null || idToken.trim().isEmpty) {
+      _errorMessage = 'تسجيل الدخول الاجتماعي يتطلب ضبط عميل $provider الرسمي؛ يمكنك الدخول بالبريد أو الجوال وكلمة المرور.';
       _isLoading = false;
       notifyListeners();
       return false;
     }
-  }
 
-  /// تسجيل الدخول السريع بنقرة واحدة عبر Apple ID
-  Future<bool> signInWithApple() async {
-    _isLoading = true;
-    _errorMessage = null;
+    try {
+      final res = await _apiClient.socialLogin(provider: provider, idToken: idToken.trim());
+      if (res.statusCode == 200 && res.data != null) {
+        final data = res.data['data'];
+        final token = data?['token']?.toString();
+        final userData = data?['user'];
+        if (token != null && token.isNotEmpty && userData is Map<String, dynamic>) {
+          _currentUser = _mapJsonToUserModel(userData);
+          await _persistSession(token, _currentUser!.phone ?? _currentUser!.email, user: _currentUser);
+          NotificationService().syncDeviceTokenWithServer();
+          _isLoading = false;
+          notifyListeners();
+          return true;
+        }
+      }
+    } catch (e) {
+      _errorMessage = AppFeedback.formatError(e);
+    }
+
+    _isLoading = false;
     notifyListeners();
-
-    try {
-      await Future.delayed(const Duration(milliseconds: 700));
-      final token = 'apple_token_${DateTime.now().millisecondsSinceEpoch}';
-      _currentUser = UserModel(
-        id: 1,
-        name: 'طالب إتقان (Apple)',
-        email: 'student.apple@privaterelay.appleid.com',
-        phone: '',
-        role: UserRole.student,
-        avatar: '',
-        walletBalance: 150.0,
-        quranHifzAmount: '3 أجزاء',
-      );
-      await _persistSession(token, 'student.apple@privaterelay.appleid.com', user: _currentUser);
-      _isLoading = false;
-      notifyListeners();
-      return true;
-    } catch (e) {
-      _errorMessage = e.toString();
-      _isLoading = false;
-      notifyListeners();
-      return false;
-    }
+    return false;
   }
 
   /// تسجيل الخروج وحذف التوكن والجلسة
   Future<void> logout() async {
     try {
       await _apiClient.logout();
-      await _supabase.signOut();
     } catch (_) {}
     _currentUser = null;
     _token = null;
@@ -425,6 +556,10 @@ class AuthProvider extends ChangeNotifier {
     await prefs.remove('user_phone');
     await prefs.remove('user_name');
     await prefs.remove('user_role');
+    await prefs.remove('user_gender');
+    await prefs.remove('user_gender_locked');
+    await prefs.remove('user_age');
+    await prefs.remove('user_age_group');
     notifyListeners();
   }
 
@@ -441,18 +576,23 @@ class AuthProvider extends ChangeNotifier {
       role = UserRole.sheikh;
     } else if (t == 'supervisor' || json['supervisor'] != null) {
       role = UserRole.supervisor;
+    } else if (t == 'institution' || json['institution'] != null) {
+      role = UserRole.institution;
     } else if (t == 'parent') {
       role = UserRole.parent;
     } else if (t == 'student') {
       role = fallbackRole == UserRole.parent ? UserRole.parent : UserRole.student;
     }
 
-    double bal = 150.0;
+    double bal = 0.0;
     if (json['wallet'] != null && json['wallet']['balance'] != null) {
-      bal = double.tryParse(json['wallet']['balance'].toString()) ?? 150.0;
+      bal = double.tryParse(json['wallet']['balance'].toString()) ?? 0.0;
     } else if (json['balance'] != null) {
-      bal = double.tryParse(json['balance'].toString()) ?? 150.0;
+      bal = double.tryParse(json['balance'].toString()) ?? 0.0;
     }
+
+    final parsedGender = AgeStageHelper.normalizeUserGender(json['gender']);
+    final parsedAge = int.tryParse('${json['age'] ?? ''}');
 
     return UserModel(
       id: int.tryParse(json['id'].toString()) ?? 1,
@@ -463,6 +603,9 @@ class AuthProvider extends ChangeNotifier {
       avatar: json['avatar_url'] ?? json['avatar'],
       walletBalance: bal,
       quranHifzAmount: json['quran_hifz_amount'] ?? '3 أجزاء',
+      gender: parsedGender,
+      genderLocked: parsedGender != null || json['gender_locked'] == true,
+      age: parsedAge,
     );
   }
 }

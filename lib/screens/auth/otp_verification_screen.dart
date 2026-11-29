@@ -26,7 +26,6 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   final List<TextEditingController> _controllers = List.generate(4, (_) => TextEditingController());
   final List<FocusNode> _focusNodes = List.generate(4, (_) => FocusNode());
 
-  late bool _viaWhatsApp;
   int _secondsRemaining = 59;
   Timer? _timer;
   bool _canResend = false;
@@ -35,7 +34,6 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   @override
   void initState() {
     super.initState();
-    _viaWhatsApp = widget.initialViaWhatsApp;
     _startCountdown();
   }
 
@@ -71,16 +69,12 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
   String get _otpCode => _controllers.map((c) => c.text.trim()).join();
 
-  void _handleResend({required bool useWhatsApp}) async {
-    setState(() {
-      _viaWhatsApp = useWhatsApp;
-    });
-
+  void _handleResend() async {
     final auth = Provider.of<AuthProvider>(context, listen: false);
-    await auth.sendOtp(
+    final ok = await auth.sendOtp(
       phone: widget.phone,
       countryCode: widget.countryCode,
-      viaWhatsApp: useWhatsApp,
+      channel: 'email',
     );
 
     _startCountdown();
@@ -89,12 +83,12 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            useWhatsApp 
-              ? '💬 تم إرسال كود جديد عبر واتساب بنجاح' 
-              : '📩 تم إرسال كود جديد عبر رسالة نصية قصيرة SMS',
+            ok
+                ? '📧 تم إرسال كود جديد إلى بريدك الإلكتروني بنجاح'
+                : (auth.errorMessage ?? 'تعذر إرسال رمز التحقق عبر السيرفر'),
             style: const TextStyle(fontFamily: 'Dubai'),
           ),
-          backgroundColor: const Color(0xFF00875A),
+          backgroundColor: ok ? const Color(0xFF00875A) : AppColors.error,
         ),
       );
     }
@@ -135,6 +129,16 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
           (route) => false,
         );
       }
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            auth.errorMessage ?? 'رمز التحقق غير صحيح أو منتهي الصلاحية',
+            style: const TextStyle(fontFamily: 'Dubai'),
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
     }
   }
 
@@ -191,8 +195,18 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                     customReason: 'تأكيد تفعيل البصمة لتطبيق إتقان',
                   );
                   if (ok) {
-                    await BiometricService.instance.setBiometricEnabled(true);
-                    await BiometricService.instance.saveUserSession('${widget.countryCode}${widget.phone}');
+                    final auth = Provider.of<AuthProvider>(context, listen: false);
+                    final userId = auth.currentUser?.id;
+                    final token = auth.token;
+                    if (userId != null && token != null && token.isNotEmpty) {
+                      await BiometricService.instance.bindToUserAndDevice(
+                        userId: userId,
+                        identifier: auth.currentUser?.email.isNotEmpty == true
+                            ? auth.currentUser!.email
+                            : '${widget.countryCode}${widget.phone}',
+                        token: token,
+                      );
+                    }
                   }
                   if (mounted) {
                     Navigator.of(context).pushAndRemoveUntil(
@@ -261,11 +275,11 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                       ),
                     ],
                   ),
-                  child: Center(
+                  child: const Center(
                     child: Icon(
-                      _viaWhatsApp ? Icons.chat_bubble_outline_rounded : Icons.mark_email_read_outlined,
+                      Icons.mark_email_read_outlined,
                       size: 42,
-                      color: const Color(0xFF00875A),
+                      color: Color(0xFF00875A),
                     ),
                   ),
                 ),
@@ -303,29 +317,29 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                   decoration: BoxDecoration(
-                    color: _viaWhatsApp ? const Color(0xFFE8F8F0) : const Color(0xFFEBF3FF),
+                    color: const Color(0xFFE8F8F0),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: _viaWhatsApp ? const Color(0xFF25D366) : const Color(0xFF2B80FF),
+                      color: const Color(0xFF00875A),
                       width: 1,
                     ),
                   ),
-                  child: Row(
+                  child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        _viaWhatsApp ? Icons.chat_bubble_outline : Icons.sms_outlined,
+                        Icons.email_outlined,
                         size: 16,
-                        color: _viaWhatsApp ? const Color(0xFF0F8A43) : const Color(0xFF1967D2),
+                        color: Color(0xFF00875A),
                       ),
-                      const SizedBox(width: 6),
+                      SizedBox(width: 6),
                       Text(
-                        _viaWhatsApp ? 'تم الإرسال عبر واتساب (WhatsApp)' : 'تم الإرسال عبر رسالة نصية قصيرة (SMS)',
+                        'تم الإرسال عبر البريد الإلكتروني (Email)',
                         style: TextStyle(
                           fontFamily: 'Dubai',
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: _viaWhatsApp ? const Color(0xFF0F8A43) : const Color(0xFF1967D2),
+                          color: Color(0xFF00875A),
                         ),
                       ),
                     ],
@@ -444,16 +458,16 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                   ],
                 ),
               ] else ...[
-                // Resend via other channel
+                // Resend via Email
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     const Text('لم يصلك الرمز؟ ', style: TextStyle(fontFamily: 'Dubai', color: Colors.black54)),
                     GestureDetector(
-                      onTap: () => _handleResend(useWhatsApp: !_viaWhatsApp),
-                      child: Text(
-                        _viaWhatsApp ? 'أرسل عبر رسالة نصية SMS 📩' : 'أرسل عبر واتساب WhatsApp 💬',
-                        style: const TextStyle(
+                      onTap: _handleResend,
+                      child: const Text(
+                        'إعادة الإرسال عبر البريد الإلكتروني 📧',
+                        style: TextStyle(
                           fontFamily: 'Dubai',
                           color: Color(0xFF00875A),
                           fontWeight: FontWeight.bold,
@@ -465,7 +479,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
               ],
               const SizedBox(height: 18),
 
-              // Quick Hint about WhatsApp / SMS
+              // Quick Hint about Email OTP
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -473,16 +487,14 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: Colors.grey.shade200),
                 ),
-                child: Row(
+                child: const Row(
                   children: [
-                    const Icon(Icons.info_outline, size: 18, color: Color(0xFF00875A)),
-                    const SizedBox(width: 10),
+                    Icon(Icons.info_outline, size: 18, color: Color(0xFF00875A)),
+                    SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        _viaWhatsApp
-                          ? 'إذا لم يكن الرقم مسجلاً على واتساب، سيتم تحويل الرمز تلقائياً كرسالة SMS عادية.'
-                          : 'تصل رسائل الـ SMS مباشرة إلى شريحة الهاتف حتى بدون اتصال إنترنت.',
-                        style: const TextStyle(
+                        'يصل رمز التحقق إلى بريدك الإلكتروني المسجل خلال ثوانٍ. يرجى التحقق من مجلد البريد الوارد أو الرسائل غير المرغوب فيها.',
+                        style: TextStyle(
                           fontFamily: 'Dubai',
                           fontSize: 11,
                           color: Colors.black54,

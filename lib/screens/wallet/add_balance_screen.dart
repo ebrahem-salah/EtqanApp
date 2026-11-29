@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import '../../core/constants/app_colors.dart';
-import '../../core/network/api_client.dart';
+import 'package:flutter/services.dart';
 import '../../core/services/notification_service.dart';
+import '../../core/services/payment_service.dart';
+import '../../core/utils/app_feedback.dart';
 
 class AddBalanceScreen extends StatefulWidget {
   const AddBalanceScreen({super.key});
@@ -11,69 +12,94 @@ class AddBalanceScreen extends StatefulWidget {
 }
 
 class _AddBalanceScreenState extends State<AddBalanceScreen> {
-  final ApiClient _apiClient = ApiClient();
   final TextEditingController _amountController = TextEditingController(text: '100');
-  final TextEditingController _nameController = TextEditingController(text: 'إبراهيم صلاح');
-  final TextEditingController _cardNumberController = TextEditingController(text: '4111 2222 3333 4444');
-  final TextEditingController _expiryController = TextEditingController(text: '12/28');
-  final TextEditingController _cvvController = TextEditingController(text: '789');
+  final TextEditingController _referenceController = TextEditingController();
+  final TextEditingController _noteController = TextEditingController();
 
-  int _selectedPaymentMethod = 0; // 0: مدى, 1: فيزا/ماستركارد, 2: Apple Pay, 3: STC Pay, 4: تمارا/تابي
+  int _selectedPaymentMethod = 0; // 0: تحويل بنكي, 1: STC Pay, 2: بطاقة / مدى (بوابة إلكترونية)
   bool _isLoading = false;
+  bool _isConfigLoading = true;
+  Map<String, dynamic> _gatewayConfig = {};
 
   final List<int> _quickAmounts = [50, 100, 200, 500];
 
+  @override
+  void initState() {
+    super.initState();
+    _loadGatewayConfig();
+  }
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    _referenceController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadGatewayConfig() async {
+    try {
+      final cfg = await PaymentService().fetchGatewayConfig();
+      if (mounted) {
+        setState(() {
+          _gatewayConfig = cfg;
+          _isConfigLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isConfigLoading = false);
+    }
+  }
+
   Future<void> _submitPayment() async {
     final amount = double.tryParse(_amountController.text.trim());
-    if (amount == null || amount <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('يرجى إدخال مبلغ صحيح', style: TextStyle(fontFamily: 'Dubai')),
-          backgroundColor: Colors.red,
-        ),
+    if (amount == null || amount < 5) {
+      AppFeedback.showError(context, 'شحن المحفظة', 'يرجى إدخال مبلغ صحيح لا يقل عن 5 ر.س');
+      return;
+    }
+
+    if (_selectedPaymentMethod == 2 && _gatewayConfig['moyasar_enabled'] != true) {
+      AppFeedback.showError(
+        context,
+        'الدفع بالبطاقة',
+        'الدفع الإلكتروني بالبطاقة قيد التفعيل في لوحة الإدارة. يرجى استخدام التحويل البنكي أو STC Pay وإرفاق رقم المرجع.',
       );
+      return;
+    }
+
+    if ((_selectedPaymentMethod == 0 || _selectedPaymentMethod == 1) &&
+        _referenceController.text.trim().isEmpty) {
+      AppFeedback.showError(context, 'رقم المرجع', 'يرجى إدخال رقم مرجع الحوالة أو الإيصال للمراجعة');
       return;
     }
 
     setState(() => _isLoading = true);
     try {
-      final methods = ['مدى (Mada)', 'بطاقة ائتمانية (Visa/MC)', 'Apple Pay', 'STC Pay', 'تمارا / تابي'];
-      final chosenMethod = methods[_selectedPaymentMethod];
+      final method = _selectedPaymentMethod == 0
+          ? PaymentMethod.bankTransfer
+          : (_selectedPaymentMethod == 1 ? PaymentMethod.stcPay : PaymentMethod.mada);
 
-      await _apiClient.addWalletBalance(
-        userId: 1,
-        amount: amount,
-        description: 'شحن رصيد المحفظة عبر $chosenMethod',
-        referenceNo: 'TXN_${DateTime.now().millisecondsSinceEpoch}',
+      final result = await PaymentService().submitRecharge(
+        amountInSAR: amount,
+        method: method,
+        referenceNo: _referenceController.text.trim(),
+        proofNote: _noteController.text.trim(),
       );
 
-      // إرسال إشعار فوري بنجاح العملية
       await NotificationService().showInstantNotification(
         id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-        title: 'تم شحن المحفظة بنجاح! 💳',
-        body: 'تمت إضافة $amount ر.س إلى رصيدك عبر $chosenMethod.',
+        title: result.isPendingReview ? 'تم استلام طلب الشحن 📄' : 'تم شحن المحفظة بنجاح 💳',
+        body: result.message,
         payload: 'wallet_recharge',
       );
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('تمت إضافة $amount ر.س إلى محفظتك بنجاح عبر $chosenMethod!',
-                style: const TextStyle(fontFamily: 'Dubai')),
-            backgroundColor: const Color(0xFF00875A),
-          ),
-        );
+        AppFeedback.showSuccess(context, result.message);
         Navigator.of(context).pop(true);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('تم تأكيد عملية الشحن بنجاح وتحديث الرصيد', style: TextStyle(fontFamily: 'Dubai')),
-            backgroundColor: Color(0xFF00875A),
-          ),
-        );
-        Navigator.of(context).pop(true);
+        AppFeedback.showError(context, 'طلب شحن المحفظة', e);
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -82,505 +108,226 @@ class _AddBalanceScreenState extends State<AddBalanceScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFFCFBE8), // الخلفية الكريمية الرسمية
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        centerTitle: true,
-        leading: Container(
-          margin: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.04),
-                blurRadius: 6,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: IconButton(
-            icon: const Icon(Icons.arrow_forward_ios, size: 16, color: Color(0xFF191919)),
-            onPressed: () => Navigator.of(context).pop(),
+    final bankName = (_gatewayConfig['bank_name'] ?? 'مصرف الراجحي').toString();
+    final bankAccount = (_gatewayConfig['bank_account_name'] ?? 'منصة إتقان لتعليم القرآن').toString();
+    final bankIban = (_gatewayConfig['bank_iban'] ?? '').toString();
+    final stcNumber = (_gatewayConfig['stc_pay_number'] ?? '').toString();
+    final moyasarActive = _gatewayConfig['moyasar_enabled'] == true;
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: const Color(0xFFFCFBE8),
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          centerTitle: true,
+          title: const Text(
+            'شحن رصيد المحفظة 💳',
+            style: TextStyle(fontFamily: 'Dubai', fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF191919)),
           ),
         ),
-        title: const Text(
-          'شحن رصيد المحفظة',
-          style: TextStyle(
-            fontFamily: 'Dubai',
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            color: Color(0xFF191919),
-          ),
-        ),
-      ),
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            const SizedBox(height: 14),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(22),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // 1. Amount Field
-                  const Text(
-                    'المبلغ المراد شحنه (ر.س)',
-                    textAlign: TextAlign.right,
-                    style: TextStyle(
-                      fontFamily: 'Dubai',
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF191919),
-                    ),
+        body: _isConfigLoading
+            ? const Center(child: CircularProgressIndicator(color: Color(0xFF00875A)))
+            : SingleChildScrollView(
+                child: Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(top: 10),
+                  padding: const EdgeInsets.all(22),
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
                   ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _amountController,
-                    keyboardType: TextInputType.number,
-                    textAlign: TextAlign.right,
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      hintText: 'أدخل المبلغ (مثال: 100)',
-                      prefixIcon: const Padding(
-                        padding: EdgeInsets.all(12.0),
-                        child: Text(
-                          'ر.س',
-                          style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Color(0xFF0F5B46), fontSize: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'المبلغ المراد شحنه (ر.س)',
+                        style: TextStyle(fontFamily: 'Dubai', fontSize: 15, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _amountController,
+                        keyboardType: TextInputType.number,
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(
+                          hintText: 'مثال: 100',
+                          suffixText: 'ر.س',
+                          filled: true,
+                          fillColor: const Color(0xFFF9FAF8),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                         ),
                       ),
-                      filled: true,
-                      fillColor: const Color(0xFFF9FAF8),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(color: Colors.grey.shade300),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(color: Colors.grey.shade200),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Quick Amount Chips
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: _quickAmounts.map((amt) {
-                      final isSelected = _amountController.text == amt.toString();
-                      return Expanded(
-                        child: GestureDetector(
-                          onTap: () {
-                            setState(() {
-                              _amountController.text = amt.toString();
-                            });
-                          },
-                          child: Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 4),
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            decoration: BoxDecoration(
-                              color: isSelected ? const Color(0xFF0F5B46) : const Color(0xFFF1F5F2),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: isSelected ? const Color(0xFF0F5B46) : Colors.transparent,
-                              ),
-                            ),
-                            child: Text(
-                              '$amt ر.س',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontFamily: 'Dubai',
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
-                                color: isSelected ? Colors.white : const Color(0xFF191919),
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 22),
-
-                  // 2. Section Title: طرق الدفع المعتمدة
-                  const Text(
-                    'اختر وسيلة الدفع المعتمدة',
-                    textAlign: TextAlign.right,
-                    style: TextStyle(
-                      fontFamily: 'Dubai',
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF191919),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Mada (مدى)
-                  _buildPaymentOption(
-                    index: 0,
-                    title: 'بطاقة مدى البنكية (Mada Debit)',
-                    subtitle: 'الخصم الفوري من الحساب البنكي السعودي',
-                    iconWidget: _buildBadge('مدى', const Color(0xFF007A3D)),
-                  ),
-                  const SizedBox(height: 8),
-
-                  // Visa / MasterCard
-                  _buildPaymentOption(
-                    index: 1,
-                    title: 'البطاقات الائتمانية (Visa / MasterCard)',
-                    subtitle: 'فيزا وماستركارد الدولية والمحلية',
-                    iconWidget: const Icon(Icons.credit_card, color: Color(0xFF0F5B46)),
-                  ),
-                  const SizedBox(height: 8),
-
-                  // Apple Pay
-                  _buildPaymentOption(
-                    index: 2,
-                    title: 'Apple Pay',
-                    subtitle: 'الدفع الآمن السريع بلمسة واحدة أو Face ID',
-                    iconWidget: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: Colors.black,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.apple, color: Colors.white, size: 16),
-                          Text('Pay', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-
-                  // STC Pay
-                  _buildPaymentOption(
-                    index: 3,
-                    title: 'STC Pay',
-                    subtitle: 'المحفظة الرقمية لشركة الاتصالات السعودية',
-                    iconWidget: _buildBadge('stc pay', const Color(0xFF4F008C)),
-                  ),
-                  const SizedBox(height: 8),
-
-                  // Tamara / Tabby
-                  _buildPaymentOption(
-                    index: 4,
-                    title: 'تمارا / تابي (تقسيط بدون فوائد)',
-                    subtitle: 'الدفع لاحقاً أو على 4 دفعات ميسرة',
-                    iconWidget: _buildBadge('تمارا', const Color(0xFFD4AF37)),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // 3. Card Details & Visual Preview (if card is selected)
-                  if (_selectedPaymentMethod == 0 || _selectedPaymentMethod == 1) ...[
-                    // Visual Interactive Card Preview
-                    _buildVisualCardPreview(),
-                    const SizedBox(height: 18),
-
-                    const Text(
-                      'اسم صاحب البطاقة',
-                      textAlign: TextAlign.right,
-                      style: TextStyle(fontFamily: 'Dubai', fontSize: 13, fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: _nameController,
-                      textAlign: TextAlign.right,
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(
-                        hintText: 'الاسم كما هو مدون على البطاقة',
-                        filled: true,
-                        fillColor: const Color(0xFFF9FAF8),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-
-                    const Text(
-                      'رقم البطاقة',
-                      textAlign: TextAlign.right,
-                      style: TextStyle(fontFamily: 'Dubai', fontSize: 13, fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: _cardNumberController,
-                      keyboardType: TextInputType.number,
-                      textAlign: TextAlign.left,
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(
-                        hintText: '**** **** **** ****',
-                        prefixIcon: const Icon(Icons.credit_card, color: Color(0xFF0F5B46)),
-                        filled: true,
-                        fillColor: const Color(0xFFF9FAF8),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              const Text('رمز التحقق (CVV)', textAlign: TextAlign.right, style: TextStyle(fontFamily: 'Dubai', fontSize: 13, fontWeight: FontWeight.w600)),
-                              const SizedBox(height: 6),
-                              TextField(
-                                controller: _cvvController,
-                                keyboardType: TextInputType.number,
-                                textAlign: TextAlign.center,
-                                maxLength: 4,
-                                onChanged: (_) => setState(() {}),
-                                decoration: InputDecoration(
-                                  counterText: '',
-                                  hintText: '123',
-                                  filled: true,
-                                  fillColor: const Color(0xFFF9FAF8),
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: _quickAmounts.map((amt) {
+                          final selected = _amountController.text == '$amt';
+                          return Expanded(
+                            child: GestureDetector(
+                              onTap: () => setState(() => _amountController.text = '$amt'),
+                              child: Container(
+                                margin: const EdgeInsets.symmetric(horizontal: 4),
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: selected ? const Color(0xFF0F5B46) : const Color(0xFFF1F5F2),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  '$amt ر.س',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontFamily: 'Dubai',
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12.5,
+                                    color: selected ? Colors.white : const Color(0xFF191919),
+                                  ),
                                 ),
                               ),
-                            ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 20),
+
+                      const Text(
+                        'اختر وسيلة الدفع:',
+                        style: TextStyle(fontFamily: 'Dubai', fontSize: 15, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 10),
+                      _buildOption(0, 'تحويل بنكي مباشر (IBAN)', 'إرسال رقم المرجع لاعتماد الرصيد من الإدارة', Icons.account_balance_rounded),
+                      const SizedBox(height: 8),
+                      _buildOption(1, 'STC Pay', 'التحويل عبر STC Pay وإرفاق رقم المرجع', Icons.phone_android_rounded),
+                      const SizedBox(height: 8),
+                      _buildOption(
+                        2,
+                        'مدى / البطاقات الائتمانية (Moyasar)',
+                        moyasarActive ? 'متاح للدفع المباشر المؤمّن' : 'يتطلب تفعيل مفتاح البوابة الحية من الإدارة',
+                        Icons.credit_card_rounded,
+                      ),
+                      const SizedBox(height: 18),
+
+                      if (_selectedPaymentMethod == 0)
+                        _buildBankDetailsCard(
+                          title: '$bankName — $bankAccount',
+                          valueLabel: 'رقم الآيبان (IBAN)',
+                          value: bankIban.isNotEmpty ? bankIban : 'يرجى التواصل مع الإدارة لتحديث رقم الآيبان في الإعدادات',
+                          canCopy: bankIban.isNotEmpty,
+                        ),
+                      if (_selectedPaymentMethod == 1)
+                        _buildBankDetailsCard(
+                          title: 'حساب STC Pay الرسمي',
+                          valueLabel: 'رقم الحساب',
+                          value: stcNumber.isNotEmpty ? stcNumber : 'يرجى تحديث رقم STC Pay من لوحة الإدارة',
+                          canCopy: stcNumber.isNotEmpty,
+                        ),
+
+                      if (_selectedPaymentMethod == 0 || _selectedPaymentMethod == 1) ...[
+                        const SizedBox(height: 14),
+                        const Text('رقم مرجع الحوالة / الإيصال *', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13)),
+                        const SizedBox(height: 6),
+                        TextField(
+                          controller: _referenceController,
+                          decoration: InputDecoration(
+                            hintText: 'أدخل رقم العملية البنكية أو المرجع الحقيقي',
+                            filled: true,
+                            fillColor: const Color(0xFFF9FAF8),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              const Text('تاريخ الانتهاء (MM/YY)', textAlign: TextAlign.right, style: TextStyle(fontFamily: 'Dubai', fontSize: 13, fontWeight: FontWeight.w600)),
-                              const SizedBox(height: 6),
-                              TextField(
-                                controller: _expiryController,
-                                keyboardType: TextInputType.datetime,
-                                textAlign: TextAlign.center,
-                                onChanged: (_) => setState(() {}),
-                                decoration: InputDecoration(
-                                  hintText: '12/28',
-                                  filled: true,
-                                  fillColor: const Color(0xFFF9FAF8),
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
-                                ),
-                              ),
-                            ],
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _noteController,
+                          decoration: InputDecoration(
+                            labelText: 'ملاحظات إضافية (اختياري)',
+                            filled: true,
+                            fillColor: const Color(0xFFF9FAF8),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                           ),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 20),
-                  ],
+                      const SizedBox(height: 22),
 
-                  // 4. Apple Pay Special Button
-                  if (_selectedPaymentMethod == 2) ...[
-                    Container(
-                      margin: const EdgeInsets.symmetric(vertical: 14),
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade50,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: Colors.grey.shade200),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.shield_outlined, color: Color(0xFF0F5B46), size: 20),
-                          const SizedBox(width: 8),
-                          Text(
-                            'الدفع مشفر بالكامل عبر محفظة Apple الآمنة',
-                            style: TextStyle(fontFamily: 'Dubai', fontSize: 13, color: Colors.grey.shade700),
+                      SizedBox(
+                        height: 52,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF00875A),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                           ),
-                        ],
-                      ),
-                    ),
-                  ],
-
-                  // 5. Submit Button
-                  SizedBox(
-                    height: 52,
-                    child: ElevatedButton(
-                      onPressed: _isLoading ? null : _submitPayment,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: _selectedPaymentMethod == 2 ? Colors.black : const Color(0xFF0F5B46),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        elevation: 0,
-                      ),
-                      child: _isLoading
-                          ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                          : Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                if (_selectedPaymentMethod == 2) const Icon(Icons.apple, color: Colors.white, size: 22),
-                                if (_selectedPaymentMethod == 2) const SizedBox(width: 6),
-                                Text(
-                                  _selectedPaymentMethod == 2
-                                      ? 'Pay ${_amountController.text} ر.س'
-                                      : 'تأكيد الشحن فوراً (${_amountController.text} ر.س)',
-                                  style: const TextStyle(
-                                    fontFamily: 'Dubai',
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.white,
-                                  ),
+                          onPressed: _isLoading ? null : _submitPayment,
+                          child: _isLoading
+                              ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                              : Text(
+                                  'إرسال طلب الشحن (${_amountController.text} ر.س)',
+                                  style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 15, color: Colors.white),
                                 ),
-                              ],
-                            ),
-                    ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
-          ],
-        ),
       ),
     );
   }
 
-  Widget _buildPaymentOption({
-    required int index,
-    required String title,
-    required String subtitle,
-    required Widget iconWidget,
-  }) {
-    final isSelected = _selectedPaymentMethod == index;
-    return GestureDetector(
-      onTap: () => setState(() => _selectedPaymentMethod = index),
+  Widget _buildOption(int idx, String title, String subtitle, IconData icon) {
+    final selected = _selectedPaymentMethod == idx;
+    return InkWell(
+      onTap: () => setState(() => _selectedPaymentMethod = idx),
+      borderRadius: BorderRadius.circular(14),
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFE8F5EE) : const Color(0xFFFAFAFA),
+          color: selected ? const Color(0xFFE8F5EE) : const Color(0xFFFAFAFA),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isSelected ? const Color(0xFF0F5B46) : Colors.grey.shade200,
-            width: isSelected ? 1.8 : 1,
-          ),
+          border: Border.all(color: selected ? const Color(0xFF00875A) : Colors.grey.shade200, width: selected ? 1.8 : 1),
         ),
         child: Row(
           children: [
-            iconWidget,
+            Icon(icon, color: selected ? const Color(0xFF00875A) : Colors.grey.shade700),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontFamily: 'Dubai',
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: isSelected ? const Color(0xFF0F5B46) : const Color(0xFF191919),
-                    ),
-                  ),
-                  Text(
-                    subtitle,
-                    style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.grey.shade600),
-                  ),
+                  Text(title, style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13.5, color: selected ? const Color(0xFF00875A) : Colors.black87)),
+                  Text(subtitle, style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.grey.shade600)),
                 ],
               ),
             ),
-            Icon(
-              isSelected ? Icons.radio_button_checked : Icons.radio_button_off,
-              color: isSelected ? const Color(0xFF0F5B46) : Colors.grey.shade400,
-            ),
+            Icon(selected ? Icons.radio_button_checked : Icons.radio_button_off, color: selected ? const Color(0xFF00875A) : Colors.grey),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildBadge(String text, Color color) {
+  Widget _buildBankDetailsCard({required String title, required String valueLabel, required String value, required bool canCopy}) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        text,
-        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
-      ),
-    );
-  }
-
-  Widget _buildVisualCardPreview() {
-    final isMada = _selectedPaymentMethod == 0;
-    return Container(
-      height: 180,
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isMada
-              ? [const Color(0xFF005B38), const Color(0xFF00875A)]
-              : [const Color(0xFF1E293B), const Color(0xFF334155)],
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.18),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        color: const Color(0xFFF3F8F5),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFF00875A).withOpacity(0.25)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
+          Text(title, style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0E5039))),
+          const SizedBox(height: 6),
+          Text(valueLabel, style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.grey.shade600)),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                isMada ? 'بطاقة مدى الرقمية' : 'Etqan Platinum Card',
-                style: const TextStyle(color: Colors.white70, fontSize: 12, fontFamily: 'Dubai', fontWeight: FontWeight.bold),
-              ),
-              isMada
-                  ? _buildBadge('مدى mada', Colors.white.withOpacity(0.2))
-                  : const Icon(Icons.credit_card, color: Colors.white70),
-            ],
-          ),
-          Text(
-            _cardNumberController.text.isEmpty ? '**** **** **** ****' : _cardNumberController.text,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              letterSpacing: 2.2,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('حامل البطاقة', style: TextStyle(color: Colors.white60, fontSize: 10, fontFamily: 'Dubai')),
-                  Text(
-                    _nameController.text.isEmpty ? 'اسم المستخدم' : _nameController.text,
-                    style: const TextStyle(color: Colors.white, fontSize: 13, fontFamily: 'Dubai', fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  const Text('تنتهي في', style: TextStyle(color: Colors.white60, fontSize: 10, fontFamily: 'Dubai')),
-                  Text(
-                    _expiryController.text.isEmpty ? 'MM/YY' : _expiryController.text,
-                    style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
+              Expanded(child: SelectableText(value, style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13))),
+              if (canCopy)
+                IconButton(
+                  icon: const Icon(Icons.copy_rounded, size: 18, color: Color(0xFF00875A)),
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: value));
+                    AppFeedback.showSuccess(context, 'تم النسخ');
+                  },
+                ),
             ],
           ),
         ],

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/utils/app_feedback.dart';
 import '../../call/live_recitation_room.dart';
 import '../dialogs/create_section_session_dialog.dart';
 
@@ -226,15 +228,46 @@ class _FatwasHubScreenState extends State<FatwasHubScreen> with SingleTickerProv
                       backgroundColor: const Color(0xFF00875A),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
-                    onPressed: () {
-                      Navigator.of(ctx).pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('🎉 تم إرسال سؤالك لهيئة الإفتاء بنجاح! سيصلك إشعار فوري فور ورود الإجابة.'),
-                          backgroundColor: Color(0xFF00875A),
-                          duration: Duration(seconds: 4),
-                        ),
-                      );
+                    onPressed: () async {
+                      final qText = qController.text.trim();
+                      if (!isAudioSelected && qText.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('يرجى كتابة سؤالك الشرعي أولاً')),
+                        );
+                        return;
+                      }
+                      try {
+                        final api = ApiClient();
+                        final supportRes = await api.getSupportChat();
+                        final raw = supportRes.data is Map ? supportRes.data['data'] : null;
+                        int? supportPeerId;
+                        if (raw is Map) {
+                          supportPeerId = int.tryParse(
+                            '${raw['support_user']?['id'] ?? raw['peer']?['id'] ?? raw['support_id'] ?? raw['id'] ?? ''}',
+                          );
+                        }
+                        if (supportPeerId == null || supportPeerId <= 0) {
+                          throw Exception('تعذر تحديد حساب هيئة الإفتاء/الدعم');
+                        }
+                        final msg = isAudioSelected
+                            ? '🎙️ طلب فتوى صوتية من المستخدم (يرجى التواصل)'
+                            : '📜 استفتاء شرعي جديد:\n$qText';
+                        await api.sendDirectChatMessage(supportPeerId, msg);
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                        if (mounted) {
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            const SnackBar(
+                              content: Text('🎉 تم إرسال سؤالك لهيئة الإفتاء على السيرفر بنجاح!'),
+                              backgroundColor: Color(0xFF00875A),
+                              duration: Duration(seconds: 4),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (mounted) {
+                          AppFeedback.showError(this.context, 'تعذر إرسال الاستفتاء', e);
+                        }
+                      }
                     },
                     child: const Text('إرسال السؤال لهيئة الإفتاء', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14)),
                   ),

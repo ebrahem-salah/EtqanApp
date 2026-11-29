@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/services/notification_service.dart';
+import '../../../core/utils/app_feedback.dart';
 import '../../call/live_recitation_room.dart';
 import '../dialogs/create_section_session_dialog.dart';
 
@@ -153,19 +155,37 @@ class _RuqyahHubScreenState extends State<RuqyahHubScreen> with SingleTickerProv
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                     onPressed: () async {
-                      Navigator.of(ctx).pop();
-                      await NotificationService().scheduleSessionReminder(
-                        circleTitle: 'جلسة رقية مع $raqiName',
-                        timeSlot: selectedSlot,
-                      );
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('🎉 تم تأكيد حجز جلستك مع $raqiName ($selectedSlot)! تم تفعيل إشعار التذكير قبلها بـ 15 دقيقة.'),
-                            backgroundColor: const Color(0xFF00875A),
-                            duration: const Duration(seconds: 4),
-                          ),
+                      try {
+                        final api = ApiClient();
+                        final supportRes = await api.getSupportChat();
+                        final raw = supportRes.data is Map ? supportRes.data['data'] : null;
+                        final supportPeerId = raw is Map
+                            ? int.tryParse('${raw['support_user']?['id'] ?? raw['peer']?['id'] ?? raw['support_id'] ?? raw['id'] ?? ''}')
+                            : null;
+                        if (supportPeerId != null && supportPeerId > 0) {
+                          await api.sendDirectChatMessage(
+                            supportPeerId,
+                            '🤲 طلب حجز جلسة رقية شرعية\nالمعالج: $raqiName\nالموعد المختار: $selectedSlot',
+                          );
+                        }
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                        await NotificationService().scheduleSessionReminder(
+                          circleTitle: 'جلسة رقية مع $raqiName',
+                          timeSlot: selectedSlot,
                         );
+                        if (mounted) {
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            SnackBar(
+                              content: Text('🎉 تم إرسال حجز جلستك مع $raqiName ($selectedSlot) للسيرفر وتفعيل التذكير!'),
+                              backgroundColor: const Color(0xFF00875A),
+                              duration: const Duration(seconds: 4),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (mounted) {
+                          AppFeedback.showError(this.context, 'تعذر تأكيد الحجز على السيرفر', e);
+                        }
                       }
                     },
                     child: const Text('تأكيد الحجز وتفعيل التذكير', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14)),

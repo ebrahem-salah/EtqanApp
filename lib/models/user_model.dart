@@ -1,4 +1,6 @@
-enum UserRole { student, sheikh, supervisor, parent }
+import '../core/utils/age_stage_helper.dart';
+
+enum UserRole { student, sheikh, supervisor, parent, institution }
 
 class UserModel {
   final int id;
@@ -9,6 +11,9 @@ class UserModel {
   final String? avatar;
   final double walletBalance;
   final String? quranHifzAmount; // مقدار الحفظ
+  final String? gender; // 'male' | 'female' | null
+  final bool genderLocked;
+  final int? age;
 
   UserModel({
     required this.id,
@@ -19,7 +24,16 @@ class UserModel {
     this.avatar,
     this.walletBalance = 0.0,
     this.quranHifzAmount,
+    this.gender,
+    this.genderLocked = false,
+    this.age,
   });
+
+  bool get isFemale => gender == 'female';
+  bool get isMale => gender == 'male';
+  bool get hasGender => gender == 'male' || gender == 'female';
+  bool get hasAge => age != null && age! >= 4;
+  String get genderLabel => isFemale ? 'أنثى' : (isMale ? 'ذكر' : 'غير محدد');
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
     UserRole parsedRole = UserRole.student;
@@ -30,7 +44,12 @@ class UserModel {
       parsedRole = UserRole.supervisor;
     } else if (roleStr == 'parent') {
       parsedRole = UserRole.parent;
+    } else if (roleStr == 'institution') {
+      parsedRole = UserRole.institution;
     }
+
+    final parsedGender = AgeStageHelper.normalizeUserGender(json['gender']);
+    final parsedAge = int.tryParse('${json['age'] ?? ''}');
 
     return UserModel(
       id: json['id'] ?? 0,
@@ -41,6 +60,9 @@ class UserModel {
       avatar: json['avatar'],
       walletBalance: (json['wallet_balance'] ?? 0).toDouble(),
       quranHifzAmount: json['quran_hifz_amount'],
+      gender: parsedGender,
+      genderLocked: parsedGender != null || json['gender_locked'] == true,
+      age: parsedAge,
     );
   }
 
@@ -54,6 +76,9 @@ class UserModel {
       'avatar': avatar,
       'wallet_balance': walletBalance,
       'quran_hifz_amount': quranHifzAmount,
+      'gender': gender,
+      'gender_locked': genderLocked,
+      'age': age,
     };
   }
 }

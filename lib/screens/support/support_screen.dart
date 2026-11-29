@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
+import '../../core/utils/app_feedback.dart';
 
 class SupportScreen extends StatefulWidget {
   const SupportScreen({super.key});
@@ -69,7 +70,9 @@ class _SupportScreenState extends State<SupportScreen> with SingleTickerProvider
   }
 
   Future<void> _submitTicket() async {
-    if (_ticketSubjectCtrl.text.isEmpty || _ticketMessageCtrl.text.isEmpty) {
+    final subject = _ticketSubjectCtrl.text.trim();
+    final message = _ticketMessageCtrl.text.trim();
+    if (subject.isEmpty || message.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('يرجى ملء عنوان الرسالة وتفاصيلها')),
       );
@@ -77,40 +80,61 @@ class _SupportScreenState extends State<SupportScreen> with SingleTickerProvider
     }
 
     setState(() => _isSubmittingTicket = true);
-    await Future.delayed(const Duration(seconds: 1)); // simulated api call
-    if (mounted) {
-      setState(() {
-        _isSubmittingTicket = false;
-        _ticketSubjectCtrl.clear();
-        _ticketMessageCtrl.clear();
-      });
-      showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Row(
-            children: [
-              Icon(Icons.mark_email_read_rounded, color: Color(0xFF00875A)),
-              SizedBox(width: 8),
-              Text('تم استلام تذكرتك 📨', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold)),
+    try {
+      final supportRes = await _apiClient.getSupportChat();
+      final raw = supportRes.data is Map ? supportRes.data['data'] : null;
+      int? supportPeerId;
+      if (raw is Map) {
+        supportPeerId = int.tryParse(
+          '${raw['support_user']?['id'] ?? raw['peer']?['id'] ?? raw['support_id'] ?? raw['id'] ?? ''}',
+        );
+      }
+      if (supportPeerId == null || supportPeerId <= 0) {
+        throw Exception('تعذر تحديد حساب الدعم الفني على السيرفر');
+      }
+
+      final ticketText = '📩 تذكرة دعم: $subject\n\n$message';
+      await _apiClient.sendDirectChatMessage(supportPeerId, ticketText);
+
+      if (mounted) {
+        setState(() {
+          _ticketSubjectCtrl.clear();
+          _ticketMessageCtrl.clear();
+        });
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: const Row(
+              children: [
+                Icon(Icons.mark_email_read_rounded, color: Color(0xFF00875A)),
+                SizedBox(width: 8),
+                Text('تم استلام تذكرتك 📨', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold)),
+              ],
+            ),
+            content: const Text(
+              'شكراً لتواصلك مع الدعم الفني لإتقان. تم إرسال تذكرتك إلى فريق الدعم وسيتم الرد عليك قريباً.',
+              style: TextStyle(fontFamily: 'Dubai'),
+            ),
+            actions: [
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF00875A),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('حسناً', style: TextStyle(color: Colors.white, fontFamily: 'Dubai')),
+              ),
             ],
           ),
-          content: const Text(
-            'شكراً لتواصلك مع الدعم الفني لإتقان. سيقوم أحد مسؤولي الدعم بالرد على استفسارك خلال 24 ساعة.',
-            style: TextStyle(fontFamily: 'Dubai'),
-          ),
-          actions: [
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF00875A),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('حسناً', style: TextStyle(color: Colors.white, fontFamily: 'Dubai')),
-            ),
-          ],
-        ),
-      );
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.showError(context, 'تعذر إرسال التذكرة', e);
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmittingTicket = false);
     }
   }
 

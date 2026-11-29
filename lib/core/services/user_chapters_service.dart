@@ -54,6 +54,7 @@ class UserChaptersService {
     String? supervisorName,
     int? serverId,
     String? customRoomId,
+    String gender = 'men',
   }) async {
     await init();
     final newId = serverId ?? DateTime.now().millisecondsSinceEpoch;
@@ -77,6 +78,7 @@ class UserChaptersService {
       'isPrivate': isPrivate,
       'allowRecording': allowRecording,
       'showInReelsAsLive': showInReelsAsLive,
+      'gender': gender,
       'created_at': DateTime.now().toIso8601String(),
       'status': 'ongoing',
     };
@@ -96,6 +98,7 @@ class UserChaptersService {
           subSectionName: subCategory,
           viewerCount: 1,
           startedAt: DateTime.now(),
+          gender: gender,
         ),
       );
     }
@@ -149,6 +152,31 @@ class UserChaptersService {
     }
 
     changeNotifier.value++;
+  }
+
+  /// Reconciles local session cache with authoritative server IDs so deleted circles are purged across devices.
+  Future<void> reconcileWithServerIds(Set<int> serverClassIds) async {
+    await init();
+    bool changed = false;
+    final int beforeO = _ongoing.length;
+    final int beforeF = _finished.length;
+    _ongoing.removeWhere((c) {
+      final id = int.tryParse('${c['id'] ?? ''}');
+      return id == null || id < 1000000000 && !serverClassIds.contains(id);
+    });
+    _finished.removeWhere((c) {
+      final id = int.tryParse('${c['id'] ?? ''}');
+      return id == null || id < 1000000000 && !serverClassIds.contains(id);
+    });
+    // Also remove any pure-local orphan older items (>1B timestamp IDs) when server succeeded cleanly
+    _ongoing.removeWhere((c) => (int.tryParse('${c['id'] ?? 0}') ?? 0) >= 1000000000);
+    _finished.removeWhere((c) => (int.tryParse('${c['id'] ?? 0}') ?? 0) >= 1000000000);
+    if (_ongoing.length != beforeO || _finished.length != beforeF) {
+      changed = true;
+    }
+    if (changed) {
+      await _saveToStorage();
+    }
   }
 
   Future<void> _saveToStorage() async {

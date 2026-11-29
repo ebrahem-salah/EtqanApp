@@ -1,20 +1,24 @@
 import 'package:flutter/material.dart';
-import '../../core/constants/app_colors.dart';
-import '../../core/constants/app_assets.dart';
-import '../../core/services/supabase_service.dart';
+import 'package:provider/provider.dart';
+import '../../core/network/api_client.dart';
 import '../../core/services/notification_service.dart';
+import '../../core/utils/app_feedback.dart';
+import '../../providers/auth_provider.dart';
 import '../call/live_recitation_room.dart';
+import '../wallet/add_balance_screen.dart';
 
 class CircleBookingScreen extends StatefulWidget {
+  final int? classId;
   final String circleTitle;
   final String sheikhName;
   final String categoryName;
 
   const CircleBookingScreen({
     super.key,
-    this.circleTitle = 'حلقة تصحيح سورة مريم وأحكام التجويد',
-    this.sheikhName = 'الشيخ عبد الله السويسي',
-    this.categoryName = 'سورة مريم',
+    this.classId,
+    this.circleTitle = 'حلقة تسميع وأحكام التجويد',
+    this.sheikhName = 'فضيلة الشيخ المقرئ',
+    this.categoryName = 'القرآن الكريم',
   });
 
   @override
@@ -22,6 +26,7 @@ class CircleBookingScreen extends StatefulWidget {
 }
 
 class _CircleBookingScreenState extends State<CircleBookingScreen> {
+  final ApiClient _apiClient = ApiClient();
   int _selectedDayIndex = 0;
   int _selectedTimeIndex = 0;
   String _selectedEdition = 'الشمرلي';
@@ -29,7 +34,8 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
 
   // نوع الجلسة: مجانية (0 ر.س - بدون خصم) أو مدفوعة خاصة (35 ر.س من المحفظة)
   bool _isPaidSession = false;
-  double _walletCashBalance = 150.00; // رصيد المحفظة النقدي المتاح
+  double _walletCashBalance = 0.0;
+  bool _isSubmitting = false;
 
   late final List<Map<String, String>> _availableDays;
 
@@ -37,6 +43,19 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
   void initState() {
     super.initState();
     _availableDays = _generateUpcomingDays();
+    _loadRealWalletBalance();
+  }
+
+  Future<void> _loadRealWalletBalance() async {
+    try {
+      final res = await _apiClient.getMyWallet();
+      if (res.statusCode == 200 && res.data != null) {
+        final bal = double.tryParse('${res.data['data']?['balance'] ?? ''}');
+        if (bal != null && mounted) {
+          setState(() => _walletCashBalance = bal);
+        }
+      }
+    } catch (_) {}
   }
 
   List<Map<String, String>> _generateUpcomingDays() {
@@ -76,115 +95,129 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
   ];
 
   void _confirmBooking() async {
+    if (_isSubmitting) return;
     final selectedDay = _availableDays[_selectedDayIndex]['day']!;
     final selectedTime = _availableTimes[_selectedTimeIndex];
+    final currentUser = Provider.of<AuthProvider>(context, listen: false).currentUser;
 
-    if (!_isPaidSession) {
-      // حلقة عامة مجانية: بدون أي خصم من رصيد المحفظة
-      await SupabaseService().createBooking(
-        studentName: 'الطالب (أحمد)',
-        sheikhName: 'الشيخ محمد السويسي',
-        circleTitle: 'حلقة إتقان القرآن الكريم',
-        timeSlot: '$selectedDay - $selectedTime',
-        roomId: 'circle_free_${DateTime.now().millisecondsSinceEpoch}',
-      );
+    if (currentUser == null) {
+      AppFeedback.showError(context, 'تأكيد الحجز', 'يرجى تسجيل الدخول أولاً');
+      return;
+    }
 
-      // إرسال إشعار فوري وجدولة تذكير للحلقة المجانية
-      await NotificationService().scheduleSessionReminder(
-        circleTitle: widget.circleTitle,
-        timeSlot: '$selectedDay - $selectedTime',
-        circleId: 110,
-      );
+    setState(() => _isSubmitting = true);
+    try {
+      if (!_isPaidSession) {
+        if (widget.classId != null) {
+          await _apiClient.joinClass(widget.classId!);
+        }
 
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '✅ تم تأكيد حجز الحلقة العامة بنجاح مجاناً!\nالموعد: $selectedDay $selectedTime\nرصيدك بالمحفظة لم يتأثر (${_walletCashBalance.toStringAsFixed(2)} ر.س)',
-          ),
-          backgroundColor: const Color(0xFF00875A),
-          duration: const Duration(seconds: 4),
-        ),
-      );
+        await NotificationService().scheduleSessionReminder(
+          circleTitle: widget.circleTitle,
+          timeSlot: '$selectedDay - $selectedTime',
+          circleId: widget.classId ?? 110,
+        );
 
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => LiveRecitationRoom(
-            roomId: 'room_${DateTime.now().millisecondsSinceEpoch}',
-            circleTitle: widget.circleTitle,
-            isSheikh: false,
-          ),
-        ),
-      );
-    } else {
-      // حلقة مدفوعة خاصة: تتطلب خصم 35 ر.س من المحفظة
-      const sessionFee = 35.00;
-      if (_walletCashBalance < sessionFee) {
-        showDialog(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('⚠️ رصيد المحفظة غير كافٍ'),
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
             content: Text(
-              'رصيدك الحالي (${_walletCashBalance.toStringAsFixed(2)} ر.س) لا يكفي لحجز الجلسة الخاصة (${sessionFee.toStringAsFixed(2)} ر.س).\nيرجى شحن محفظتك أولاً.',
+              '✅ تم تأكيد حجز الحلقة العامة بنجاح مجاناً!\nالموعد: $selectedDay $selectedTime\nرصيدك بالمحفظة لم يتأثر (${_walletCashBalance.toStringAsFixed(2)} ر.س)',
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('إلغاء'),
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00875A)),
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  // فتح شحن المحفظة
-                },
-                child: const Text('شحن المحفظة الآن', style: TextStyle(color: Colors.white)),
-              ),
-            ],
+            backgroundColor: const Color(0xFF00875A),
+            duration: const Duration(seconds: 4),
           ),
         );
-        return;
+
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => LiveRecitationRoom(
+              roomId: widget.classId != null ? 'room_srv_${widget.classId}' : 'room_${DateTime.now().millisecondsSinceEpoch}',
+              circleTitle: widget.circleTitle,
+              isSheikh: false,
+              classRoomId: widget.classId,
+            ),
+          ),
+        );
+      } else {
+        const sessionFee = 35.00;
+        if (_walletCashBalance < sessionFee) {
+          if (!mounted) return;
+          showDialog(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('⚠️ رصيد المحفظة غير كافٍ'),
+              content: Text(
+                'رصيدك الحالي (${_walletCashBalance.toStringAsFixed(2)} ر.س) لا يكفي لحجز الجلسة الخاصة (${sessionFee.toStringAsFixed(2)} ر.س).\nيرجى شحن محفظتك أولاً.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('إلغاء'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00875A)),
+                  onPressed: () async {
+                    Navigator.of(ctx).pop();
+                    final ok = await Navigator.of(context).push<bool>(
+                      MaterialPageRoute(builder: (_) => const AddBalanceScreen()),
+                    );
+                    if (ok == true) _loadRealWalletBalance();
+                  },
+                  child: const Text('شحن المحفظة الآن', style: TextStyle(color: Colors.white)),
+                ),
+              ],
+            ),
+          );
+          return;
+        }
+
+        await _apiClient.deductWalletBalance(
+          userId: currentUser.id,
+          amount: sessionFee,
+          description: 'حجز جلسة تسميع خاصة: ${widget.circleTitle} ($selectedDay $selectedTime)',
+        );
+        if (widget.classId != null) {
+          try {
+            await _apiClient.joinClass(widget.classId!);
+          } catch (_) {}
+        }
+
+        await _loadRealWalletBalance();
+        await NotificationService().scheduleSessionReminder(
+          circleTitle: widget.circleTitle,
+          timeSlot: selectedTime,
+          circleId: widget.classId ?? 110,
+        );
+
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '✅ تم تأكيد حجز الجلسة الخاصة بنجاح!\nتم خصم ${sessionFee.toStringAsFixed(2)} ر.س من المحفظة.\nرصيدك المتبقي: ${_walletCashBalance.toStringAsFixed(2)} ر.س',
+            ),
+            backgroundColor: const Color(0xFF00875A),
+            duration: const Duration(seconds: 4),
+          ),
+        );
+
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => LiveRecitationRoom(
+              roomId: widget.classId != null ? 'room_srv_${widget.classId}' : 'room_vip_${DateTime.now().millisecondsSinceEpoch}',
+              circleTitle: 'جلسة خاصة 1-on-1: ${widget.circleTitle}',
+              isSheikh: false,
+              classRoomId: widget.classId,
+            ),
+          ),
+        );
       }
-
-      setState(() {
-        _walletCashBalance -= sessionFee;
-      });
-
-      await SupabaseService().createBooking(
-        studentName: 'الطالب (أحمد)',
-        sheikhName: 'الشيخ محمد السويسي',
-        circleTitle: 'جلسة خاصة VIP',
-        timeSlot: '$selectedDay - $selectedTime',
-        roomId: 'circle_vip_${DateTime.now().millisecondsSinceEpoch}',
-      );
-
-      // إرسال إشعار فوري وجدولة تذكير للجلسة
-      await NotificationService().scheduleSessionReminder(
-        circleTitle: widget.circleTitle,
-        timeSlot: selectedTime,
-        circleId: 110,
-      );
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '✅ تم تأكيد حجز الجلسة الخاصة بنجاح!\nتم خصم ${sessionFee.toStringAsFixed(2)} ر.س من المحفظة.\nرصيدك المتبقي: ${_walletCashBalance.toStringAsFixed(2)} ر.س',
-          ),
-          backgroundColor: const Color(0xFF00875A),
-          duration: const Duration(seconds: 4),
-        ),
-      );
-
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => LiveRecitationRoom(
-            roomId: 'room_vip_${DateTime.now().millisecondsSinceEpoch}',
-            circleTitle: 'جلسة خاصة 1-on-1: ${widget.circleTitle}',
-            isSheikh: false,
-          ),
-        ),
-      );
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.showError(context, 'تأكيد الحجز', e);
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 

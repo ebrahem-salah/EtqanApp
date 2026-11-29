@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/country_codes.dart';
+import '../../core/network/api_client.dart';
+import '../../core/utils/app_feedback.dart';
 import '../../core/widgets/country_picker_bottom_sheet.dart';
-import '../../core/services/supabase_service.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -33,6 +34,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     super.dispose();
   }
 
+  final ApiClient _apiClient = ApiClient();
+
   Future<void> _sendOtp() async {
     final input = _phoneOrEmailController.text.trim();
     if (input.isEmpty) {
@@ -47,12 +50,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
     setState(() => _isLoading = true);
     try {
-      if (input.contains('@')) {
-        await SupabaseService().resetPasswordForEmail(input);
-      } else {
-        final fullPhone = '$_selectedCountryCode$input';
-        await SupabaseService().signInWithOtp(phone: fullPhone);
-      }
+      await _apiClient.sendOtp(
+        target: input,
+        countryCode: _selectedCountryCode,
+        channel: 'email',
+        purpose: 'reset',
+      );
 
       if (mounted) {
         setState(() {
@@ -61,23 +64,15 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         });
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('✅ تم إرسال رمز التحقق بنجاح إلى هاتفك/بريدك'),
+            content: Text('✅ تم إرسال رمز التحقق بنجاح إلى بريدك الإلكتروني'),
             backgroundColor: Color(0xFF00875A),
           ),
         );
       }
     } catch (e) {
       if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _currentStep = 2; // Allow user to proceed with OTP simulation if live service is restricted
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('تم إرسال رمز التحقق التجريبي (1234) للمتابعة'),
-            backgroundColor: Color(0xFF00875A),
-          ),
-        );
+        setState(() => _isLoading = false);
+        AppFeedback.showError(context, 'إرسال رمز الاستعادة', e);
       }
     }
   }
@@ -99,7 +94,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     });
   }
 
-  void _resetPassword() {
+  Future<void> _resetPassword() async {
     final pass = _newPasswordController.text;
     final confirm = _confirmPasswordController.text;
 
@@ -123,9 +118,26 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       return;
     }
 
-    setState(() {
-      _currentStep = 4;
-    });
+    setState(() => _isLoading = true);
+    try {
+      await _apiClient.resetPasswordWithOtp(
+        target: _phoneOrEmailController.text.trim(),
+        otp: _otpController.text.trim(),
+        password: pass,
+        countryCode: _selectedCountryCode,
+      );
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _currentStep = 4;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+        AppFeedback.showError(context, 'تعيين كلمة المرور', e);
+      }
+    }
   }
 
   @override

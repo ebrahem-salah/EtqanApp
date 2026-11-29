@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/student_rating_service.dart';
+import '../../core/utils/age_stage_helper.dart';
+import '../../providers/auth_provider.dart';
 import '../call/live_recitation_room.dart';
 import '../chat/chat_conversation_screen.dart';
 import '../student/student_record_screen.dart';
@@ -61,11 +64,15 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
       }
       final cRes = await classesFuture;
       if (cRes.statusCode == 200 && cRes.data != null) {
+        final viewer = mounted ? Provider.of<AuthProvider>(context, listen: false).currentUser : null;
         final List rawC = cRes.data['data'] is List ? cRes.data['data'] : [];
-        _circles = rawC.where((c) {
-          final cid = int.tryParse('${c['creator_id'] ?? c['sheikh_id'] ?? ''}');
-          return cid == widget.userId;
-        }).map((c) => Map<String, dynamic>.from(c as Map)).toList();
+        _circles = rawC
+            .map((c) => Map<String, dynamic>.from(c as Map))
+            .where((c) {
+              final cid = int.tryParse('${c['creator_id'] ?? c['sheikh_id'] ?? ''}');
+              return cid == widget.userId && AgeStageHelper.canUserViewClass(c, viewer);
+            })
+            .toList();
       }
     } catch (_) {}
     if (mounted) setState(() => _isLoadingData = false);
@@ -375,6 +382,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
                 Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => ChatConversationScreen(
+                      peerUserId: widget.userId,
                       userName: widget.userName,
                       userAvatar: widget.userAvatar,
                     ),

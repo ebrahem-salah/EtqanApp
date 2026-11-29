@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import 'add_balance_screen.dart';
+import 'withdrawals_screen.dart';
 
 class WalletScreen extends StatefulWidget {
   const WalletScreen({super.key});
@@ -130,6 +131,17 @@ class _WalletScreenState extends State<WalletScreen> {
             color: Color(0xFF191919),
           ),
         ),
+        actions: [
+          TextButton.icon(
+            onPressed: () {
+              Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => const WithdrawalsScreen()))
+                  .then((_) => _loadLiveWallet());
+            },
+            icon: const Icon(Icons.payments_outlined, size: 18, color: Color(0xFF00875A)),
+            label: const Text('سحب', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Color(0xFF00875A))),
+          ),
+        ],
       ),
       body: Stack(
         children: [

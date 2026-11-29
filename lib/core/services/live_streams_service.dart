@@ -12,6 +12,7 @@ class LiveStreamItem {
   final String roomId;
   final bool isVideo;
   final DateTime startedAt;
+  final String gender;
 
   LiveStreamItem({
     required this.id,
@@ -24,6 +25,7 @@ class LiveStreamItem {
     required this.roomId,
     this.isVideo = true,
     required this.startedAt,
+    this.gender = 'men',
   });
 }
 
@@ -63,6 +65,7 @@ class LiveStreamsService extends ChangeNotifier {
         roomId: current.roomId,
         isVideo: current.isVideo,
         startedAt: current.startedAt,
+        gender: current.gender,
       );
       notifyListeners();
     }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/utils/app_feedback.dart';
 
 class VolunteersExpandedScreen extends StatefulWidget {
   const VolunteersExpandedScreen({super.key});
@@ -148,14 +150,38 @@ class _VolunteersExpandedScreenState extends State<VolunteersExpandedScreen> wit
                       backgroundColor: const Color(0xFF00875A),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
-                    onPressed: () {
-                      Navigator.of(ctx).pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('بارك الله فيك وجزاك خيراً! تم تسجيل طلب تطوعك وسيتواصل معك مشرف القسم.'),
-                          backgroundColor: Color(0xFF00875A),
-                        ),
-                      );
+                    onPressed: () async {
+                      final name = nameCtrl.text.trim();
+                      final phone = phoneCtrl.text.trim();
+                      final exp = expCtrl.text.trim();
+                      if (name.isEmpty || phone.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('يرجى إدخال الاسم ورقم الهاتف')),
+                        );
+                        return;
+                      }
+                      try {
+                        await ApiClient().submitVolunteerRequest({
+                          'name': name,
+                          'phone': phone,
+                          'qualification': exp.isEmpty ? title : exp,
+                          'hours_per_week': '4',
+                          'category': '$field - $title',
+                        });
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                        if (mounted) {
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            const SnackBar(
+                              content: Text('بارك الله فيك! تم إرسال طلب تطوعك إلى السيرفر بنجاح.'),
+                              backgroundColor: Color(0xFF00875A),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (mounted) {
+                          AppFeedback.showError(this.context, 'تعذر إرسال طلب التطوع', e);
+                        }
+                      }
                     },
                     child: const Text('تأكيد الانضمام لفريق التطوع', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.white)),
                   ),

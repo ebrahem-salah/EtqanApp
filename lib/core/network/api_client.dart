@@ -47,17 +47,22 @@ class ApiClient {
 
   // ================= 1. AUTHENTICATION =================
   
-  /// Login via phone & country_code (e.g. +966, 0501111111)
+  /// Login via phone & country_code OR email
   Future<Response> login({
-    required String countryCode,
-    required String phone,
+    String? countryCode,
+    String? phone,
+    String? email,
     required String password,
   }) async {
-    final response = await dio.post('/login', data: {
-      'country_code': countryCode,
-      'phone': phone,
+    final payload = <String, dynamic>{
       'password': password,
-    });
+      if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
+      if (email == null || email.trim().isEmpty) ...{
+        'country_code': countryCode ?? '+966',
+        'phone': phone ?? '',
+      },
+    };
+    final response = await dio.post('/login', data: payload);
 
     if (response.statusCode == 200 && response.data != null) {
       final token = response.data['data']?['token'];
@@ -78,6 +83,7 @@ class ApiClient {
     required String email,
     required String password,
     String? gender,
+    int? age,
   }) async {
     return await dio.post('/register', data: {
       'user_type': userType,
@@ -87,6 +93,7 @@ class ApiClient {
       'email': email,
       'password': password,
       if (gender != null) 'gender': gender,
+      if (age != null) 'age': age,
     });
   }
 
@@ -215,6 +222,7 @@ class ApiClient {
     bool allowRecording = false,
     String? imageUrl,
     String? status,
+    String? gender,
   }) async {
     final targetCatId = subCategoryId ?? categoryId;
     return await dio.post('/classes', data: {
@@ -232,6 +240,7 @@ class ApiClient {
       'is_private': isPrivate,
       'allow_recording': allowRecording,
       if (imageUrl != null) 'image': imageUrl,
+      if (gender != null) 'gender': gender,
     });
   }
 
@@ -253,13 +262,15 @@ class ApiClient {
     return await dio.delete('/classes/$classId');
   }
 
-  /// Update user profile
+  /// Update user profile (gender can only be completed once on server when unset)
   Future<Response> updateProfile({
     String? name,
     String? email,
     String? phone,
     String? countryCode,
     String? avatar,
+    String? gender,
+    int? age,
   }) async {
     return await dio.post('/profile', data: {
       if (name != null) 'name': name,
@@ -267,6 +278,8 @@ class ApiClient {
       if (phone != null) 'phone': phone,
       if (countryCode != null) 'country_code': countryCode,
       if (avatar != null) 'avatar': avatar,
+      if (gender != null) 'gender': gender,
+      if (age != null) 'age': age,
     });
   }
 
@@ -463,6 +476,37 @@ class ApiClient {
     return await dio.get('/broadcasts', queryParameters: {'page': page});
   }
 
+  /// Official Saudi Quran & Sunnah Live TV channels (auto-resolved by Laravel or overridden by Admin)
+  Future<Response> getLiveTvChannels() async {
+    return await dio.get('/live-channels');
+  }
+
+  /// Client-side fallback extractor if server live-channels endpoint is temporarily unreachable
+  Future<String?> resolveYouTubeLiveIdFromHandle(String handle) async {
+    try {
+      final cleanHandle = handle.startsWith('@') ? handle : '@$handle';
+      final res = await Dio(BaseOptions(
+        connectTimeout: const Duration(seconds: 8),
+        receiveTimeout: const Duration(seconds: 8),
+        headers: {
+          'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          'Cookie': 'SOCS=CAI',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+      )).get('https://www.youtube.com/$cleanHandle/live');
+      final body = res.data?.toString() ?? '';
+      final canonical = RegExp(
+        r'<link rel="canonical" href="https://www\.youtube\.com/watch\?v=([A-Za-z0-9_-]{11})"',
+      ).firstMatch(body);
+      if (canonical != null) return canonical.group(1);
+      final vid = RegExp(r'"videoId":"([A-Za-z0-9_-]{11})"').firstMatch(body);
+      return vid?.group(1);
+    } catch (_) {
+      return null;
+    }
+  }
+
   // ================= 7. LIBRARY & MATERIALS =================
 
   /// Quranic books & educational documents
@@ -485,6 +529,43 @@ class ApiClient {
   /// Get Sheikhs of a Supervisor
   Future<Response> getSupervisorSheikhs(int supervisorId) async {
     return await dio.get('/supervisors/$supervisorId/sheikhs');
+  }
+
+  // ================= 8B. INSTITUTION MANAGEMENT =================
+
+  /// Full Institution overview: stats, supervisors, sheikhs, students, classes
+  Future<Response> getInstitutionDashboard() async {
+    return await dio.get('/institution/dashboard');
+  }
+
+  /// Create Supervisor under logged-in Institution
+  Future<Response> createSupervisor(Map<String, dynamic> data) async {
+    return await dio.post('/supervisors', data: data);
+  }
+
+  /// Get Institution Sheikhs
+  Future<Response> getInstitutionSheikhs() async {
+    return await dio.get('/institution/sheikhs');
+  }
+
+  /// Create Sheikh under logged-in Institution
+  Future<Response> createInstitutionSheikh(Map<String, dynamic> data) async {
+    return await dio.post('/institution/sheikhs', data: data);
+  }
+
+  /// Assign Sheikh to a Supervisor (both user_ids)
+  Future<Response> assignSheikhToSupervisor({
+    required int supervisorId,
+    required int sheikhId,
+  }) async {
+    return await dio.post('/supervisors/$supervisorId/assign-sheikh', data: {
+      'sheikh_id': sheikhId,
+    });
+  }
+
+  /// Create Student under logged-in Institution (optionally enroll in class_id)
+  Future<Response> createInstitutionStudent(Map<String, dynamic> data) async {
+    return await dio.post('/institution/students', data: data);
   }
 
   // ================= 9. NOTIFICATIONS, FAQS & SUPPORT =================
@@ -517,6 +598,35 @@ class ApiClient {
   /// Send appreciation
   Future<Response> sendAppreciation(int classId, Map<String, dynamic> data) async {
     return await dio.post('/classes/$classId/appreciations', data: data);
+  }
+
+  // ================= 9B. STUDENT CERTIFICATES =================
+
+  /// Get received & issued certificates for current user
+  Future<Response> getMyCertificates() async {
+    return await dio.get('/certificates/my');
+  }
+
+  /// Get certificates of a specific student user_id
+  Future<Response> getStudentCertificates(int userId) async {
+    return await dio.get('/students/$userId/certificates');
+  }
+
+  /// Get eligible students for Sheikh/Supervisor/Institution to issue certificate
+  Future<Response> getEligibleCertificateStudents({String? query}) async {
+    return await dio.get('/certificates/students', queryParameters: {
+      if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
+    });
+  }
+
+  /// Issue a verified certificate to a student (Sheikh / Supervisor / Institution)
+  Future<Response> issueCertificate(Map<String, dynamic> data) async {
+    return await dio.post('/certificates/issue', data: data);
+  }
+
+  /// Revoke / delete a certificate
+  Future<Response> deleteCertificate(int certId) async {
+    return await dio.delete('/certificates/$certId');
   }
 
   // ================= 10. WALLET & PAYMENTS (Official API) =================
@@ -552,6 +662,164 @@ class ApiClient {
     return await dio.post('/users/$userId/wallet/deduct', data: {
       'amount': amount,
       'description': description ?? 'خصم حجز جلسة مدفوعة',
+    });
+  }
+
+  /// Get configured payment gateway details from Admin Settings
+  Future<Response> getPaymentConfig() async {
+    return await dio.get('/wallet/payment-config');
+  }
+
+  /// Submit verified gateway or transfer recharge request
+  Future<Response> submitRechargeRequest(Map<String, dynamic> data) async {
+    return await dio.post('/wallet/recharge-request', data: data);
+  }
+
+  /// Get user's profit withdrawal requests & withdrawable balance
+  Future<Response> getMyWithdrawals() async {
+    return await dio.get('/wallet/withdrawals');
+  }
+
+  /// Submit a payout withdrawal request (Sheikh / Supervisor / Institution)
+  Future<Response> requestWithdrawal(Map<String, dynamic> data) async {
+    return await dio.post('/wallet/withdraw-request', data: data);
+  }
+
+  // ================= 11. DIRECT 1-TO-1 & SUPPORT CHATS =================
+
+  Future<Response> getDirectChatThreads() async {
+    return await dio.get('/direct-chats');
+  }
+
+  Future<Response> getSupportChat() async {
+    return await dio.get('/direct-chats/support');
+  }
+
+  Future<Response> getDirectChatMessages(int peerId) async {
+    return await dio.get('/direct-chats/$peerId');
+  }
+
+  Future<Response> sendDirectChatMessage(int peerId, String message) async {
+    return await dio.post('/direct-chats/$peerId', data: {'message': message});
+  }
+
+  // ================= 12. REAL OTP, PASSWORD RESET & SOCIAL AUTH =================
+
+  Future<Response> sendOtp({
+    required String target,
+    String countryCode = '+966',
+    String channel = 'sms',
+    String purpose = 'login',
+  }) async {
+    return await dio.post('/auth/send-otp', data: {
+      'target': target,
+      'country_code': countryCode,
+      'channel': channel,
+      'purpose': purpose,
+    });
+  }
+
+  Future<Response> verifyOtpLogin({
+    required String target,
+    required String otp,
+    String countryCode = '+966',
+  }) async {
+    return await dio.post('/auth/verify-otp', data: {
+      'target': target,
+      'country_code': countryCode,
+      'otp': otp,
+    });
+  }
+
+  Future<Response> resetPasswordWithOtp({
+    required String target,
+    required String otp,
+    required String password,
+    String countryCode = '+966',
+  }) async {
+    return await dio.post('/auth/forgot-password/reset', data: {
+      'target': target,
+      'country_code': countryCode,
+      'otp': otp,
+      'password': password,
+    });
+  }
+
+  Future<Response> socialLogin({
+    required String provider,
+    required String idToken,
+  }) async {
+    return await dio.post('/auth/social-login', data: {
+      'provider': provider,
+      'id_token': idToken,
+    });
+  }
+
+  // ================= 13. PARENT CHILDREN CLOUD SYNC & STUDY PLANS =================
+
+  Future<Response> getParentChildren() async {
+    return await dio.get('/parent/children');
+  }
+
+  Future<Response> addParentChild({required String code, String? name}) async {
+    return await dio.post('/parent/children', data: {
+      'code': code,
+      if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
+    });
+  }
+
+  Future<Response> removeParentChild(int studentUserId) async {
+    return await dio.delete('/parent/children/$studentUserId');
+  }
+
+  Future<Response> getChildWeeklyReport(int studentUserId) async {
+    return await dio.get('/parent/children/$studentUserId/weekly-report');
+  }
+
+  Future<Response> getMyStudyPlan() async {
+    return await dio.get('/study-plans/my');
+  }
+
+  Future<Response> saveStudyPlan(Map<String, dynamic> data) async {
+    return await dio.post('/study-plans', data: data);
+  }
+
+  Future<Response> logDailyWird(Map<String, dynamic> data) async {
+    return await dio.post('/study-plans/log', data: data);
+  }
+
+  Future<Response> getStudentStudyPlan(int userId) async {
+    return await dio.get('/students/$userId/study-plan');
+  }
+
+  // ================= 14. PUSH NOTIFICATIONS & FCM =================
+
+  Future<Response> registerFcmToken(String fcmToken) async {
+    return await dio.post('/fcm-token', data: {'fcm_token': fcmToken});
+  }
+
+  Future<Response> getAppNotifications() async {
+    return await dio.get('/app-notifications');
+  }
+
+  Future<Response> markAppNotificationRead(int id) async {
+    return await dio.post('/app-notifications/$id/read');
+  }
+
+  Future<Response> deleteAppNotification(int id) async {
+    return await dio.delete('/app-notifications/$id');
+  }
+
+  // ================= 15. ZEGOCLOUD SERVER TOKEN =================
+
+  /// Request a short-lived ZEGOCLOUD room token generated on the server
+  Future<Response> getZegoToken({
+    required String roomId,
+    int durationSeconds = 7200,
+  }) async {
+    return await dio.get('/zego-token', queryParameters: {
+      'room_id': roomId,
+      'duration': durationSeconds,
     });
   }
 }

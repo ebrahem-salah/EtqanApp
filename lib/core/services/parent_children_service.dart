@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../network/api_client.dart';
 import 'notification_service.dart';
 import 'student_rating_service.dart';
 
@@ -17,7 +18,7 @@ class LinkedChildItem {
   });
 
   factory LinkedChildItem.fromJson(Map<String, dynamic> json) {
-    final sid = int.tryParse('${json['student_id'] ?? 0}') ?? 0;
+    final sid = int.tryParse('${json['student_id'] ?? json['user_id'] ?? 0}') ?? 0;
     return LinkedChildItem(
       studentId: sid,
       name: (json['name'] ?? 'طالب #$sid').toString(),
@@ -32,13 +33,14 @@ class LinkedChildItem {
       };
 }
 
-/// خدمة ربط حساب الوالد بأطفاله ومتابعة تقييمهم وحضورهم وغيابهم وإشعاراته
+/// خدمة ربط حساب الوالد بأطفاله ومتابعة تقييمهم وتقريرهم الأسبوعي عبر السيرفر
 class ParentChildrenService {
   ParentChildrenService._();
   static final ParentChildrenService instance = ParentChildrenService._();
 
   static const String _storagePrefix = 'etqan_parent_children_v1_';
   static const String _alertSeenPrefix = 'etqan_parent_seen_alert_v1_';
+  final ApiClient _apiClient = ApiClient();
 
   static String buildFollowCode(int studentId) => 'ETQ-$studentId';
 
@@ -55,6 +57,19 @@ class ParentChildrenService {
   }
 
   Future<List<LinkedChildItem>> getChildren(int parentUserId) async {
+    try {
+      final res = await _apiClient.getParentChildren();
+      if (res.statusCode == 200 && res.data != null) {
+        final List raw = res.data['data'] is List ? res.data['data'] : [];
+        final list = raw
+            .map((e) => LinkedChildItem.fromJson(Map<String, dynamic>.from(e as Map)))
+            .where((c) => c.studentId > 0)
+            .toList();
+        await _saveCache(parentUserId, list);
+        return list;
+      }
+    } catch (_) {}
+
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('$_storagePrefix$parentUserId');
     if (raw == null || raw.isEmpty) return [];
@@ -69,35 +84,44 @@ class ParentChildrenService {
     }
   }
 
+  Future<void> _saveCache(int parentUserId, List<LinkedChildItem> list) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        '$_storagePrefix$parentUserId',
+        jsonEncode(list.map((c) => c.toJson()).toList()),
+      );
+    } catch (_) {}
+  }
+
   Future<void> addChild(
     int parentUserId, {
     required int studentId,
     String? name,
   }) async {
-    final list = await getChildren(parentUserId);
     final code = buildFollowCode(studentId);
-    final cleanName = (name != null && name.trim().isNotEmpty) ? name.trim() : 'الابن ($code)';
-    final idx = list.indexWhere((c) => c.studentId == studentId);
-    if (idx >= 0) {
-      list[idx] = LinkedChildItem(studentId: studentId, name: cleanName, code: code);
-    } else {
-      list.add(LinkedChildItem(studentId: studentId, name: cleanName, code: code));
+    final res = await _apiClient.addParentChild(code: code, name: name);
+    if (res.statusCode != null && res.statusCode! >= 200 && res.statusCode! < 300) {
+      await getChildren(parentUserId);
+      return;
     }
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      '$_storagePrefix$parentUserId',
-      jsonEncode(list.map((c) => c.toJson()).toList()),
-    );
+    throw Exception('تعذر ربط الطالب على السيرفر');
   }
 
   Future<void> removeChild(int parentUserId, int studentId) async {
+    await _apiClient.removeParentChild(studentId);
     final list = await getChildren(parentUserId);
-    list.removeWhere((c) => c.studentId == studentId);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      '$_storagePrefix$parentUserId',
-      jsonEncode(list.map((c) => c.toJson()).toList()),
-    );
+    await _saveCache(parentUserId, list);
+  }
+
+  Future<Map<String, dynamic>?> fetchWeeklyReport(int studentUserId) async {
+    try {
+      final res = await _apiClient.getChildWeeklyReport(studentUserId);
+      if (res.statusCode == 200 && res.data != null && res.data['data'] is Map) {
+        return Map<String, dynamic>.from(res.data['data'] as Map);
+      }
+    } catch (_) {}
+    return null;
   }
 
   /// إطلاق إشعار محلي لولي الأمر عند رصد غياب جديد أو عدم تسميع للطفل

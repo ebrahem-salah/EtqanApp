@@ -11,13 +11,16 @@ import '../../core/network/api_client.dart';
 import '../../core/services/deep_link_service.dart';
 import '../../core/services/exam_lock_service.dart';
 import '../../core/services/zego_cloud_service.dart';
+import '../../core/services/zego_token_service.dart';
 import '../../core/services/session_audio_recorder_service.dart';
 import '../../core/services/reels_preload_manager.dart';
 import '../../core/services/user_chapters_service.dart';
+import '../../core/utils/age_stage_helper.dart';
 import '../../core/utils/app_feedback.dart';
 import '../../providers/auth_provider.dart';
 import '../competitions/widgets/competition_exam_sheet.dart';
 import '../student/student_record_screen.dart';
+import '../sections/11_certificates/issue_certificate_dialog.dart';
 import 'widgets/room_mushaf_sheet.dart';
 
 class LiveRecitationRoom extends StatefulWidget {
@@ -270,6 +273,18 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
       if (res.statusCode == 200 && res.data != null && mounted && !_isDisposed) {
         final data = res.data['data'];
         if (data is Map<String, dynamic>) {
+          final auth = Provider.of<AuthProvider>(context, listen: false);
+          if (!AgeStageHelper.canUserViewClass(data, auth.currentUser)) {
+            _isDisposed = true;
+            _messagesPollTimer?.cancel();
+            AppFeedback.showError(
+              context,
+              'دخول الحلقة',
+              'عذراً، هذه الحلقة مخصصة للنساء فقط ولا يمكن للرجال دخولها',
+            );
+            Navigator.of(context).pop();
+            return;
+          }
           final sheikhObj = data['sheikh'] ?? data['creator']?['user'] ?? data['creator'];
           final sName = sheikhObj?['name']?.toString();
           final List rawStudents = data['students'] is List ? data['students'] : [];
@@ -1547,6 +1562,35 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                                                 ),
                                               ),
                                             ),
+                                            const SizedBox(width: 4),
+                                            InkWell(
+                                              onTap: () {
+                                                IssueCertificateDialog.show(
+                                                  context,
+                                                  studentUserId: sid,
+                                                  studentName: name,
+                                                  classId: widget.classRoomId,
+                                                );
+                                              },
+                                              borderRadius: BorderRadius.circular(8),
+                                              child: Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                                decoration: BoxDecoration(
+                                                  color: const Color(0xFFFFF8E1),
+                                                  borderRadius: BorderRadius.circular(8),
+                                                  border: Border.all(color: const Color(0xFFD4AF37)),
+                                                ),
+                                                child: const Text(
+                                                  'شهادة 🎖️',
+                                                  style: TextStyle(
+                                                    fontFamily: 'Dubai',
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: Color(0xFF9A6D00),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
                                           ],
                                         ),
                                       ],
@@ -2235,7 +2279,6 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
       final profile = ZegoEngineProfile(
         ZegoCloudConfig.appID,
         ZegoScenario.Default,
-        appSign: ZegoCloudConfig.appSign,
       );
       await ZegoExpressEngine.createEngineWithProfile(profile);
 
@@ -2380,8 +2423,11 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
         });
       };
 
+      final token = await ZegoTokenService.fetchServerToken(roomId: widget.roomId);
       final user = ZegoUser(_zegoUserId, _currentUserName);
-      final roomConfig = ZegoRoomConfig.defaultConfig()..isUserStatusNotify = true;
+      final roomConfig = ZegoRoomConfig.defaultConfig()
+        ..isUserStatusNotify = true
+        ..token = token;
       final loginRes = await ZegoExpressEngine.instance.loginRoom(widget.roomId, user, config: roomConfig);
 
       // إعداد الكاميرا المحلية مسبقاً عند فتح الفيديو لاحقاً
