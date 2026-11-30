@@ -292,7 +292,7 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
                 ),
                 const SizedBox(height: 14),
                 DropdownButtonFormField<String>(
-                  initialValue: tempCountry,
+                  value: tempCountry,
                   decoration: InputDecoration(
                     labelText: 'البلد',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -319,7 +319,7 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<int>(
-                  initialValue: tempMethod,
+                  value: tempMethod,
                   isExpanded: true,
                   decoration: InputDecoration(
                     labelText: 'طريقة الحساب',

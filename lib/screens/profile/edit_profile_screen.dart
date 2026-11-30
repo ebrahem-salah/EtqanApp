@@ -683,7 +683,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     children: [
                       Switch(
                         value: _rtmpEnabled,
-                        activeThumbColor: const Color(0xFF00875A),
+                        activeColor: const Color(0xFF00875A),
                         onChanged: (val) => setState(() => _rtmpEnabled = val),
                       ),
                       const Expanded(

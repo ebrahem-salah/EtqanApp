@@ -2603,7 +2603,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                 const SizedBox(height: 8),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  activeThumbColor: const Color(0xFF00875A),
+                  activeColor: const Color(0xFF00875A),
                   title: const Text('تفعيل البث الخارجي المتزامن', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 14)),
                   subtitle: const Text('يتم دفع البث من Zego مباشرة إلى المنصات المحددة أدناه', style: TextStyle(fontFamily: 'Dubai', fontSize: 11)),
                   value: enabled,
