@@ -27,7 +27,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   String _selectedCountryCode = '+20';
   String _selectedCountryFlag = '🇪🇬';
   String _selectedRole = 'student'; // 'student' | 'parent' | 'sheikh'
-  String? _selectedGender; // 'male' | 'female' (مطلوب ويُقفل بعد التسجيل)
+  String? _selectedGender; // 'male' | 'female'
+  DateTime? _selectedBirthDate;
   bool _wantsVolunteer = false;
 
   bool _agreeToTerms = true;
@@ -53,11 +54,50 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
+  int? _calculateAgeFromBirthDate(DateTime? birthDate) {
+    if (birthDate == null) return null;
+    final now = DateTime.now();
+    int age = now.year - birthDate.year;
+    if (now.month < birthDate.month || (now.month == birthDate.month && now.day < birthDate.day)) {
+      age--;
+    }
+    return age;
+  }
+
+  Future<void> _pickBirthDate() async {
+    final now = DateTime.now();
+    final initial = _selectedBirthDate ?? DateTime(now.year - 18, 1, 1);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(now.year - 100, 1, 1),
+      lastDate: DateTime(now.year - 4, now.month, now.day),
+      helpText: 'اختر تاريخ الميلاد',
+      cancelText: 'إلغاء',
+      confirmText: 'تأكيد',
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: const ColorScheme.light(
+              primary: Color(0xFF00875A),
+              onPrimary: Colors.white,
+              onSurface: Color(0xFF1E2822),
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+    if (picked != null && mounted) {
+      setState(() => _selectedBirthDate = picked);
+    }
+  }
+
   void _handleRegister() async {
     if (_selectedGender == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('يرجى تحديد النوع (ذكر أو أنثى) أولاً — يُقفل بعد التسجيل',
+          content: Text('يرجى تحديد النوع (ذكر أو أنثى)',
               style: TextStyle(fontFamily: 'Dubai')),
           backgroundColor: AppColors.error,
         ),
@@ -65,11 +105,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return;
     }
 
-    final int? parsedAge = int.tryParse(_ageController.text.trim());
+    final int? parsedAge = _calculateAgeFromBirthDate(_selectedBirthDate);
     if (parsedAge == null || parsedAge < 4 || parsedAge > 100) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('يرجى إدخال سن صحيح (من 4 إلى 100 سنة)',
+          content: Text('يرجى اختيار تاريخ الميلاد (العمر من 4 إلى 100 سنة)',
               style: TextStyle(fontFamily: 'Dubai')),
           backgroundColor: AppColors.error,
         ),
@@ -96,9 +136,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
       gender: _selectedGender!,
       age: parsedAge,
       countryCode: _selectedCountryCode,
-      userType: _selectedRole == 'sheikh' ? 'sheikh' : 'student',
-      isParent: _selectedRole == 'parent',
-      wantsVolunteer: _selectedRole != 'parent' && _wantsVolunteer,
+      userType: _selectedRole,
+      isParent: false,
+      wantsVolunteer: _wantsVolunteer,
     );
 
     if (!mounted) return;
@@ -210,40 +250,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Top Header Banner (Exact Figma image: register_header_banner.png)
-              Stack(
-                children: [
-                  Container(
-                    width: double.infinity,
-                    color: Colors.white,
-                    child: Image.asset(
-                      AppAssets.registerHeaderBanner,
-                      width: double.infinity,
-                      fit: BoxFit.fitWidth,
-                    ),
+              // Top Simple Back Bar (No Banner Image)
+              Padding(
+                padding: const EdgeInsets.only(top: 8.0, right: 12.0, left: 12.0),
+                child: Align(
+                  alignment: AlignmentDirectional.topStart,
+                  child: IconButton(
+                    icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF1E2822)),
+                    onPressed: () => Navigator.of(context).pop(),
                   ),
-                  // Clickable overlay on the back arrow (top right in RTL)
-                  Positioned(
-                    top: 10,
-                    right: 12,
-                    child: Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(25),
-                        onTap: () => Navigator.of(context).pop(),
-                        child: const SizedBox(
-                          width: 44,
-                          height: 44,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
 
               // Form fields with comfortable horizontal padding
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
+                padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8.0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -262,7 +283,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
               // Subtitle: قم بإنشاء حساب جديد
               const Text(
-                'قم بإنشاء حساب جديد واختر النوع والسن ونوع الحساب',
+                'قم بإنشاء حساب جديد',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 13,
@@ -271,37 +292,27 @@ class _RegisterScreenState extends State<RegisterScreen> {
               ),
               const SizedBox(height: 14),
 
-              // Gender Selector: ذكر / أنثى (إجباري ويُقفل بعد التسجيل)
+              // Gender Selector: ذكر / أنثى
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: _selectedGender == null ? Colors.orange.shade300 : const Color(0xFF00875A).withOpacity(0.5),
+                    color: _selectedGender == null ? Colors.grey.shade300 : const Color(0xFF00875A).withOpacity(0.5),
                   ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'النوع * (يُقفل لحماية خصوصية الحلقات)',
-                          style: TextStyle(
-                            fontFamily: 'Dubai',
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF191919),
-                          ),
-                        ),
-                        Icon(
-                          Icons.lock_outline_rounded,
-                          size: 16,
-                          color: _selectedGender == null ? Colors.orange.shade700 : const Color(0xFF00875A),
-                        ),
-                      ],
+                    const Text(
+                      'النوع',
+                      style: TextStyle(
+                        fontFamily: 'Dubai',
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF191919),
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Row(
@@ -321,42 +332,33 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '⚠️ تنبيه: لن يمكن تغيير النوع من داخل التطبيق بعد التسجيل، وحلقات النساء لا تظهر للرجال مطلقاً.',
-                      style: TextStyle(
-                        fontFamily: 'Dubai',
-                        fontSize: 10.5,
-                        color: Colors.grey.shade600,
-                      ),
-                    ),
                   ],
                 ),
               ),
               const SizedBox(height: 12),
 
-              // Role Selector: طالب / والد / شيخ (أو طالبة / معلمة عند اختيار أنثى)
+              // Role Selector: دارس / شيخ / مؤسسة
               Row(
                 children: [
                   _buildRoleCard(
                     value: 'student',
-                    title: _selectedGender == 'female' ? 'طالبة' : 'طالب',
+                    title: _selectedGender == 'female' ? 'دارسة' : 'دارس',
                     subtitle: 'حفظ ومراجعة',
                     icon: Icons.school_rounded,
                   ),
                   const SizedBox(width: 8),
                   _buildRoleCard(
-                    value: 'parent',
-                    title: _selectedGender == 'female' ? 'ولية أمر' : 'والد / ولي أمر',
-                    subtitle: 'متابعة الأبناء',
-                    icon: Icons.family_restroom_rounded,
+                    value: 'sheikh',
+                    title: _selectedGender == 'female' ? 'معلمة' : 'شيخ',
+                    subtitle: 'إدارة الحلقات',
+                    icon: Icons.menu_book_rounded,
                   ),
                   const SizedBox(width: 8),
                   _buildRoleCard(
-                    value: 'sheikh',
-                    title: _selectedGender == 'female' ? 'معلمة / محفّظة' : 'شيخ / محفّظ',
-                    subtitle: 'إدارة الحلقات',
-                    icon: Icons.menu_book_rounded,
+                    value: 'institution',
+                    title: 'مؤسسة',
+                    subtitle: 'مقرأة أو جمعية',
+                    icon: Icons.business_rounded,
                   ),
                 ],
               ),
@@ -370,33 +372,43 @@ class _RegisterScreenState extends State<RegisterScreen> {
               ),
               const SizedBox(height: 12),
 
-              // Field 1B: السن (بالسنوات)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.grey.shade300),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'السن (بالسنوات) *',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.black87),
-                    ),
-                    TextField(
-                      controller: _ageController,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        hintText: 'مثال: 18 (يُستخدم للتحقق من شروط السن في المسابقات)',
-                        hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
-                        border: InputBorder.none,
-                        isDense: true,
-                        contentPadding: EdgeInsets.zero,
+              // Field 1B: تاريخ الميلاد
+              GestureDetector(
+                onTap: _pickBirthDate,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.grey.shade300),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'تاريخ الميلاد *',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.black87),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              _selectedBirthDate == null
+                                  ? 'اضغط لاختيار تاريخ الميلاد (اليوم / الشهر / السنة)'
+                                  : '${_selectedBirthDate!.year}-${_selectedBirthDate!.month.toString().padLeft(2, '0')}-${_selectedBirthDate!.day.toString().padLeft(2, '0')}',
+                              style: TextStyle(
+                                color: _selectedBirthDate == null ? Colors.grey.shade400 : const Color(0xFF1E2822),
+                                fontSize: 13,
+                                fontWeight: _selectedBirthDate == null ? FontWeight.normal : FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                      const Icon(Icons.calendar_today_rounded, color: Color(0xFF00875A), size: 20),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
@@ -454,6 +466,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           const Text(
                             'رقم الجوال',
                             style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.black87),
+                          ),
+                          Text(
+                            'الدولة: ${CountryCodes.all.firstWhere((c) => c.dialCode == _selectedCountryCode, orElse: () => CountryCodes.all.first).nameAr}',
+                            style: const TextStyle(fontSize: 10.5, color: Color(0xFF00875A), fontWeight: FontWeight.w600),
                           ),
                           TextField(
                             controller: _phoneController,

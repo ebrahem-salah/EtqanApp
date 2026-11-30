@@ -929,61 +929,39 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                       ],
                     ),
 
-                    // Right: Clear Gold Competitions Button (Matching Image 6)
+                    // Right: Competition Badge Image + Label
                     GestureDetector(
                       onTap: () {
                         Navigator.of(context).push(
                           MaterialPageRoute(builder: (_) => const CompetitionsScreen()),
                         );
                       },
-                      child: Container(
-                        padding: const EdgeInsets.only(left: 14, right: 4, top: 4, bottom: 4),
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFFD4AF37), Color(0xFFB5892E)],
-                          ),
-                          borderRadius: BorderRadius.circular(24),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.25),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
+                      child: SizedBox(
+                        height: 44,
+                        width: 132,
+                        child: Stack(
+                          alignment: Alignment.center,
                           children: [
-                            Container(
-                              width: 32,
-                              height: 32,
-                              decoration: const BoxDecoration(
-                                color: Colors.white,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Center(
-                                child: Icon(
-                                  Icons.emoji_events_rounded,
-                                  color: Color(0xFFD4AF37),
-                                  size: 20,
+                            Image.asset(
+                              'assets/images/competition_badge_1.png',
+                              height: 44,
+                              width: 132,
+                              fit: BoxFit.contain,
+                            ),
+                            const Positioned(
+                              left: 16,
+                              child: Text(
+                                'المسابقات',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  fontFamily: 'Dubai',
+                                  shadows: [
+                                    Shadow(color: Colors.black26, blurRadius: 3),
+                                  ],
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            const Text(
-                              'المسابقات',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                fontFamily: 'Dubai',
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            const Icon(
-                              Icons.chevron_right_rounded,
-                              color: Colors.white,
-                              size: 18,
                             ),
                           ],
                         ),

@@ -13,7 +13,8 @@ import 'forgot_password_screen.dart';
 import 'otp_verification_screen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  final bool skipAutoBiometric;
+  const LoginScreen({super.key, this.skipAutoBiometric = false});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -62,7 +63,7 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     // If biometric login is enabled & bound to this user+device, prompt authentication automatically
-    if (available && enabled && savedPhone != null && savedPhone.isNotEmpty) {
+    if (!widget.skipAutoBiometric && available && enabled && savedPhone != null && savedPhone.isNotEmpty) {
       Future.delayed(const Duration(milliseconds: 300), () {
         if (mounted) _handleBiometricLogin();
       });
@@ -416,7 +417,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 width: double.infinity,
                 color: Colors.white,
                 child: Image.asset(
-                  'assets/images/figma_login_banner_clean.png',
+                  'assets/images/login_header_banner.png',
                   width: double.infinity,
                   fit: BoxFit.fitWidth,
                   errorBuilder: (_, __, ___) => Image.asset(

@@ -4,7 +4,8 @@ import '../../core/network/api_client.dart';
 import '../../core/utils/app_feedback.dart';
 
 class KhatmahAzkarScreen extends StatefulWidget {
-  const KhatmahAzkarScreen({super.key});
+  final int initialTab;
+  const KhatmahAzkarScreen({super.key, this.initialTab = 0});
 
   @override
   State<KhatmahAzkarScreen> createState() => _KhatmahAzkarScreenState();
@@ -75,7 +76,11 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(
+      length: 3,
+      vsync: this,
+      initialIndex: widget.initialTab.clamp(0, 2),
+    );
     _loadStudyPlan();
   }
 

@@ -3,6 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_assets.dart';
+import '../../core/constants/country_codes.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/user_model.dart';
 import '../home/reels_home_screen.dart';
@@ -19,6 +20,7 @@ import '../quran_tools/khatmah_azkar_screen.dart';
 import '../sheikh_dashboard/sheikh_dashboard_screen.dart';
 import 'my_videos_screen.dart';
 import '../profile/edit_profile_screen.dart';
+import '../auth/login_screen.dart';
 import '../chat/chat_conversation_screen.dart';
 import '../chat/direct_chats_list_screen.dart';
 import '../supervisors/supervisors_screen.dart';
@@ -667,10 +669,25 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
 
+                    // مواقيت الأذان والقبلة
+                    _buildMenuItem(
+                      title: 'مواقيت الأذان والقبلة 🕌',
+                      icon: Icons.explore_outlined,
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const KhatmahAzkarScreen(initialTab: 2),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 12),
+
                     // حسابي
                     _buildMenuItem(
                       title: 'حسابي',
                       icon: Icons.manage_accounts_outlined,
+                      leadingText: _detectCountryLabelFromPhone(user?.phone),
                       onTap: () {
                         Navigator.of(context).push(
                           MaterialPageRoute(builder: (_) => const EditProfileScreen()),
@@ -744,7 +761,7 @@ class _MoreScreenPlaceholder extends StatelessWidget {
 
                     // رقم الإصدار
                     Text(
-                      'الاصدار v1.0.14',
+                      'الاصدار v1.0.16',
                       style: TextStyle(
                         fontFamily: 'Dubai',
                         fontSize: 13,
@@ -1031,6 +1048,13 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                 onPressed: () async {
                   Navigator.pop(ctx);
                   await auth.logout();
+                  if (!context.mounted) return;
+                  Navigator.of(context).pushAndRemoveUntil(
+                    MaterialPageRoute(
+                      builder: (_) => const LoginScreen(skipAutoBiometric: true),
+                    ),
+                    (route) => false,
+                  );
                 },
                 child: const Text('تأكيد الخروج', style: TextStyle(fontFamily: 'Dubai', color: Colors.white)),
               ),
@@ -1070,6 +1094,17 @@ class _MoreScreenPlaceholder extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  String? _detectCountryLabelFromPhone(String? phone) {
+    if (phone == null || phone.trim().isEmpty) return null;
+    final clean = phone.trim();
+    for (final c in CountryCodes.all) {
+      if (clean.startsWith(c.dialCode)) {
+        return '${c.flag} ${c.nameAr}';
+      }
+    }
+    return null;
   }
 
   void _showTermsDialog(BuildContext context) {
