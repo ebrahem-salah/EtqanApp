@@ -1,9 +1,13 @@
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
+import '../../core/services/rtmp_relay_service.dart';
 import '../../core/utils/age_stage_helper.dart';
 import '../../core/utils/app_feedback.dart';
+import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../auth/login_screen.dart';
 
@@ -35,6 +39,44 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   bool _obscureConfirm = true;
 
   bool _isLoading = false;
+  bool _isUploadingAvatar = false;
+  File? _pickedAvatarFile;
+  bool _rtmpEnabled = false;
+  final TextEditingController _ytRtmpCtrl = TextEditingController();
+  final TextEditingController _fbRtmpCtrl = TextEditingController();
+  final TextEditingController _customRtmpCtrl = TextEditingController();
+
+  Future<void> _pickAndUploadAvatar() async {
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    final user = auth.currentUser;
+    if (user == null || user.role == UserRole.student) return;
+
+    try {
+      final result = await FilePicker.platform.pickFiles(type: FileType.image);
+      if (result == null || result.files.single.path == null) return;
+      final file = File(result.files.single.path!);
+      setState(() {
+        _pickedAvatarFile = file;
+        _isUploadingAvatar = true;
+      });
+      final res = await _apiClient.uploadProfileAvatar(file);
+      final newAvatar = res.data?['data']?['user']?['avatar_url'] ??
+          res.data?['data']?['avatar_url'] ??
+          res.data?['data']?['avatar'];
+      if (newAvatar != null && newAvatar.toString().isNotEmpty) {
+        auth.updateUserData(avatar: newAvatar.toString());
+      }
+      if (mounted) {
+        AppFeedback.showSuccess(context, 'تم تحديث الصورة الشخصية بنجاح');
+      }
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.showError(context, 'تعذر رفع الصورة الشخصية', e);
+      }
+    } finally {
+      if (mounted) setState(() => _isUploadingAvatar = false);
+    }
+  }
 
   @override
   void initState() {
@@ -45,6 +87,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _phoneController = TextEditingController(text: (user?.phone != null && user!.phone!.isNotEmpty) ? user.phone! : '966111111');
     _emailController = TextEditingController(text: (user != null && user.email.isNotEmpty) ? user.email : 'supervisor3@test.com');
     _ageController = TextEditingController(text: user?.age != null ? '${user!.age}' : '');
+    RtmpRelayService.load().then((cfg) {
+      if (!mounted) return;
+      setState(() {
+        _rtmpEnabled = cfg.enabled;
+        _ytRtmpCtrl.text = cfg.youtubeKeyOrUrl;
+        _fbRtmpCtrl.text = cfg.facebookKeyOrUrl;
+        _customRtmpCtrl.text = cfg.customRtmpUrl;
+      });
+    });
   }
 
   @override
@@ -56,6 +107,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _currentPasswordController.dispose();
     _newPasswordController.dispose();
     _confirmPasswordController.dispose();
+    _ytRtmpCtrl.dispose();
+    _fbRtmpCtrl.dispose();
+    _customRtmpCtrl.dispose();
     super.dispose();
   }
 
@@ -73,6 +127,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
     setState(() => _isLoading = true);
     try {
+      if (currentUser != null && currentUser.role != UserRole.student) {
+        await RtmpRelayService.save(RtmpRelayConfig(
+          enabled: _rtmpEnabled,
+          youtubeKeyOrUrl: _ytRtmpCtrl.text,
+          facebookKeyOrUrl: _fbRtmpCtrl.text,
+          customRtmpUrl: _customRtmpCtrl.text,
+        ));
+      }
       await _apiClient.updateProfile(
         name: _nameController.text.trim(),
         email: _emailController.text.trim(),
@@ -324,33 +386,56 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   // Tab 0: المعلومات الاساسية (media_1795163298752_240e7513.jpg)
   Widget _buildBasicInfoTab() {
+    final user = Provider.of<AuthProvider>(context).currentUser;
+    final bool canUploadAvatar = user != null && user.role != UserRole.student;
+    final String? avatarUrl = user?.avatar;
+
+    ImageProvider? avatarProvider;
+    if (_pickedAvatarFile != null) {
+      avatarProvider = FileImage(_pickedAvatarFile!);
+    } else if (avatarUrl != null && avatarUrl.startsWith('http')) {
+      avatarProvider = NetworkImage(avatarUrl);
+    }
+
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Avatar with Edit Badge
+          // Avatar (Upload/Edit enabled ONLY for Sheikh / Supervisor / Institution — NOT Student)
           Center(
-            child: Stack(
-              children: [
-                CircleAvatar(
-                  radius: 46,
-                  backgroundColor: const Color(0xFFF9ECC9),
-                  child: const Icon(Icons.person, size: 52, color: Color(0xFF8D6E63)),
-                ),
-                Positioned(
-                  bottom: 0,
-                  right: 0,
-                  child: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF00875A),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.edit, size: 16, color: Colors.white),
+            child: GestureDetector(
+              onTap: canUploadAvatar && !_isUploadingAvatar ? _pickAndUploadAvatar : null,
+              child: Stack(
+                children: [
+                  CircleAvatar(
+                    radius: 46,
+                    backgroundColor: const Color(0xFFF9ECC9),
+                    backgroundImage: avatarProvider,
+                    child: avatarProvider == null
+                        ? const Icon(Icons.person, size: 52, color: Color(0xFF8D6E63))
+                        : null,
                   ),
-                ),
-              ],
+                  if (canUploadAvatar)
+                    Positioned(
+                      bottom: 0,
+                      right: 0,
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFF00875A),
+                          shape: BoxShape.circle,
+                        ),
+                        child: _isUploadingAvatar
+                            ? const Padding(
+                                padding: EdgeInsets.all(7),
+                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                              )
+                            : const Icon(Icons.camera_alt_rounded, size: 16, color: Colors.white),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
 
@@ -578,7 +663,85 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             );
           }),
 
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
+
+          if (canUploadAvatar) ...[
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF9FAF8),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: _rtmpEnabled ? const Color(0xFF00875A) : Colors.grey.shade200,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Switch(
+                        value: _rtmpEnabled,
+                        activeThumbColor: const Color(0xFF00875A),
+                        onChanged: (val) => setState(() => _rtmpEnabled = val),
+                      ),
+                      const Expanded(
+                        child: Text(
+                          'إعدادات البث المتزامن الدائمة (يوتيوب / فيسبوك) 📡',
+                          textAlign: TextAlign.right,
+                          style: TextStyle(fontFamily: 'Dubai', fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF191919)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Text(
+                    'احفظ مفاتيحك هنا مرة واحدة لتُبث جميع حلقاتك تلقائياً على يوتيوب وفيسبوك دون إعادة كتابتها.',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.black54),
+                  ),
+                  if (_rtmpEnabled) ...[
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _ytRtmpCtrl,
+                      decoration: InputDecoration(
+                        labelText: 'مفتاح بث يوتيوب (YouTube Stream Key)',
+                        filled: true,
+                        fillColor: Colors.white,
+                        isDense: true,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _fbRtmpCtrl,
+                      decoration: InputDecoration(
+                        labelText: 'مفتاح بث فيسبوك (Facebook Stream Key)',
+                        filled: true,
+                        fillColor: Colors.white,
+                        isDense: true,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _customRtmpCtrl,
+                      decoration: InputDecoration(
+                        labelText: 'رابط RTMP إضافي (اختياري)',
+                        filled: true,
+                        fillColor: Colors.white,
+                        isDense: true,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+
+          const SizedBox(height: 8),
 
           // Save button (حفظ)
           ElevatedButton(

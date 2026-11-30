@@ -12,6 +12,7 @@ import '../../core/services/deep_link_service.dart';
 import '../../core/services/exam_lock_service.dart';
 import '../../core/services/zego_cloud_service.dart';
 import '../../core/services/zego_token_service.dart';
+import '../../core/services/rtmp_relay_service.dart';
 import '../../core/services/session_audio_recorder_service.dart';
 import '../../core/services/reels_preload_manager.dart';
 import '../../core/services/user_chapters_service.dart';
@@ -89,6 +90,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
   final Map<String, bool> _remoteCameraOn = {};
   final Map<String, String> _remoteUsers = {};
   bool _isPublishing = false;
+  List<String> _activeCdnUrls = [];
   bool _useFrontCamera = true;
   double _soundLevel = 0.0;
   final TextEditingController _messageController = TextEditingController();
@@ -2501,6 +2503,9 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
         final streamId = 'stream_${widget.roomId}_$_zegoUserId';
         await ZegoExpressEngine.instance.startPublishingStream(streamId);
         _isPublishing = true;
+        if (widget.isSheikh) {
+          await _syncCdnRelays(streamId);
+        }
       }
       if (mounted) {
         AppFeedback.showSuccess(
@@ -2518,6 +2523,153 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
     }
   }
 
+  Future<void> _syncCdnRelays(String streamId) async {
+    final config = await RtmpRelayService.load();
+    final targetUrls = config.resolvedTargetUrls;
+    // Remove old CDN targets not in new list
+    for (final oldUrl in List<String>.from(_activeCdnUrls)) {
+      if (!targetUrls.contains(oldUrl)) {
+        try {
+          await ZegoExpressEngine.instance.removePublishCdnUrl(streamId, oldUrl);
+        } catch (_) {}
+      }
+    }
+    final active = <String>[];
+    for (final url in targetUrls) {
+      try {
+        final res = await ZegoExpressEngine.instance.addPublishCdnUrl(streamId, url);
+        if (res.errorCode == 0) {
+          active.add(url);
+        } else if (mounted) {
+          AppFeedback.showError(context, 'تعذر ربط البث الخارجي (RTMP)', 'كود Zego: ${res.errorCode}');
+        }
+      } catch (_) {}
+    }
+    if (mounted) {
+      setState(() => _activeCdnUrls = active);
+    }
+  }
+
+  Future<void> _clearCdnRelays(String streamId) async {
+    for (final url in List<String>.from(_activeCdnUrls)) {
+      try {
+        await ZegoExpressEngine.instance.removePublishCdnUrl(streamId, url);
+      } catch (_) {}
+    }
+    if (mounted) {
+      setState(() => _activeCdnUrls = []);
+    }
+  }
+
+  Future<void> _showRtmpRelaySheet() async {
+    final loaded = await RtmpRelayService.load();
+    if (!mounted) return;
+    bool enabled = loaded.enabled;
+    final ytCtrl = TextEditingController(text: loaded.youtubeKeyOrUrl);
+    final fbCtrl = TextEditingController(text: loaded.facebookKeyOrUrl);
+    final customCtrl = TextEditingController(text: loaded.customRtmpUrl);
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 20,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.cast_connected_rounded, color: Color(0xFF00875A)),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'البث المتزامن (YouTube / Facebook / RTMP)',
+                        style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 16),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  activeThumbColor: const Color(0xFF00875A),
+                  title: const Text('تفعيل البث الخارجي المتزامن', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 14)),
+                  subtitle: const Text('يتم دفع البث من Zego مباشرة إلى المنصات المحددة أدناه', style: TextStyle(fontFamily: 'Dubai', fontSize: 11)),
+                  value: enabled,
+                  onChanged: (v) => setSheetState(() => enabled = v),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: ytCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'مفتاح بث يوتيوب (YouTube Stream Key أو رابط RTMP)',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: fbCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'مفتاح بث فيسبوك (Facebook Stream Key أو رابط RTMPS)',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: customCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'رابط RTMP إضافي (اختياري)',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF00875A),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: () async {
+                    final next = RtmpRelayConfig(
+                      enabled: enabled,
+                      youtubeKeyOrUrl: ytCtrl.text,
+                      facebookKeyOrUrl: fbCtrl.text,
+                      customRtmpUrl: customCtrl.text,
+                    );
+                    await RtmpRelayService.save(next);
+                    if (_isPublishing) {
+                      final streamId = 'stream_${widget.roomId}_$_zegoUserId';
+                      await _syncCdnRelays(streamId);
+                    }
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    if (mounted) {
+                      AppFeedback.showSuccess(
+                        this.context,
+                        enabled ? 'تم حفظ وتفعيل إعدادات البث المتزامن' : 'تم إيقاف البث الخارجي المتزامن',
+                      );
+                    }
+                  },
+                  child: const Text('حفظ وتطبيق', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.white)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _stopCallPublish() async {
     if (_isRecording) {
       await _stopMixedAudioRecording();
@@ -2528,6 +2680,10 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
     try {
       await ZegoExpressEngine.instance.stopPreview();
       if (_isPublishing) {
+        final streamId = 'stream_${widget.roomId}_$_zegoUserId';
+        if (_activeCdnUrls.isNotEmpty) {
+          await _clearCdnRelays(streamId);
+        }
         await ZegoExpressEngine.instance.stopPublishingStream();
         _isPublishing = false;
       }
@@ -3149,6 +3305,12 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                     onTap: _shareChapter,
                   ),
                   if (widget.isSheikh) ...[
+                    const SizedBox(width: 6),
+                    _buildCircularTopAction(
+                      icon: Icons.cast_connected_rounded,
+                      color: _activeCdnUrls.isNotEmpty ? const Color(0xFF00875A) : const Color(0xFF191919),
+                      onTap: _showRtmpRelaySheet,
+                    ),
                     const SizedBox(width: 6),
                     _buildCircularTopAction(
                       icon: Icons.power_settings_new,

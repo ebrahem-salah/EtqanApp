@@ -359,7 +359,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   /// Update current user data in memory (gender remains permanently locked once set)
-  void updateUserData({String? name, String? phone, String? email, int? age}) {
+  void updateUserData({String? name, String? phone, String? email, int? age, String? avatar}) {
     if (_currentUser != null) {
       final int? resolvedAge = age ?? _currentUser!.age;
       _currentUser = UserModel(
@@ -368,7 +368,7 @@ class AuthProvider extends ChangeNotifier {
         email: email ?? _currentUser!.email,
         phone: phone ?? _currentUser!.phone,
         role: _currentUser!.role,
-        avatar: _currentUser!.avatar,
+        avatar: avatar ?? _currentUser!.avatar,
         walletBalance: _currentUser!.walletBalance,
         quranHifzAmount: _currentUser!.quranHifzAmount,
         gender: _currentUser!.gender,

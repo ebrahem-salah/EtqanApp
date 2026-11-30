@@ -4,6 +4,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/category_mapping.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/user_chapters_service.dart';
+import '../../core/services/rtmp_relay_service.dart';
 import '../../core/utils/app_feedback.dart';
 import '../../providers/auth_provider.dart';
 
@@ -24,7 +25,25 @@ class _AddChapterScreenState extends State<AddChapterScreen> {
   bool _isPrivate = false;
   bool _allowRecording = false;
   bool _showInReelsAsLive = true;
+  bool _enableExternalRtmp = false;
+  final _ytRtmpCtrl = TextEditingController();
+  final _fbRtmpCtrl = TextEditingController();
+  final _customRtmpCtrl = TextEditingController();
   bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    RtmpRelayService.load().then((cfg) {
+      if (!mounted) return;
+      setState(() {
+        _enableExternalRtmp = cfg.enabled;
+        _ytRtmpCtrl.text = cfg.youtubeKeyOrUrl;
+        _fbRtmpCtrl.text = cfg.facebookKeyOrUrl;
+        _customRtmpCtrl.text = cfg.customRtmpUrl;
+      });
+    });
+  }
 
   DateTime? _selectedDateTime;
   String? _selectedCategory;
@@ -133,6 +152,9 @@ class _AddChapterScreenState extends State<AddChapterScreen> {
     _nameController.dispose();
     _maxStudentsController.dispose();
     _priceController.dispose();
+    _ytRtmpCtrl.dispose();
+    _fbRtmpCtrl.dispose();
+    _customRtmpCtrl.dispose();
     super.dispose();
   }
 
@@ -192,6 +214,13 @@ class _AddChapterScreenState extends State<AddChapterScreen> {
     final subCat = _selectedSubCategory ?? 'عام';
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final creatorName = auth.currentUser?.name ?? 'الشيخ المقرئ';
+
+    await RtmpRelayService.save(RtmpRelayConfig(
+      enabled: _enableExternalRtmp,
+      youtubeKeyOrUrl: _ytRtmpCtrl.text,
+      facebookKeyOrUrl: _fbRtmpCtrl.text,
+      customRtmpUrl: _customRtmpCtrl.text,
+    ));
 
     // 1. الحفظ على خادم الـ API بمعرف القسم الحقيقي أولاً
     int? createdClassId;
@@ -614,6 +643,77 @@ class _AddChapterScreenState extends State<AddChapterScreen> {
                         Icon(Icons.live_tv_rounded, size: 20, color: Color(0xFF00875A)),
                       ],
                     ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // 10B. البث المتزامن على يوتيوب وفيسبوك (RTMP)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: _enableExternalRtmp
+                        ? const Color(0xFF00875A)
+                        : Colors.grey.shade300,
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Switch(
+                          value: _enableExternalRtmp,
+                          activeColor: const Color(0xFF00875A),
+                          onChanged: (val) => setState(() => _enableExternalRtmp = val),
+                        ),
+                        const Row(
+                          children: [
+                            Text(
+                              'بث متزامن على يوتيوب وفيسبوك 📡',
+                              style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.black87),
+                            ),
+                            SizedBox(width: 8),
+                            Icon(Icons.cast_connected_rounded, size: 20, color: Color(0xFF00875A)),
+                          ],
+                        ),
+                      ],
+                    ),
+                    if (_enableExternalRtmp) ...[
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _ytRtmpCtrl,
+                        decoration: InputDecoration(
+                          labelText: 'مفتاح بث يوتيوب (YouTube Stream Key)',
+                          hintText: 'xxxx-xxxx-xxxx-xxxx',
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          isDense: true,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _fbRtmpCtrl,
+                        decoration: InputDecoration(
+                          labelText: 'مفتاح بث فيسبوك (Facebook Stream Key)',
+                          hintText: 'FB-xxxx-...',
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          isDense: true,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _customRtmpCtrl,
+                        decoration: InputDecoration(
+                          labelText: 'رابط RTMP إضافي (اختياري)',
+                          hintText: 'rtmp://...',
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          isDense: true,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

@@ -283,6 +283,15 @@ class ApiClient {
     });
   }
 
+  /// Upload avatar image file for Sheikh / Supervisor / Institution profiles
+  Future<Response> uploadProfileAvatar(File file) async {
+    final fileName = file.path.split(RegExp(r'[/\\]')).last;
+    final formData = FormData.fromMap({
+      'avatar': await MultipartFile.fromFile(file.path, filename: fileName),
+    });
+    return await dio.post('/profile', data: formData);
+  }
+
   /// Change password
   Future<Response> changePassword({
     required String currentPassword,
