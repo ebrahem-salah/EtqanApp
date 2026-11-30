@@ -4,13 +4,16 @@ import 'package:zego_express_engine/zego_express_engine.dart';
 import '../constants/app_colors.dart';
 import 'zego_token_service.dart';
 
-/// إعدادات ZEGOCLOUD لمنظومة إتقان (التوثيق يتم عبر توكن السيرفر فقط)
+/// إعدادات ZEGOCLOUD لمنظومة إتقان
 class ZegoCloudConfig {
   /// AppID الرسمي الخاص بك
   static const int appID = 961728373;
 
+  /// AppSign الرسمي الخاص بحساب ZEGOCLOUD
+  static const String appSign = '6b872e7d6d7479c0b2f8db5699c3696171a58c7f2bc4d095e99d8ad627915cfa';
+
   /// التحقق من صلاحية الإعدادات
-  static bool get isConfigured => appID > 0;
+  static bool get isConfigured => appID > 0 && appSign.isNotEmpty;
 }
 
 /// نمط المكالمة في ZEGOCLOUD (صوتي فقط للتسميع أو فيديو كول كامل)
@@ -99,10 +102,11 @@ class _ZegoRecitationCallPageState extends State<ZegoRecitationCallPage> {
 
   Future<void> _initZegoEngine() async {
     try {
-      // 1. إنشاء وتهيئة محرك Zego Express الرسمي (بدون تضمين AppSign)
+      // 1. إنشاء وتهيئة محرك Zego Express الرسمي مع AppSign
       final profile = ZegoEngineProfile(
         ZegoCloudConfig.appID,
         ZegoScenario.Default,
+        appSign: ZegoCloudConfig.appSign,
       );
       await ZegoExpressEngine.createEngineWithProfile(profile);
 
@@ -179,12 +183,11 @@ class _ZegoRecitationCallPageState extends State<ZegoRecitationCallPage> {
         }
       };
 
-      // 3. جلب التوكن من السيرفر ثم تسجيل الدخول للغرفة الحقيقية (Login Room)
-      final token = await ZegoTokenService.fetchServerToken(roomId: widget.callID);
+      // 3. تسجيل الدخول للغرفة (Login Room) باستخدام AppSign المباشر
       final user = ZegoUser(widget.userID, widget.userName);
       final roomConfig = ZegoRoomConfig.defaultConfig()
         ..isUserStatusNotify = true
-        ..token = token;
+        ..token = ''; // يستخدم AppSign الموثق بالمحرك
       await ZegoExpressEngine.instance.loginRoom(widget.callID, user, config: roomConfig);
 
       // 4. بدء بث تيار الصوت/الفيديو (Publishing Stream)

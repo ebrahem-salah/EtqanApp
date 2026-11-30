@@ -237,7 +237,9 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
         : (widget.isSheikh ? _currentUserName : 'الشيخ المقرئ');
     _subscribersCount = widget.subscribersCount ?? 1;
     _capacity = widget.capacity ?? 30;
-    _zegoUserId = 'u_${_currentUserId ?? DateTime.now().millisecondsSinceEpoch % 100000}_${DateTime.now().millisecondsSinceEpoch % 1000}';
+    _zegoUserId = _currentUserId != null
+        ? 'user_$_currentUserId'
+        : 'guest_${DateTime.now().millisecondsSinceEpoch % 100000}';
   }
 
   Future<void> _joinAndLoadRoomData() async {
@@ -2281,6 +2283,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
       final profile = ZegoEngineProfile(
         ZegoCloudConfig.appID,
         ZegoScenario.Default,
+        appSign: ZegoCloudConfig.appSign,
       );
       await ZegoExpressEngine.createEngineWithProfile(profile);
 
@@ -2425,12 +2428,23 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
         });
       };
 
-      final token = await ZegoTokenService.fetchServerToken(roomId: widget.roomId);
+      // الدخول المباشر الموثق بواسطة AppSign (أكثر استقراراً وسرعة ويمنع خطأ 1002033)
       final user = ZegoUser(_zegoUserId, _currentUserName);
       final roomConfig = ZegoRoomConfig.defaultConfig()
         ..isUserStatusNotify = true
-        ..token = token;
-      final loginRes = await ZegoExpressEngine.instance.loginRoom(widget.roomId, user, config: roomConfig);
+        ..token = '';
+      var loginRes = await ZegoExpressEngine.instance.loginRoom(widget.roomId, user, config: roomConfig);
+
+      // في حال تطلب المشروع توكن مخصص من السيرفر فقط
+      if (loginRes.errorCode != 0 && loginRes.errorCode != 1002001) {
+        try {
+          final serverToken = await ZegoTokenService.fetchServerToken(roomId: widget.roomId);
+          if (serverToken.isNotEmpty) {
+            roomConfig.token = serverToken;
+            loginRes = await ZegoExpressEngine.instance.loginRoom(widget.roomId, user, config: roomConfig);
+          }
+        } catch (_) {}
+      }
 
       // إعداد الكاميرا المحلية مسبقاً عند فتح الفيديو لاحقاً
       await ZegoExpressEngine.instance.setAudioRouteToSpeaker(_isSpeakerOn);
