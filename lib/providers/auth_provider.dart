@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,11 +13,13 @@ class AuthProvider extends ChangeNotifier {
 
   UserModel? _currentUser;
   bool _isLoading = false;
+  bool _pendingApproval = false;
   String? _errorMessage;
   String? _token;
 
   UserModel? get currentUser => _currentUser;
   bool get isLoading => _isLoading;
+  bool get pendingApproval => _pendingApproval;
   String? get errorMessage => _errorMessage;
   bool get isAuthenticated => _currentUser != null || _token != null;
   String? get token => _token;
@@ -245,8 +248,17 @@ class AuthProvider extends ChangeNotifier {
     String userType = 'student',
     bool isParent = false,
     bool wantsVolunteer = false,
+    String? institutionType,
+    String? institutionName,
+    String? city,
+    String? licenseNumber,
+    String? qualification,
+    File? idDocument,
+    File? certificateDocument,
+    File? proofDocument,
   }) async {
     _isLoading = true;
+    _pendingApproval = false;
     _errorMessage = null;
     notifyListeners();
 
@@ -263,9 +275,27 @@ class AuthProvider extends ChangeNotifier {
         password: password,
         gender: normalizedGender,
         age: age,
+        institutionType: institutionType,
+        institutionName: institutionName,
+        city: city,
+        licenseNumber: licenseNumber,
+        qualification: qualification,
+        idDocument: idDocument,
+        certificateDocument: certificateDocument,
+        proofDocument: proofDocument,
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
+        final resData = response.data is Map ? response.data['data'] : null;
+        final bool isPending = (resData is Map && resData['pending_approval'] == true) ||
+            (serverType != 'student' && (resData is! Map || resData['token'] == null));
+        if (isPending) {
+          _pendingApproval = true;
+          _isLoading = false;
+          notifyListeners();
+          return true;
+        }
+
         if (isParent) {
           final prefs = await SharedPreferences.getInstance();
           final list = prefs.getStringList('etqan_parent_phones') ?? [];

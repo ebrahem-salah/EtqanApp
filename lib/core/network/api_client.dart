@@ -74,9 +74,9 @@ class ApiClient {
     return response;
   }
 
-  /// Register student / sheikh
+  /// Register student / sheikh / institution (supports verification documents)
   Future<Response> register({
-    required String userType, // 'student' or 'sheikh'
+    required String userType, // 'student' | 'sheikh' | 'institution'
     required String name,
     required String countryCode,
     required String phone,
@@ -84,8 +84,16 @@ class ApiClient {
     required String password,
     String? gender,
     int? age,
+    String? institutionType,
+    String? institutionName,
+    String? city,
+    String? licenseNumber,
+    String? qualification,
+    File? idDocument,
+    File? certificateDocument,
+    File? proofDocument,
   }) async {
-    return await dio.post('/register', data: {
+    final fields = <String, dynamic>{
       'user_type': userType,
       'name': name,
       'country_code': countryCode,
@@ -94,7 +102,43 @@ class ApiClient {
       'password': password,
       if (gender != null) 'gender': gender,
       if (age != null) 'age': age,
-    });
+      if (institutionType != null && institutionType.isNotEmpty) 'institution_type': institutionType,
+      if (institutionName != null && institutionName.isNotEmpty) 'institution_name': institutionName,
+      if (city != null && city.isNotEmpty) 'city': city,
+      if (licenseNumber != null && licenseNumber.isNotEmpty) 'license_number': licenseNumber,
+      if (qualification != null && qualification.isNotEmpty) 'qualification': qualification,
+    };
+
+    final hasFiles = idDocument != null || certificateDocument != null || proofDocument != null;
+    if (!hasFiles) {
+      return await dio.post('/register', data: fields);
+    }
+
+    final formMap = <String, dynamic>{...fields};
+    if (idDocument != null) {
+      formMap['id_document'] = await MultipartFile.fromFile(
+        idDocument.path,
+        filename: idDocument.path.split(RegExp(r'[/\\]')).last,
+      );
+    }
+    if (certificateDocument != null) {
+      formMap['certificate_document'] = await MultipartFile.fromFile(
+        certificateDocument.path,
+        filename: certificateDocument.path.split(RegExp(r'[/\\]')).last,
+      );
+    }
+    if (proofDocument != null) {
+      formMap['proof_document'] = await MultipartFile.fromFile(
+        proofDocument.path,
+        filename: proofDocument.path.split(RegExp(r'[/\\]')).last,
+      );
+    }
+
+    return await dio.post(
+      '/register',
+      data: FormData.fromMap(formMap),
+      options: Options(sendTimeout: const Duration(minutes: 2)),
+    );
   }
 
   /// User profile

@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
@@ -23,13 +25,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _ageController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+  final _qualificationController = TextEditingController();
+  final _institutionNameController = TextEditingController();
+  final _cityController = TextEditingController();
+  final _licenseNumberController = TextEditingController();
 
   String _selectedCountryCode = '+20';
   String _selectedCountryFlag = '🇪🇬';
-  String _selectedRole = 'student'; // 'student' | 'parent' | 'sheikh'
+  String _selectedRole = 'student'; // 'student' | 'sheikh' | 'institution'
+  String _institutionType = 'charity'; // 'charity' | 'center' | 'institute' | 'other'
   String? _selectedGender; // 'male' | 'female'
   DateTime? _selectedBirthDate;
   bool _wantsVolunteer = false;
+  File? _idDocumentFile;
+  File? _certificateDocumentFile;
+  File? _proofDocumentFile;
 
   bool _agreeToTerms = true;
   bool _obscurePassword = true;
@@ -51,7 +61,86 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _ageController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
+    _qualificationController.dispose();
+    _institutionNameController.dispose();
+    _cityController.dispose();
+    _licenseNumberController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickDocument(void Function(File file) onPicked) async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
+      );
+      if (result != null && result.files.single.path != null && mounted) {
+        setState(() => onPicked(File(result.files.single.path!)));
+      }
+    } catch (_) {}
+  }
+
+  Widget _buildDocUploadTile({
+    required String title,
+    required String subtitle,
+    required File? file,
+    required VoidCallback onTap,
+  }) {
+    final fileName = file?.path.split(RegExp(r'[/\\]')).last;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: file != null ? const Color(0xFFE8F5E9) : const Color(0xFFF9FAF8),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: file != null ? const Color(0xFF00875A) : Colors.grey.shade300,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              file != null ? Icons.check_circle_rounded : Icons.upload_file_rounded,
+              color: const Color(0xFF00875A),
+              size: 22,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(fontFamily: 'Dubai', fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
+                  Text(
+                    fileName ?? subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: 'Dubai',
+                      fontSize: 11,
+                      color: file != null ? const Color(0xFF00875A) : Colors.grey.shade600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Text(
+              file != null ? 'تغيير' : 'إرفاق',
+              style: const TextStyle(
+                fontFamily: 'Dubai',
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF00875A),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   int? _calculateAgeFromBirthDate(DateTime? birthDate) {
@@ -139,10 +228,56 @@ class _RegisterScreenState extends State<RegisterScreen> {
       userType: _selectedRole,
       isParent: false,
       wantsVolunteer: _wantsVolunteer,
+      institutionType: _selectedRole == 'institution' ? _institutionType : null,
+      institutionName: _selectedRole == 'institution' ? _institutionNameController.text.trim() : null,
+      city: _selectedRole == 'institution' ? _cityController.text.trim() : null,
+      licenseNumber: _selectedRole == 'institution' ? _licenseNumberController.text.trim() : null,
+      qualification: _selectedRole == 'sheikh' ? _qualificationController.text.trim() : null,
+      idDocument: _selectedRole == 'sheikh' ? _idDocumentFile : null,
+      certificateDocument: _selectedRole == 'sheikh' ? _certificateDocumentFile : null,
+      proofDocument: _selectedRole == 'institution' ? _proofDocumentFile : null,
     );
 
     if (!mounted) return;
     if (success) {
+      if (auth.pendingApproval) {
+        await showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            title: const Row(
+              children: [
+                Icon(Icons.hourglass_top_rounded, color: Color(0xFF00875A), size: 28),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'تم استلام طلبك بنجاح ✅',
+                    style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 17),
+                  ),
+                ),
+              ],
+            ),
+            content: const Text(
+              'تم استلام طلبك ومستنداتك بنجاح، وحسابك الآن قيد المراجعة من الإدارة. ستتمكن من تسجيل الدخول فور اعتماد الحساب.',
+              style: TextStyle(fontFamily: 'Dubai', height: 1.5),
+            ),
+            actions: [
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF00875A),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('العودة لتسجيل الدخول', style: TextStyle(fontFamily: 'Dubai', color: Colors.white)),
+              ),
+            ],
+          ),
+        );
+        if (mounted) Navigator.of(context).pop();
+        return;
+      }
+
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('✅ تم إنشاء حسابك بنجاح! مرحباً بك في إتقان',
@@ -362,6 +497,109 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                 ],
               ),
+              if (_selectedRole == 'sheikh') ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFF00875A).withOpacity(0.35)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'بيانات ومستندات اعتماد الشيخ',
+                        style: TextStyle(fontFamily: 'Dubai', fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF00875A)),
+                      ),
+                      const SizedBox(height: 10),
+                      _buildFigmaField(
+                        label: 'المؤهل العلمي / الإجازات القرآنية',
+                        controller: _qualificationController,
+                        hint: 'مثال: إجازة برواية حفص عن عاصم',
+                      ),
+                      const SizedBox(height: 10),
+                      _buildDocUploadTile(
+                        title: 'صورة الهوية / البطاقة / الباسبور',
+                        subtitle: 'ارفع صورة واضحة أو ملف PDF',
+                        file: _idDocumentFile,
+                        onTap: () => _pickDocument((f) => _idDocumentFile = f),
+                      ),
+                      const SizedBox(height: 8),
+                      _buildDocUploadTile(
+                        title: 'الشهادات أو الإجازات (اختياري)',
+                        subtitle: 'صورة الشهادة أو ملف PDF',
+                        file: _certificateDocumentFile,
+                        onTap: () => _pickDocument((f) => _certificateDocumentFile = f),
+                      ),
+                    ],
+                  ),
+                ),
+              ] else if (_selectedRole == 'institution') ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFF00875A).withOpacity(0.35)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'بيانات وإثباتات المؤسسة / المدرسة / الجامع',
+                        style: TextStyle(fontFamily: 'Dubai', fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF00875A)),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          for (final opt in const [
+                            ('charity', 'جمعية خيرية'),
+                            ('center', 'مركز تحفيظ'),
+                            ('institute', 'معهد / مدرسة'),
+                            ('other', 'جامع / أخرى'),
+                          ])
+                            ChoiceChip(
+                              label: Text(opt.$2, style: TextStyle(fontFamily: 'Dubai', fontSize: 12, color: _institutionType == opt.$1 ? Colors.white : Colors.black87)),
+                              selected: _institutionType == opt.$1,
+                              selectedColor: const Color(0xFF00875A),
+                              onSelected: (_) => setState(() => _institutionType = opt.$1),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      _buildFigmaField(
+                        label: 'اسم المؤسسة / المدرسة / الجامع',
+                        controller: _institutionNameController,
+                        hint: 'مثال: جمعية إتقان لتحفيظ القرآن',
+                      ),
+                      const SizedBox(height: 10),
+                      _buildFigmaField(
+                        label: 'المدينة',
+                        controller: _cityController,
+                        hint: 'مثال: الرياض / القاهرة',
+                      ),
+                      const SizedBox(height: 10),
+                      _buildFigmaField(
+                        label: 'رقم الترخيص أو السجل (إن وجد)',
+                        controller: _licenseNumberController,
+                        hint: 'أدخل رقم الترخيص الرسمي',
+                      ),
+                      const SizedBox(height: 10),
+                      _buildDocUploadTile(
+                        title: 'مستند الإثبات أو الترخيص الرسمي',
+                        subtitle: 'ارفع ملف PDF أو صورة إثبات المؤسسة',
+                        file: _proofDocumentFile,
+                        onTap: () => _pickDocument((f) => _proofDocumentFile = f),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
 
               // Field 1: الاسم

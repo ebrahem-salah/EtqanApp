@@ -22,6 +22,7 @@ import '../../core/services/user_videos_service.dart';
 import '../../core/utils/age_stage_helper.dart';
 import '../../core/utils/app_feedback.dart';
 import 'add_video_screen.dart';
+import 'live_broadcasts_screen.dart';
 
 class ReelsHomeScreen extends StatefulWidget {
   final bool isActive;
@@ -35,6 +36,7 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
   final PageController _pageController = PageController();
   final ApiClient _apiClient = ApiClient();
   int _currentIndex = 0;
+  int _liveBroadcastsCount = 0;
   bool _isLoading = false;
   bool _isOverlayVisible = true;
 
@@ -98,171 +100,28 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
     setState(() => _isLoading = true);
     final List<Map<String, dynamic>> combined = [];
 
-    // 0. القنوات التلفزيونية الرسمية المباشرة (قناة القرآن الكريم والسنة النبوية) في أول الريلز دائماً
-    final List<Map<String, dynamic>> liveTvReels = [];
-    try {
-      final tvRes = await _apiClient.getLiveTvChannels();
-      if (tvRes.statusCode == 200 && tvRes.data != null && tvRes.data['data'] is List) {
-        final List items = tvRes.data['data'];
-        for (final raw in items) {
-          final ch = Map<String, dynamic>.from(raw);
-          if (ch['enabled'] == false) continue;
-          String ytId = (ch['youtube_id'] ?? '').toString().trim();
-          final handle = (ch['channel_handle'] ?? '').toString().trim();
-          if (ytId.isEmpty && handle.isNotEmpty) {
-            ytId = await _apiClient.resolveYouTubeLiveIdFromHandle(handle) ?? '';
-          }
-          if (ytId.isEmpty) continue;
-          liveTvReels.add({
-            'id': 'live_tv_${ch['key'] ?? ytId}',
-            'isLive': false,
-            'isLiveTv': true,
-            'isYouTube': true,
-            'youtubeId': ytId,
-            'youtubeUrl': ch['youtube_url']?.toString() ?? 'https://www.youtube.com/watch?v=$ytId',
-            'thumbnail': 'https://img.youtube.com/vi/$ytId/hqdefault.jpg',
-            'userName': ch['name']?.toString() ?? 'بث الحرمين المباشر',
-            'userRole': ch['subtitle']?.toString() ?? 'بث مباشر 24/7',
-            'isVolunteer': false,
-            'timeAgo': '🔴 بث حي ومباشر 24 ساعة',
-            'avatar': 'assets/images/profile.png',
-            'caption': ch['caption']?.toString() ?? 'البث المباشر الرسمي من المملكة العربية السعودية',
-            'likes': 0,
-            'comments': 0,
-            'shares': 0,
-            'isLiked': false,
-            'video_path': '',
-          });
-        }
-      }
-    } catch (_) {}
-
-    // احتياطي إذا لم يرجع الخادم القنوات بعد: الاستخراج المباشر من القناتين الرسميتين
-    if (liveTvReels.isEmpty) {
-      final defaults = [
-        {
-          'key': 'quran_tv',
-          'handle': '@SaudiQuranTv',
-          'name': 'قناة القرآن الكريم السعودية 🕋',
-          'subtitle': 'بث مباشر 24/7 • المسجد الحرام',
-          'caption': 'البث المباشر الرسمي لقناة القرآن الكريم من المسجد الحرام بمكة المكرمة',
-        },
-        {
-          'key': 'sunnah_tv',
-          'handle': '@SaudiSunnahTv',
-          'name': 'قناة السنة النبوية السعودية 🕌',
-          'subtitle': 'بث مباشر 24/7 • المسجد النبوي',
-          'caption': 'البث المباشر الرسمي لقناة السنة النبوية من المسجد النبوي بالمدينة المنورة',
-        },
-      ];
-      for (final d in defaults) {
-        final ytId = await _apiClient.resolveYouTubeLiveIdFromHandle(d['handle']!);
-        if (ytId != null && ytId.isNotEmpty) {
-          liveTvReels.add({
-            'id': 'live_tv_${d['key']}',
-            'isLive': false,
-            'isLiveTv': true,
-            'isYouTube': true,
-            'youtubeId': ytId,
-            'youtubeUrl': 'https://www.youtube.com/watch?v=$ytId',
-            'thumbnail': 'https://img.youtube.com/vi/$ytId/hqdefault.jpg',
-            'userName': d['name'],
-            'userRole': d['subtitle'],
-            'isVolunteer': false,
-            'timeAgo': '🔴 بث حي ومباشر 24 ساعة',
-            'avatar': 'assets/images/profile.png',
-            'caption': d['caption'],
-            'likes': 0,
-            'comments': 0,
-            'shares': 0,
-            'isLiked': false,
-            'video_path': '',
-          });
-        }
-      }
-    }
-    combined.addAll(liveTvReels);
-
-    // 1. Fetch live broadcasts from local service AND ongoing classes from server
+    // شاشة الريلز تبدأ بفيديوهات الريلز فقط؛ والبث المباشر (قناتي السعودية + الحلقات المباشرة) في شاشته الخاصة من الزر العلوي
     final currentUser = Provider.of<AuthProvider>(context, listen: false).currentUser;
-    final Set<String> seenLiveRooms = {};
-    final liveStreams = LiveStreamsService.instance.activeStreams;
-    for (final stream in liveStreams) {
-      if (stream.gender == 'women' && currentUser?.isFemale != true) continue;
-      seenLiveRooms.add(stream.roomId);
-      combined.add({
-        'id': stream.id,
-        'isLive': true,
-        'isWomenOnly': stream.gender == 'women',
-        'roomId': stream.roomId,
-        'userName': stream.sheikhName,
-        'userRole': '${stream.gender == 'women' ? '🌸 للنساء فقط • ' : ''}بث مباشر • ${stream.sectionName} (${stream.subSectionName})',
-        'isVolunteer': false,
-        'timeAgo': 'مباشر الآن',
-        'avatar': stream.sheikhAvatar ?? 'assets/images/profile.png',
-        'caption': stream.title,
-        'likes': stream.viewerCount * 3,
-        'comments': stream.viewerCount,
-        'shares': 12,
-        'isLiked': false,
-        'video_path': '',
-        'sectionName': stream.sectionName,
-        'subSectionName': stream.subSectionName,
-        'viewerCount': stream.viewerCount,
-      });
-    }
 
-    // Fetch ongoing live classes from server so broadcasts appear to ALL allowed users
+    // تحديث عداد الحلقات المباشرة الجارية للزر العلوي
+    int ongoingCount = LiveStreamsService.instance.activeStreams
+        .where((s) => !(s.gender == 'women' && currentUser?.isFemale != true))
+        .length;
     try {
       final clsRes = await _apiClient.getClasses();
-      if (clsRes.statusCode == 200 && clsRes.data != null) {
-        final List items = clsRes.data['data'] ?? [];
-        for (final cls in items) {
+      if (clsRes.statusCode == 200 && clsRes.data != null && clsRes.data['data'] is List) {
+        for (final cls in clsRes.data['data']) {
           final clsMap = Map<String, dynamic>.from(cls as Map);
           final isOngoing = clsMap['is_ongoing'] == true || clsMap['status'] == 'ongoing';
           final isPrivate = clsMap['is_private'] == true;
-          if (!isOngoing || isPrivate) continue;
-          if (!AgeStageHelper.canUserViewClass(clsMap, currentUser)) continue;
-          final classId = clsMap['id'] is int ? clsMap['id'] as int : int.tryParse('${clsMap['id']}');
-          if (classId == null) continue;
-          final rId = 'room_srv_$classId';
-          if (seenLiveRooms.contains(rId)) continue;
-          seenLiveRooms.add(rId);
-
-          final sheikhObj = clsMap['sheikh'] ?? clsMap['creator']?['user'] ?? clsMap['creator'];
-          final rawName = sheikhObj?['name']?.toString() ?? '';
-          final sheikhName = (rawName.isNotEmpty && !rawName.contains('???')) ? rawName : 'الشيخ المقرئ';
-          final catName = clsMap['category']?['name']?.toString() ?? 'حلقة قرآنية';
-          final studentsCount = int.tryParse('${clsMap['students_count'] ?? 1}') ?? 1;
-          final capacity = int.tryParse('${clsMap['capacity'] ?? clsMap['max_students'] ?? 30}') ?? 30;
-          final bool isWomenOnly = AgeStageHelper.isWomenOnlyClass(clsMap);
-
-          combined.add({
-            'id': 'srv_$classId',
-            'classRoomId': classId,
-            'isLive': true,
-            'isWomenOnly': isWomenOnly,
-            'roomId': rId,
-            'userName': sheikhName,
-            'userRole': '${isWomenOnly ? '🌸 للنساء فقط • ' : ''}بث مباشر • $catName',
-            'isVolunteer': false,
-            'timeAgo': 'مباشر الآن',
-            'avatar': sheikhObj?['avatar_url'] ?? 'assets/images/profile.png',
-            'caption': clsMap['name']?.toString() ?? 'بث مباشر مبارك',
-            'likes': studentsCount * 2,
-            'comments': studentsCount,
-            'shares': 1,
-            'isLiked': false,
-            'video_path': '',
-            'viewerCount': studentsCount,
-            'capacity': capacity,
-          });
+          if (isOngoing && !isPrivate && AgeStageHelper.canUserViewClass(clsMap, currentUser)) {
+            ongoingCount++;
+          }
         }
       }
-    } catch (e) {
-      if (mounted) {
-        AppFeedback.showError(context, 'جلب الحلقات المباشرة', e);
-      }
+    } catch (_) {}
+    if (mounted) {
+      setState(() => _liveBroadcastsCount = ongoingCount);
     }
 
     // 2. Clear legacy local video cache and fetch videos strictly from server
@@ -879,7 +738,7 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    // Left: Header Action Buttons (Bell, Search, Add Video)
+                    // Left: Header Action Buttons (Bell, Search, Add Video, Live Broadcasts)
                     Row(
                       children: [
                         // 1. Notification Bell
@@ -889,13 +748,47 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                             _navigateTo(const NotificationsScreen());
                           },
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 8),
                         // 2. Search
                         _buildHeaderCircleBtn(
                           icon: Icons.search_rounded,
                           onTap: () {
                             _showSearchScreen(context);
                           },
+                        ),
+                        const SizedBox(width: 8),
+                        // 2B. Live Broadcasts (قناتي السعودية + الحلقات المباشرة)
+                        GestureDetector(
+                          onTap: () {
+                            _navigateTo(const LiveBroadcastsScreen());
+                          },
+                          child: Container(
+                            height: 38,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            decoration: BoxDecoration(
+                              color: Colors.redAccent.withValues(alpha: 0.9),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: Colors.white, width: 1.2),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.live_tv_rounded, color: Colors.white, size: 16),
+                                const SizedBox(width: 4),
+                                Text(
+                                  _liveBroadcastsCount > 0
+                                      ? 'بث مباشر ($_liveBroadcastsCount)'
+                                      : 'بث مباشر',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.bold,
+                                    fontFamily: 'Dubai',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                         if (canUploadVideo) ...[
                           const SizedBox(width: 10),
@@ -1759,87 +1652,174 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
     });
   }
 
-  // شاشة البحث المطابقة بكسل ببكسل للصورة 17 (Screenshot 17)
   void _showSearchScreen(BuildContext context) {
     ReelsPreloadManager.instance.pauseAll();
+    String query = '';
+    String filter = 'all'; // 'all' | 'reels' | 'sheikhs'
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        height: MediaQuery.of(context).size.height * 0.9,
-        decoration: const BoxDecoration(
-          color: Color(0xFFFCFBE8), // الخلفية الكريمية الرسمية من الصورة 17
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: Column(
-          children: [
-            const SizedBox(height: 12),
-            // Header: Title 'بحث' and Back Button من الصورة 17
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20.0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: const BoxDecoration(
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final q = query.trim().toLowerCase();
+          final filteredReels = _reels.asMap().entries.where((e) {
+            final r = e.value;
+            final name = (r['userName'] ?? '').toString().toLowerCase();
+            final caption = (r['caption'] ?? '').toString().toLowerCase();
+            final role = (r['userRole'] ?? '').toString().toLowerCase();
+            if (filter == 'sheikhs' && !role.contains('قار') && !role.contains('شيخ') && !role.contains('معلم')) {
+              return false;
+            }
+            if (q.isEmpty) return true;
+            return name.contains(q) || caption.contains(q);
+          }).toList();
+
+          return Container(
+            height: MediaQuery.of(context).size.height * 0.9,
+            decoration: const BoxDecoration(
+              color: Color(0xFFFCFBE8),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: Column(
+              children: [
+                const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                        ),
+                        child: IconButton(
+                          icon: const Icon(Icons.arrow_forward_ios, size: 16, color: Color(0xFF191919)),
+                          onPressed: () => Navigator.pop(ctx),
+                        ),
+                      ),
+                      const Text(
+                        'بحث',
+                        style: TextStyle(
+                          fontFamily: 'Dubai',
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF191919),
+                        ),
+                      ),
+                      const SizedBox(width: 38),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: BoxDecoration(
                       color: Colors.white,
-                      shape: BoxShape.circle,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: Colors.grey.shade300),
                     ),
-                    child: IconButton(
-                      icon: const Icon(Icons.arrow_forward_ios, size: 16, color: Color(0xFF191919)),
-                      onPressed: () => Navigator.pop(ctx),
+                    child: TextField(
+                      autofocus: true,
+                      textAlign: TextAlign.right,
+                      onChanged: (v) => setSheetState(() => query = v),
+                      decoration: const InputDecoration(
+                        hintText: 'ابحث باسم القارئ أو السورة أو الموضوع...',
+                        hintStyle: TextStyle(fontFamily: 'Dubai', color: Colors.grey, fontSize: 13),
+                        border: InputBorder.none,
+                        prefixIcon: Icon(Icons.search, color: Color(0xFF00875A)),
+                      ),
                     ),
                   ),
-                  const Text(
-                    'بحث',
-                    style: TextStyle(
-                      fontFamily: 'Dubai',
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF191919),
-                    ),
-                  ),
-                  const SizedBox(width: 38),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Search Input Container من الصورة 17
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: Colors.grey.shade300),
                 ),
-                child: const TextField(
-                  textAlign: TextAlign.right,
-                  decoration: InputDecoration(
-                    hintText: '...ابحث بالاسم',
-                    hintStyle: TextStyle(fontFamily: 'Dubai', color: Colors.grey, fontSize: 14),
-                    border: InputBorder.none,
-                    prefixIcon: Icon(Icons.search, color: Colors.grey),
+                const SizedBox(height: 10),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Row(
+                    children: [
+                      for (final opt in const [
+                        ('all', 'الكل'),
+                        ('reels', 'مقاطع الريلز'),
+                        ('sheikhs', 'القراء والشيوخ'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: ChoiceChip(
+                            label: Text(
+                              opt.$2,
+                              style: TextStyle(
+                                fontFamily: 'Dubai',
+                                fontSize: 12,
+                                color: filter == opt.$1 ? Colors.white : Colors.black87,
+                              ),
+                            ),
+                            selected: filter == opt.$1,
+                            selectedColor: const Color(0xFF00875A),
+                            onSelected: (_) => setSheetState(() => filter = opt.$1),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              ),
-            ),
-
-            const Expanded(
-              child: Center(
-                child: Text(
-                  'اكتب اسم القارئ أو السورة للبحث الفوري',
-                  style: TextStyle(fontFamily: 'Dubai', color: Colors.grey, fontSize: 14),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: filteredReels.isEmpty
+                      ? const Center(
+                          child: Text(
+                            'لا توجد نتائج مطابقة للبحث',
+                            style: TextStyle(fontFamily: 'Dubai', color: Colors.grey, fontSize: 14),
+                          ),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          itemCount: filteredReels.length,
+                          itemBuilder: (_, idx) {
+                            final entry = filteredReels[idx];
+                            final reel = entry.value;
+                            return Card(
+                              margin: const EdgeInsets.only(bottom: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              child: ListTile(
+                                leading: const CircleAvatar(
+                                  backgroundColor: Color(0xFFE8F5E9),
+                                  child: Icon(Icons.play_circle_fill, color: Color(0xFF00875A)),
+                                ),
+                                title: Text(
+                                  (reel['caption'] ?? '').toString().isNotEmpty
+                                      ? reel['caption'].toString()
+                                      : (reel['userName'] ?? 'تلاوة مباركة').toString(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13.5),
+                                ),
+                                subtitle: Text(
+                                  '${reel['userName'] ?? ''} • ${reel['userRole'] ?? ''}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontFamily: 'Dubai', fontSize: 11.5, color: Colors.grey),
+                                ),
+                                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15, color: Color(0xFF00875A)),
+                                onTap: () {
+                                  Navigator.pop(ctx);
+                                  if (_pageController.hasClients) {
+                                    _pageController.jumpToPage(entry.key);
+                                  }
+                                },
+                              ),
+                            );
+                          },
+                        ),
                 ),
-              ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     ).then((_) {
       if (mounted && widget.isActive) {
