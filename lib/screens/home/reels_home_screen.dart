@@ -5,6 +5,7 @@ import 'package:video_player/video_player.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_assets.dart';
+import '../../core/constants/app_config.dart';
 import '../../core/network/api_client.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
@@ -330,6 +331,8 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                           icon: Icons.search_rounded,
                           onTap: () => _showSearchScreen(context),
                         ),
+                        const SizedBox(width: 8),
+                        _buildLiveBroadcastsHeaderBtn(),
                         if (canUploadVideo) ...[
                           const SizedBox(width: 8),
                           _buildHeaderCircleBtn(
@@ -390,22 +393,45 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                         ),
                       ),
                       const SizedBox(height: 20),
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF00875A),
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                        ),
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(builder: (_) => const AddVideoScreen()),
-                          ).then((_) => _loadLiveVideos());
-                        },
-                        icon: const Icon(Icons.add, color: Colors.white, size: 18),
-                        label: const Text(
-                          'إضافة فيديو جديد',
-                          style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.white),
-                        ),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.redAccent,
+                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                            ),
+                            onPressed: () => _navigateTo(const LiveBroadcastsScreen()),
+                            icon: const Icon(Icons.live_tv_rounded, color: Colors.white, size: 18),
+                            label: Text(
+                              _liveBroadcastsCount > 0
+                                  ? 'بث مباشر ($_liveBroadcastsCount)'
+                                  : 'البث المباشر',
+                              style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.white),
+                            ),
+                          ),
+                          if (canUploadVideo)
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF00875A),
+                                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                              ),
+                              onPressed: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(builder: (_) => const AddVideoScreen()),
+                                ).then((_) => _loadLiveVideos());
+                              },
+                              icon: const Icon(Icons.add, color: Colors.white, size: 18),
+                              label: const Text(
+                                'إضافة فيديو جديد',
+                                style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.white),
+                              ),
+                            ),
+                        ],
                       ),
                     ],
                   ),
@@ -550,7 +576,7 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                             onTap: () {
                               final String shareUrl = reel['isLiveTv'] == true
                                   ? (reel['youtubeUrl']?.toString() ?? 'https://www.youtube.com/watch?v=${reel['youtubeId']}')
-                                  : 'https://etqan.site/videos/${reel['id']}';
+                                  : '${AppConfig.host}/videos/${reel['id']}';
                               final textToShare = '${reel['caption']}\n$shareUrl';
                               ShareService.shareText(
                                 text: textToShare,
@@ -758,38 +784,7 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                         ),
                         const SizedBox(width: 8),
                         // 2B. Live Broadcasts (قناتي السعودية + الحلقات المباشرة)
-                        GestureDetector(
-                          onTap: () {
-                            _navigateTo(const LiveBroadcastsScreen());
-                          },
-                          child: Container(
-                            height: 38,
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            decoration: BoxDecoration(
-                              color: Colors.redAccent.withValues(alpha: 0.9),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: Colors.white, width: 1.2),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.live_tv_rounded, color: Colors.white, size: 16),
-                                const SizedBox(width: 4),
-                                Text(
-                                  _liveBroadcastsCount > 0
-                                      ? 'بث مباشر ($_liveBroadcastsCount)'
-                                      : 'بث مباشر',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.bold,
-                                    fontFamily: 'Dubai',
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                        _buildLiveBroadcastsHeaderBtn(),
                         if (canUploadVideo) ...[
                           const SizedBox(width: 10),
                           // 3. Add Video (Black circle with white border and green + matching Image 6)
@@ -1153,6 +1148,41 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                     ),
                   ),
                 ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLiveBroadcastsHeaderBtn() {
+    return GestureDetector(
+      onTap: () {
+        _navigateTo(const LiveBroadcastsScreen());
+      },
+      child: Container(
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: Colors.redAccent.withValues(alpha: 0.9),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: Colors.white, width: 1.2),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.live_tv_rounded, color: Colors.white, size: 16),
+            const SizedBox(width: 4),
+            Text(
+              _liveBroadcastsCount > 0
+                  ? 'بث مباشر ($_liveBroadcastsCount)'
+                  : 'بث مباشر',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11.5,
+                fontWeight: FontWeight.bold,
+                fontFamily: 'Dubai',
               ),
             ),
           ],

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/app_config.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/share_service.dart';
 import '../../core/utils/age_stage_helper.dart';
@@ -100,7 +101,7 @@ class _CompetitionsScreenState extends State<CompetitionsScreen>
   void _shareCompetition(Map<String, dynamic> comp) {
     ShareService.shareText(
       title: comp['title'].toString(),
-      text: 'شارك الآن في "${comp['title']}" على تطبيق إتقان: https://etqan.site/competitions/${comp['id']}',
+      text: 'شارك الآن في "${comp['title']}" على تطبيق إتقان: ${AppConfig.host}/competitions/${comp['id']}',
     );
   }
 

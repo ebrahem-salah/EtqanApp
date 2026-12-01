@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/app_config.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/share_service.dart';
 import '../../core/services/user_chapters_service.dart';
@@ -467,7 +468,7 @@ class _MyChaptersScreenState extends State<MyChaptersScreen> {
                             onPressed: () {
                               ShareService.shareText(
                                 title: item['title'],
-                                text: 'انضم الآن إلى حلقة "${item['title']}" على تطبيق إتقان: https://etqan.site/classes/${item['id']}',
+                                text: 'انضم الآن إلى حلقة "${item['title']}" على تطبيق إتقان: ${AppConfig.host}/classes/${item['id']}',
                               );
                             },
                           ),
@@ -663,7 +664,7 @@ class _MyChaptersScreenState extends State<MyChaptersScreen> {
                       onPressed: () {
                         ShareService.shareText(
                           title: item['title'],
-                          text: 'حلقة "${item['title']}" على إتقان: https://etqan.site/classes/${item['id']}',
+                          text: 'حلقة "${item['title']}" على إتقان: ${AppConfig.host}/classes/${item['id']}',
                         );
                       },
                     ),

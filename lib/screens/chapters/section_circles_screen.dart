@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/category_mapping.dart';
+import '../../core/constants/app_config.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/share_service.dart';
 import '../../core/utils/age_stage_helper.dart';
@@ -350,7 +351,7 @@ class _SectionCirclesScreenState extends State<SectionCirclesScreen> {
                         onPressed: () {
                           ShareService.shareText(
                             title: title,
-                            text: 'انضم إلى حلقة "$title" على تطبيق إتقان: https://etqan.site/classes/${cls['id']}',
+                            text: 'انضم إلى حلقة "$title" على تطبيق إتقان: ${AppConfig.host}/classes/${cls['id']}',
                           );
                         },
                       ),

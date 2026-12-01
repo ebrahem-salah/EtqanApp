@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/app_config.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/share_service.dart';
 import '../../core/utils/app_feedback.dart';
@@ -269,7 +270,7 @@ class _CircleReplayScreenState extends State<CircleReplayScreen>
               onPressed: () {
                 ShareService.shareText(
                   title: title,
-                  text: 'استمع إلى تسجيل حلقة "$title" على تطبيق إتقان: https://etqan.site/classes/${widget.chapter['id']}',
+                  text: 'استمع إلى تسجيل حلقة "$title" على تطبيق إتقان: ${AppConfig.host}/classes/${widget.chapter['id']}',
                 );
               },
             ),

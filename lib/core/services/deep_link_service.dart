@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../constants/app_config.dart';
 import '../../screens/call/live_recitation_room.dart';
 import '../../screens/competitions/competitions_screen.dart';
 
@@ -12,7 +13,7 @@ class DeepLinkService {
   /// إنشاء رابط مشاركة ذكي للحلقة القرآنية
   static String getCircleShareLink(int circleId, {String? circleTitle}) {
     final titleParam = circleTitle != null ? Uri.encodeComponent(circleTitle) : 'حلقة_قرآنية';
-    return 'https://www.etqan.site/circle/$circleId?title=$titleParam';
+    return '${AppConfig.host}/circle/$circleId?title=$titleParam';
   }
 
   /// إنشاء نص جاهز للمشاركة عبر واتساب وتطبيقات التواصل

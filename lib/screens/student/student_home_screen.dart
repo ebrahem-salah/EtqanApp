@@ -3,6 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_assets.dart';
+import '../../core/constants/app_config.dart';
 import '../../core/constants/country_codes.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/user_model.dart';
@@ -1113,14 +1114,14 @@ class _MoreScreenPlaceholder extends StatelessWidget {
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: const Text('الشروط والأحكام وسياسة الخصوصية', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold), textAlign: TextAlign.right),
-        content: const SingleChildScrollView(
+        content: SingleChildScrollView(
           child: Text(
             'تطبيق إتقان هو منصة إلكترونية لتعليم القرآن الكريم والسنة النبوية.\n\n'
             '1. يلتزم المستخدم بالآداب الإسلامية والأخلاق الفاضلة داخل الحلقات.\n'
             '2. المحتوى الصوتي والمرئي خاضع لرقابة المشرفين المعتمدين لضمان الجودة والإتقان.\n'
             '3. جميع المقارئ والمناهج معتمدة رسمياً وموثقة وفق الروايات المتواترة.\n\n'
-            'يمكنك قراءة النسخة الكاملة على: https://www.etqan.site/privacy.html',
-            style: TextStyle(fontFamily: 'Dubai', fontSize: 13, height: 1.6),
+            'يمكنك قراءة النسخة الكاملة على: ${AppConfig.host}/privacy.html',
+            style: const TextStyle(fontFamily: 'Dubai', fontSize: 13, height: 1.6),
             textAlign: TextAlign.right,
           ),
         ),
