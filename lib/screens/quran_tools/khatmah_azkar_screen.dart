@@ -1,12 +1,16 @@
 import 'dart:convert';
+import 'dart:math' as math;
+import 'package:audioplayers/audioplayers.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
+import '../../core/services/notification_service.dart';
 import '../../core/utils/app_feedback.dart';
 import '../../providers/auth_provider.dart';
+import '../call/widgets/room_mushaf_sheet.dart';
 
 class KhatmahAzkarScreen extends StatefulWidget {
   final int initialTab;
@@ -62,44 +66,127 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
   int _tasbeehCount = 33;
   int _tasbeehTotal = 132;
   String _selectedZikr = 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ';
+  final AudioPlayer _adhanPlayer = AudioPlayer();
+  bool _isPlayingAdhan = false;
 
   final List<String> _zikrOptions = [
     'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
-    'أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ',
+    'سُبْحَانَ اللَّهِ الْعَظِيمِ',
+    'الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ',
+    'اللَّهُ أَكْبَرُ كَبِيراً',
     'لاَ إِلَهَ إِلاَّ اللَّهُ وَحْدَهُ لاَ شَرِيكَ لَهُ',
+    'لاَ حَوْلَ وَلاَ قُوَّةَ إِلاَّ بِاللَّهِ',
+    'أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ',
     'اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ',
-    'سُبْحَانَ اللَّهِ، وَالْحَمْدُ لِلَّهِ، وَلاَ إِلَهَ إِلاَّ اللَّهُ',
+    'حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ',
+    'سُبْحَانَ اللَّهِ، وَالْحَمْدُ لِلَّهِ، وَلاَ إِلَهَ إِلاَّ اللَّهُ، وَاللَّهُ أَكْبَرُ',
   ];
 
-  // Azkar List
-  final List<Map<String, dynamic>> _azkar = [
+  // Categorized Azkar
+  final List<Map<String, dynamic>> _azkarCategories = [
     {
-      'title': 'آية الكرسي',
-      'text': 'اللَّهُ لاَ إِلَهَ إِلاَّ هُوَ الْحَيُّ الْقَيُّومُ لاَ تَأْخُذُهُ سِنَةٌ وَلاَ نَوْمٌ...',
-      'virtue': 'من قرأها حين يصبح أجير من الجن حتى يمسي',
-      'targetCount': 1,
-      'currentCount': 1,
+      'id': 'morning_evening',
+      'title': 'أذكار الصباح والمساء',
+      'subtitle': 'آية الكرسي، المعوذات، سيد الاستغفار، وأذكار التحصين',
+      'icon': Icons.wb_sunny_rounded,
+      'color': const Color(0xFF00875A),
+      'items': [
+        {
+          'title': 'آية الكرسي',
+          'text': 'اللَّهُ لاَ إِلَهَ إِلاَّ هُوَ الْحَيُّ الْقَيُّومُ لاَ تَأْخُذُهُ سِنَةٌ وَلاَ نَوْمٌ لَهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الأَرْضِ...',
+          'virtue': 'من قرأها حين يصبح أجير من الجن حتى يمسي',
+          'targetCount': 1,
+          'currentCount': 0,
+        },
+        {
+          'title': 'سيد الاستغفار',
+          'text': 'اللَّهُمَّ أَنْتَ رَبِّي لاَ إِلَهَ إِلاَّ أَنْتَ، خَلَقْتَنِي وَأَنَا عَبْدُكَ، وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ، أَعُوذُ بِكَ مِنْ شَرِّ مَا صَنَعْتُ...',
+          'virtue': 'من قالها موقناً بها فمات من يومه أو ليلته دخل الجنة',
+          'targetCount': 1,
+          'currentCount': 0,
+        },
+        {
+          'title': 'بسم الله الذي لا يضر مع اسمه شيء',
+          'text': 'بِسْمِ اللَّهِ الَّذِي لاَ يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الأَرْضِ وَلاَ فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ',
+          'virtue': 'لم يضره شيء في يومه أو ليلته',
+          'targetCount': 3,
+          'currentCount': 0,
+        },
+        {
+          'title': 'حسبي الله لا إله إلا هو',
+          'text': 'حَسْبِيَ اللَّهُ لاَ إِلَهَ إِلاَّ هُوَ عَلَيْهِ تَوَكَّلْتُ وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ',
+          'virtue': 'كفاه الله ما أهمه من أمر الدنيا والآخرة',
+          'targetCount': 7,
+          'currentCount': 0,
+        },
+      ],
     },
     {
-      'title': 'سيد الاستغفار',
-      'text': 'اللَّهُمَّ أَنْتَ رَبِّي لاَ إِلَهَ إِلاَّ أَنْتَ، خَلَقْتَنِي وَأَنَا عَبْدُكَ، وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ...',
-      'virtue': 'من قالها موقناً بها حين يمسي ومات من ليلته دخل الجنة',
-      'targetCount': 1,
-      'currentCount': 1,
+      'id': 'after_prayer',
+      'title': 'الأذكار بعد الصلاة',
+      'subtitle': 'الاستغفار، اللهم أنت السلام، التسبيح والتحميد والتكبير',
+      'icon': Icons.mosque_rounded,
+      'color': const Color(0xFFB78103),
+      'items': [
+        {
+          'title': 'الاستغفار والسلام',
+          'text': 'أَسْتَغْفِرُ اللَّهَ (ثلاثاً)، اللَّهُمَّ أَنْتَ السَّلاَمُ وَمِنْكَ السَّلاَمُ تَبَارَكْتَ يَا ذَا الْجَلاَلِ وَالإِكْرَامِ',
+          'virtue': 'سنة ثابتة عقب كل صلاة مكتوبة',
+          'targetCount': 1,
+          'currentCount': 0,
+        },
+        {
+          'title': 'التسبيح والتحميد والتكبير',
+          'text': 'سُبْحَانَ اللَّهِ (33)، وَالْحَمْدُ لِلَّهِ (33)، وَاللَّهُ أَكْبَرُ (33)، وَتَمَامُ الْمِائَةِ: لاَ إِلَهَ إِلاَّ اللَّهُ وَحْدَهُ لاَ شَرِيكَ لَهُ...',
+          'virtue': 'غُفرت خطاياه وإن كانت مثل زبد البحر',
+          'targetCount': 33,
+          'currentCount': 0,
+        },
+        {
+          'title': 'اللهم أعني على ذكرك',
+          'text': 'اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ وَشُكْرِكَ وَحُسْنِ عِبَادَتِكَ',
+          'virtue': 'وصية النبي ﷺ لمعاذ بن جبل دبر كل صلاة',
+          'targetCount': 1,
+          'currentCount': 0,
+        },
+      ],
     },
     {
-      'title': 'التسبيح والتحميد',
-      'text': 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ: عَدَدَ خَلْقِهِ، وَرِضَا نَفْسِهِ، وَزِنَةَ عَرْشِهِ، وَمِدَادَ كَلِمَاتِهِ',
-      'virtue': 'تعدل أجوراً عظيمة من العبادة والذكر',
-      'targetCount': 3,
-      'currentCount': 3,
-    },
-    {
-      'title': 'الصلاة الإبراهيمية',
-      'text': 'اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَعَلَى آلِ مُحَمَّدٍ كَمَا صَلَّيْتَ عَلَى إِبْرَاهِيمَ...',
-      'virtue': 'من صلى عليَّ صلاة صلى الله عليه بها عشراً',
-      'targetCount': 10,
-      'currentCount': 7,
+      'id': 'other_azkar',
+      'title': 'باقي الأذكار اليومية',
+      'subtitle': 'أذكار النوم، الاستيقاظ، الخروج من المنزل، ودخول المسجد',
+      'icon': Icons.menu_book_rounded,
+      'color': const Color(0xFF1565C0),
+      'items': [
+        {
+          'title': 'دعاء الخروج من المنزل',
+          'text': 'بِسْمِ اللَّهِ، تَوَكَّلْتُ عَلَى اللَّهِ، وَلاَ حَوْلَ وَلاَ قُوَّةَ إِلاَّ بِاللَّهِ',
+          'virtue': 'يقال له هُديت وكُفيت ووُقيت وتنحى عنه الشيطان',
+          'targetCount': 1,
+          'currentCount': 0,
+        },
+        {
+          'title': 'دعاء النوم',
+          'text': 'بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا',
+          'virtue': 'من أذكار النوم المأثورة عن النبي ﷺ',
+          'targetCount': 1,
+          'currentCount': 0,
+        },
+        {
+          'title': 'دعاء الاستيقاظ من النوم',
+          'text': 'الْحَمْدُ لِلَّهِ الَّذِي أَحْيَانَا بَعْدَ مَا أَمَاتَنَا وَإِلَيْهِ النُّشُورُ',
+          'virtue': 'شكر الله على نعمة الحياة والبعث الجديد',
+          'targetCount': 1,
+          'currentCount': 0,
+        },
+        {
+          'title': 'الصلاة الإبراهيمية',
+          'text': 'اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَعَلَى آلِ مُحَمَّدٍ كَمَا صَلَّيْتَ عَلَى إِبْرَاهِيمَ وَعَلَى آلِ إِبْرَاهِيمَ إِنَّكَ حَمِيدٌ مَجِيدٌ',
+          'virtue': 'من صلى عليَّ صلاة صلى الله عليه بها عشراً',
+          'targetCount': 10,
+          'currentCount': 0,
+        },
+      ],
     },
   ];
 
@@ -619,7 +706,40 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+
+            // Direct Mushaf Reader Button
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              onPressed: () {
+                showModalBottomSheet(
+                  context: context,
+                  isScrollControlled: true,
+                  backgroundColor: Colors.transparent,
+                  builder: (_) => SizedBox(
+                    height: MediaQuery.of(context).size.height * 0.9,
+                    child: RoomMushafSheet(
+                      initialSurah: 1,
+                      isSheikh: false,
+                      initialAllowedForStudents: true,
+                      onSurahChanged: (_) {},
+                      onToggleAllowForStudents: (_) {},
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.menu_book_rounded, size: 22),
+              label: const Text(
+                'فتح المصحف الشريف للقراءة 📖',
+                style: TextStyle(fontFamily: 'Dubai', fontSize: 15, fontWeight: FontWeight.bold),
+              ),
+            ),
+            const SizedBox(height: 14),
 
             // Khatmah Progress Card
             Container(
@@ -917,73 +1037,158 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
           ),
           const SizedBox(height: 20),
 
-          // Azkar List Header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: const [
-              Text(
-                'أذكار الصباح والمساء المأثورة:',
-                style: TextStyle(fontFamily: 'Dubai', fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF191919)),
-              ),
-              Text('4 أذكار', style: TextStyle(color: Colors.grey, fontSize: 12)),
-            ],
+          // Azkar Categories Header
+          const Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              'أقسام الأذكار المأثورة (اضغط لفتح القسم):',
+              style: TextStyle(fontFamily: 'Dubai', fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF191919)),
+            ),
           ),
           const SizedBox(height: 10),
 
-          // Azkar Cards
-          ..._azkar.map((zk) {
-            final isDone = zk['currentCount'] >= zk['targetCount'];
+          // 3 Separate Category Cards
+          ..._azkarCategories.map((cat) {
+            final Color catColor = cat['color'] as Color;
+            final List items = cat['items'] as List;
             return Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(14),
+              margin: const EdgeInsets.only(bottom: 10),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: isDone ? AppColors.primary : const Color(0xFFE2E0C8)),
+                border: Border.all(color: catColor.withValues(alpha: 0.3)),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        zk['title'] as String,
-                        style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.primary),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: isDone ? AppColors.primary : Colors.grey.shade200,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          '${zk['currentCount']} / ${zk['targetCount']}',
-                          style: TextStyle(
-                            fontFamily: 'Dubai',
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                            color: isDone ? Colors.white : Colors.black87,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    zk['text'] as String,
-                    style: const TextStyle(fontFamily: 'Dubai', fontSize: 13, height: 1.7, color: Color(0xFF333333)),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '✨ الفضل: ${zk['virtue']}',
-                    style: const TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Color(0xFFB78103)),
-                  ),
-                ],
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                leading: CircleAvatar(
+                  backgroundColor: catColor.withValues(alpha: 0.12),
+                  child: Icon(cat['icon'] as IconData, color: catColor),
+                ),
+                title: Text(
+                  cat['title'] as String,
+                  style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 15, color: catColor),
+                ),
+                subtitle: Text(
+                  '${cat['subtitle']} (${items.length} أذكار)',
+                  style: const TextStyle(fontFamily: 'Dubai', fontSize: 11.5, color: Colors.black54),
+                ),
+                trailing: Icon(Icons.arrow_forward_ios_rounded, size: 16, color: catColor),
+                onTap: () => _openAzkarCategorySheet(cat),
               ),
             );
           }),
         ],
+      ),
+    );
+  }
+
+  void _openAzkarCategorySheet(Map<String, dynamic> cat) {
+    final List<Map<String, dynamic>> items = (cat['items'] as List)
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+    final Color catColor = cat['color'] as Color;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFFFCFBE8),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => DraggableScrollableSheet(
+          initialChildSize: 0.85,
+          minChildSize: 0.5,
+          maxChildSize: 0.95,
+          expand: false,
+          builder: (_, scrollCtrl) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: Column(
+              children: [
+                const SizedBox(height: 10),
+                Container(width: 44, height: 4, decoration: BoxDecoration(color: Colors.grey.shade400, borderRadius: BorderRadius.circular(4))),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    cat['title'] as String,
+                    style: TextStyle(fontFamily: 'Dubai', fontSize: 18, fontWeight: FontWeight.bold, color: catColor),
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    controller: scrollCtrl,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: items.length,
+                    itemBuilder: (_, idx) {
+                      final zk = items[idx];
+                      final int cur = (zk['currentCount'] as int?) ?? 0;
+                      final int target = (zk['targetCount'] as int?) ?? 1;
+                      final bool isDone = cur >= target;
+                      return GestureDetector(
+                        onTap: () {
+                          if (!isDone) {
+                            setSheet(() => zk['currentCount'] = cur + 1);
+                          }
+                        },
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: isDone ? catColor : const Color(0xFFE2E0C8), width: isDone ? 1.5 : 1),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      zk['title'] as String,
+                                      style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 14.5, color: catColor),
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: isDone ? catColor : Colors.grey.shade200,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      '$cur / $target',
+                                      style: TextStyle(
+                                        fontFamily: 'Dubai',
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12,
+                                        color: isDone ? Colors.white : Colors.black87,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                zk['text'] as String,
+                                style: const TextStyle(fontFamily: 'Dubai', fontSize: 14, height: 1.8, color: Color(0xFF1E2822)),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                '✨ الفضل: ${zk['virtue']}',
+                                style: const TextStyle(fontFamily: 'Dubai', fontSize: 11.5, color: Color(0xFFB78103)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1105,7 +1310,7 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
           ),
           const SizedBox(height: 16),
 
-          // Qibla Compass Card
+          // Qibla Compass Card + Adhan Audio Player
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
@@ -1113,53 +1318,121 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: const Color(0xFFE2E0C8)),
             ),
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: const [
-                    Text('بوصلة اتجاه القبلة:', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 15)),
-                    Text('136° جنوب شرق (مكة المكرمة)', style: TextStyle(fontFamily: 'Dubai', fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.bold)),
-                  ],
-                ),
-                const SizedBox(height: 20),
-
-                // Compass Visual
-                Container(
-                  width: 130,
-                  height: 130,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.gold, width: 3),
-                    color: const Color(0xFFFAF9EE),
-                  ),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: const [
-                      Positioned(top: 8, child: Text('ش', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey))),
-                      Positioned(bottom: 8, child: Text('ج', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey))),
-                      Positioned(left: 8, child: Text('غ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey))),
-                      Positioned(right: 8, child: Text('ق', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey))),
-                      // Kaaba Icon Indicator
-                      Positioned(
-                        bottom: 24,
-                        right: 28,
-                        child: Text('🕋', style: TextStyle(fontSize: 28)),
+            child: Builder(
+              builder: (_) {
+                final double qiblaDeg = _computeQiblaDegrees(_adhanCity);
+                return Column(
+                  children: [
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _isPlayingAdhan ? Colors.redAccent : AppColors.primary,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'وجه هاتفك باتجاه الكعبة المشرفة بدقة متناهية وفق حساس البوصلة',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.grey),
-                ),
-              ],
+                      onPressed: _toggleAdhanSound,
+                      icon: Icon(_isPlayingAdhan ? Icons.stop_rounded : Icons.volume_up_rounded),
+                      label: Text(
+                        _isPlayingAdhan ? 'إيقاف صوت الأذان' : 'تشغيل صوت الأذان الآن 🔊',
+                        style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('اتجاه القبلة:', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 15)),
+                        Text(
+                          '${qiblaDeg.toStringAsFixed(0)}° (${_adhanCity})',
+                          style: const TextStyle(fontFamily: 'Dubai', fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      width: 140,
+                      height: 140,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.gold, width: 3),
+                        color: const Color(0xFFFAF9EE),
+                      ),
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          const Positioned(top: 8, child: Text('ش', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey))),
+                          const Positioned(bottom: 8, child: Text('ج', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey))),
+                          const Positioned(left: 8, child: Text('غ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey))),
+                          const Positioned(right: 8, child: Text('ق', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey))),
+                          Transform.rotate(
+                            angle: qiblaDeg * math.pi / 180,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: const [
+                                Icon(Icons.navigation_rounded, color: AppColors.primary, size: 36),
+                                Text('🕋', style: TextStyle(fontSize: 22)),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'اتجاه الكعبة المشرفة من $_adhanCity هو ${qiblaDeg.toStringAsFixed(0)}° من الشمال',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontFamily: 'Dubai', fontSize: 12, color: Colors.black54),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _toggleAdhanSound() async {
+    if (_isPlayingAdhan) {
+      await _adhanPlayer.stop();
+      if (mounted) setState(() => _isPlayingAdhan = false);
+      return;
+    }
+    try {
+      await _adhanPlayer.play(UrlSource('https://www.islamcan.com/audio/adhan/azan1.mp3'));
+      if (mounted) setState(() => _isPlayingAdhan = true);
+      await NotificationService().showInstantNotification(
+        id: 991,
+        title: 'أذان الصلاة 🕌',
+        body: 'حان الآن موعد الأذان حسب توقيت $_adhanCity',
+      );
+    } catch (e) {
+      if (mounted) AppFeedback.showError(context, 'تشغيل الأذان', e);
+    }
+  }
+
+  double _computeQiblaDegrees(String city) {
+    const coords = <String, List<double>>{
+      'Cairo': [30.0444, 31.2357],
+      'Riyadh': [24.7136, 46.6753],
+      'Dubai': [25.2048, 55.2708],
+      'Kuwait City': [29.3759, 47.9774],
+      'Doha': [25.2854, 51.5310],
+      'Amman': [31.9454, 35.9284],
+      'Casablanca': [33.5731, -7.5898],
+      'Istanbul': [41.0082, 28.9784],
+      'London': [51.5072, -0.1276],
+      'New York': [40.7128, -74.0060],
+    };
+    final c = coords[city] ?? [24.7136, 46.6753];
+    final lat1 = c[0] * math.pi / 180;
+    final lon1 = c[1] * math.pi / 180;
+    const lat2 = 21.4225 * math.pi / 180;
+    const lon2 = 39.8262 * math.pi / 180;
+    final dLon = lon2 - lon1;
+    final y = math.sin(dLon) * math.cos(lat2);
+    final x = math.cos(lat1) * math.sin(lat2) - math.sin(lat1) * math.cos(lat2) * math.cos(dLon);
+    final deg = (math.atan2(y, x) * 180 / math.pi + 360) % 360;
+    return deg;
   }
 }

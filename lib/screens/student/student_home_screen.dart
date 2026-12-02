@@ -441,12 +441,26 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                               ),
                             ],
                           ),
-                          child: const Center(
-                            child: Icon(
-                              Icons.person,
-                              size: 46,
-                              color: Color(0xFF78909C),
-                            ),
+                          child: ClipOval(
+                            child: (user?.avatar != null &&
+                                    user!.avatar!.trim().isNotEmpty &&
+                                    user.avatar!.startsWith('http'))
+                                ? Image.network(
+                                    user.avatar!,
+                                    width: 84,
+                                    height: 84,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => const Center(
+                                      child: Icon(Icons.person, size: 46, color: Color(0xFF78909C)),
+                                    ),
+                                  )
+                                : const Center(
+                                    child: Icon(
+                                      Icons.person,
+                                      size: 46,
+                                      color: Color(0xFF78909C),
+                                    ),
+                                  ),
                           ),
                         ),
                         const SizedBox(height: 10),

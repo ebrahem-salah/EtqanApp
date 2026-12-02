@@ -164,8 +164,10 @@ class _LiveBroadcastsScreenState extends State<LiveBroadcastsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFFCFBE8),
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: const Color(0xFFFCFBE8),
       appBar: AppBar(
         backgroundColor: const Color(0xFF00875A),
         elevation: 0,
@@ -402,6 +404,7 @@ class _LiveBroadcastsScreenState extends State<LiveBroadcastsScreen> {
                 ],
               ),
             ),
+      ),
     );
   }
 }

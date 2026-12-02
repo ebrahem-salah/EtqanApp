@@ -3,10 +3,12 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/country_codes.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/rtmp_relay_service.dart';
 import '../../core/utils/age_stage_helper.dart';
 import '../../core/utils/app_feedback.dart';
+import '../../core/widgets/country_picker_bottom_sheet.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../auth/login_screen.dart';
@@ -85,6 +87,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final user = auth.currentUser;
     _nameController = TextEditingController(text: (user != null && user.name.isNotEmpty) ? user.name : 'مستخدم إتقان');
     _phoneController = TextEditingController(text: (user?.phone != null && user!.phone!.isNotEmpty) ? user.phone! : '966111111');
+    final rawPhone = (user?.phone ?? '').trim();
+    for (final c in CountryCodes.all) {
+      if (rawPhone.startsWith(c.dialCode)) {
+        _selectedCountryCode = c.dialCode;
+        break;
+      }
+    }
     _emailController = TextEditingController(text: (user != null && user.email.isNotEmpty) ? user.email : 'supervisor3@test.com');
     _ageController = TextEditingController(text: user?.age != null ? '${user!.age}' : '');
     RtmpRelayService.load().then((cfg) {
@@ -124,6 +133,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         return;
       }
     }
+
+    final otpVerified = await _verifyEmailOtpDialog('تغيير كلمة المرور');
+    if (!otpVerified) return;
 
     setState(() => _isLoading = true);
     try {
@@ -190,6 +202,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       return;
     }
 
+    final otpVerified = await _verifyEmailOtpDialog('تغيير كلمة المرور');
+    if (!otpVerified) return;
+
     setState(() => _isLoading = true);
     try {
       await _apiClient.changePassword(
@@ -216,6 +231,80 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  Future<bool> _verifyEmailOtpDialog(String actionLabel) async {
+    final email = _emailController.text.trim();
+    if (email.isEmpty || !email.contains('@')) {
+      AppFeedback.showError(context, actionLabel, 'يرجى التأكد من وجود بريد إلكتروني صحيح في حسابك');
+      return false;
+    }
+
+    try {
+      await _apiClient.sendOtp(target: email, channel: 'email', purpose: 'login');
+    } catch (e) {
+      if (mounted) AppFeedback.showError(context, 'إرسال رمز التحقق', e);
+      return false;
+    }
+
+    if (!mounted) return false;
+    final otpCtrl = TextEditingController();
+    final verified = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text('تأكيد $actionLabel', style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 16)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'تم إرسال رمز تحقق (OTP) إلى بريدك الإلكتروني:\n$email',
+                style: const TextStyle(fontFamily: 'Dubai', fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: otpCtrl,
+                keyboardType: TextInputType.number,
+                textAlign: TextAlign.center,
+                decoration: const InputDecoration(
+                  hintText: 'أدخل الرمز (4 أرقام)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء', style: TextStyle(fontFamily: 'Dubai', color: Colors.grey)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white),
+              onPressed: () async {
+                final code = otpCtrl.text.trim();
+                if (code.length < 4) return;
+                try {
+                  final res = await _apiClient.verifyOtpLogin(target: email, otp: code);
+                  if (ctx.mounted && res.statusCode == 200) {
+                    Navigator.pop(ctx, true);
+                  }
+                } catch (_) {
+                  if (ctx.mounted) {
+                    AppFeedback.showError(ctx, 'رمز التحقق', 'الرمز غير صحيح أو منتهي الصلاحية');
+                  }
+                }
+              },
+              child: const Text('تأكيد', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
+    otpCtrl.dispose();
+    return verified == true;
   }
 
   Future<void> _confirmDeleteAccount() async {
@@ -247,6 +336,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
 
     if (confirmed == true) {
+      final otpVerified = await _verifyEmailOtpDialog('حذف الحساب نهائياً');
+      if (!otpVerified) return;
+
       try {
         await _apiClient.deleteAccount();
       } catch (_) {}
@@ -477,22 +569,32 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           Row(
             children: [
               // Country code selector
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF9FAF8),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.grey.shade200),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.arrow_drop_down, color: Colors.grey),
-                    const SizedBox(width: 4),
-                    Text(
-                      _selectedCountryCode,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                    ),
-                  ],
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () {
+                  CountryPickerBottomSheet.show(
+                    context,
+                    selectedCode: _selectedCountryCode,
+                    onSelect: (c) => setState(() => _selectedCountryCode = c.dialCode),
+                  );
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF9FAF8),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.grey.shade200),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.arrow_drop_down, color: Colors.grey),
+                      const SizedBox(width: 4),
+                      Text(
+                        _selectedCountryCode,
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -520,20 +622,23 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
           const SizedBox(height: 16),
 
-          // Email field (البريد الالكتروني)
+          // Email field (البريد الالكتروني - ثابت لتسجيل الدخول)
           const Text(
-            'البريد الالكتروني',
+            'البريد الإلكتروني (معرّف الدخول الثابت)',
             textAlign: TextAlign.right,
             style: TextStyle(fontFamily: 'Dubai', fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF191919)),
           ),
           const SizedBox(height: 6),
           TextField(
             controller: _emailController,
+            readOnly: true,
             keyboardType: TextInputType.emailAddress,
             textAlign: TextAlign.right,
             decoration: InputDecoration(
               filled: true,
-              fillColor: const Color(0xFFF9FAF8),
+              fillColor: const Color(0xFFF1F3F0),
+              helperText: 'تغيير رقم الجوال لا يؤثر على فتح حسابك بالبريد الإلكتروني.',
+              helperStyle: const TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.black54),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: BorderSide(color: Colors.grey.shade300),
@@ -562,51 +667,23 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          Icon(
-                            isFemale ? Icons.woman_rounded : Icons.man_rounded,
-                            color: isFemale ? const Color(0xFF8E24AA) : const Color(0xFF00875A),
-                            size: 20,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            'النوع: ${user?.genderLabel ?? "غير محدد"}',
-                            style: const TextStyle(
-                              fontFamily: 'Dubai',
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF191919),
-                            ),
-                          ),
-                        ],
+                      Icon(
+                        isFemale ? Icons.woman_rounded : Icons.man_rounded,
+                        color: isFemale ? const Color(0xFF8E24AA) : const Color(0xFF00875A),
+                        size: 20,
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: Colors.grey.shade200,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.lock_outline_rounded, size: 13, color: Colors.black54),
-                            SizedBox(width: 4),
-                            Text(
-                              'مقفل',
-                              style: TextStyle(fontFamily: 'Dubai', fontSize: 11, fontWeight: FontWeight.bold, color: Colors.black54),
-                            ),
-                          ],
+                      const SizedBox(width: 6),
+                      Text(
+                        'النوع: ${user?.genderLabel ?? "غير محدد"}',
+                        style: const TextStyle(
+                          fontFamily: 'Dubai',
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF191919),
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'لا يمكن تعديل النوع من داخل التطبيق حفاظاً على خصوصية حلقات النساء.',
-                    style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.grey.shade600),
                   ),
                   const Divider(height: 18),
                   if (user != null && user.hasAge) ...[
