@@ -571,12 +571,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               // Country code selector
               InkWell(
                 borderRadius: BorderRadius.circular(12),
-                onTap: () {
-                  CountryPickerBottomSheet.show(
-                    context,
-                    selectedCode: _selectedCountryCode,
-                    onSelect: (c) => setState(() => _selectedCountryCode = c.dialCode),
-                  );
+                onTap: () async {
+                  final picked = await CountryPickerBottomSheet.show(context);
+                  if (picked != null && mounted) {
+                    setState(() => _selectedCountryCode = picked.dialCode);
+                  }
                 },
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
