@@ -205,11 +205,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       return;
     }
 
-    final existingPhone = (currentUser?.phone ?? '').trim();
-    if (_phoneController.text.trim() != existingPhone) {
-      final otpVerified = await _verifyEmailOtpDialog('تغيير رقم الهاتف');
-      if (!otpVerified) return;
-    }
+    final otpVerified = await _verifyEmailOtpDialog('تغيير كلمة المرور');
+    if (!otpVerified) return;
 
     setState(() => _isLoading = true);
     try {
