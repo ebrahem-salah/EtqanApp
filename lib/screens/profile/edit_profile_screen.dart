@@ -134,8 +134,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       }
     }
 
-    final otpVerified = await _verifyEmailOtpDialog('تغيير كلمة المرور');
-    if (!otpVerified) return;
+    final existingPhone = (currentUser?.phone ?? '').trim();
+    if (_phoneController.text.trim() != existingPhone) {
+      final otpVerified = await _verifyEmailOtpDialog('تغيير رقم الهاتف');
+      if (!otpVerified) return;
+    }
 
     setState(() => _isLoading = true);
     try {
@@ -202,8 +205,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       return;
     }
 
-    final otpVerified = await _verifyEmailOtpDialog('تغيير كلمة المرور');
-    if (!otpVerified) return;
+    final existingPhone = (currentUser?.phone ?? '').trim();
+    if (_phoneController.text.trim() != existingPhone) {
+      final otpVerified = await _verifyEmailOtpDialog('تغيير رقم الهاتف');
+      if (!otpVerified) return;
+    }
 
     setState(() => _isLoading = true);
     try {
@@ -636,7 +642,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             decoration: InputDecoration(
               filled: true,
               fillColor: const Color(0xFFF1F3F0),
-              helperText: 'تغيير رقم الجوال لا يؤثر على فتح حسابك بالبريد الإلكتروني.',
+              helperText: 'يمكنك تسجيل الدخول بالبريد الإلكتروني أو الجوال، ويتطلب تغيير الجوال رمز تحقق على البريد.',
               helperStyle: const TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.black54),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
