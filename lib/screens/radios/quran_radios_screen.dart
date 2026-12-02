@@ -1,6 +1,8 @@
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
+import '../../core/utils/app_feedback.dart';
 
 class QuranRadiosScreen extends StatefulWidget {
   const QuranRadiosScreen({super.key});
@@ -11,9 +13,11 @@ class QuranRadiosScreen extends StatefulWidget {
 
 class _QuranRadiosScreenState extends State<QuranRadiosScreen> with SingleTickerProviderStateMixin {
   final ApiClient _apiClient = ApiClient();
+  final AudioPlayer _audioPlayer = AudioPlayer();
   late AnimationController _animController;
   int _currentStationIndex = 0;
-  bool _isPlaying = true;
+  bool _isPlaying = false;
+  bool _isBuffering = false;
   double _volume = 0.8;
 
   @override
@@ -23,7 +27,59 @@ class _QuranRadiosScreenState extends State<QuranRadiosScreen> with SingleTicker
       vsync: this,
       duration: const Duration(milliseconds: 1500),
     )..repeat(reverse: true);
+    _audioPlayer.setVolume(_volume);
+    _audioPlayer.onPlayerStateChanged.listen((st) {
+      if (!mounted) return;
+      setState(() {
+        _isPlaying = st == PlayerState.playing;
+      });
+    });
     _loadLiveBroadcasts();
+    _playStation(0);
+  }
+
+  @override
+  void dispose() {
+    _audioPlayer.dispose();
+    _animController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _playStation(int index) async {
+    if (index < 0 || index >= _stations.length) return;
+    final url = (_stations[index]['streamUrl'] ?? '').toString().trim();
+    if (url.isEmpty) return;
+    setState(() {
+      _currentStationIndex = index;
+      _isBuffering = true;
+    });
+    try {
+      await _audioPlayer.stop();
+      await _audioPlayer.play(UrlSource(url));
+      if (mounted) {
+        setState(() {
+          _isPlaying = true;
+          _isBuffering = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isPlaying = false;
+          _isBuffering = false;
+        });
+        AppFeedback.showError(context, 'تشغيل الإذاعة', e);
+      }
+    }
+  }
+
+  Future<void> _togglePlayPause() async {
+    if (_isPlaying) {
+      await _audioPlayer.pause();
+      if (mounted) setState(() => _isPlaying = false);
+    } else {
+      await _playStation(_currentStationIndex);
+    }
   }
 
   Future<void> _loadLiveBroadcasts() async {
@@ -335,18 +391,13 @@ class _QuranRadiosScreenState extends State<QuranRadiosScreen> with SingleTicker
                     IconButton(
                       icon: const Icon(Icons.skip_next, color: Colors.white, size: 30),
                       onPressed: () {
-                        setState(() {
-                          _currentStationIndex = (_currentStationIndex - 1 + _stations.length) % _stations.length;
-                        });
+                        final nextIdx = (_currentStationIndex - 1 + _stations.length) % _stations.length;
+                        _playStation(nextIdx);
                       },
                     ),
                     const SizedBox(width: 14),
                     GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          _isPlaying = !_isPlaying;
-                        });
-                      },
+                      onTap: _togglePlayPause,
                       child: Container(
                         width: 58,
                         height: 58,
@@ -354,20 +405,24 @@ class _QuranRadiosScreenState extends State<QuranRadiosScreen> with SingleTicker
                           color: AppColors.primary,
                           shape: BoxShape.circle,
                         ),
-                        child: Icon(
-                          _isPlaying ? Icons.pause : Icons.play_arrow,
-                          color: Colors.white,
-                          size: 32,
-                        ),
+                        child: _isBuffering
+                            ? const Padding(
+                                padding: EdgeInsets.all(16),
+                                child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                              )
+                            : Icon(
+                                _isPlaying ? Icons.pause : Icons.play_arrow,
+                                color: Colors.white,
+                                size: 32,
+                              ),
                       ),
                     ),
                     const SizedBox(width: 14),
                     IconButton(
                       icon: const Icon(Icons.skip_previous, color: Colors.white, size: 30),
                       onPressed: () {
-                        setState(() {
-                          _currentStationIndex = (_currentStationIndex + 1) % _stations.length;
-                        });
+                        final prevIdx = (_currentStationIndex + 1) % _stations.length;
+                        _playStation(prevIdx);
                       },
                     ),
                   ],
@@ -391,9 +446,8 @@ class _QuranRadiosScreenState extends State<QuranRadiosScreen> with SingleTicker
                           child: Slider(
                             value: _volume,
                             onChanged: (v) {
-                              setState(() {
-                                _volume = v;
-                              });
+                              setState(() => _volume = v);
+                              _audioPlayer.setVolume(v);
                             },
                           ),
                         ),
@@ -432,7 +486,7 @@ class _QuranRadiosScreenState extends State<QuranRadiosScreen> with SingleTicker
           // Stations List
           Expanded(
             child: ListView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 36),
               itemCount: _stations.length,
               itemBuilder: (context, index) {
                 final st = _stations[index];
@@ -448,12 +502,7 @@ class _QuranRadiosScreenState extends State<QuranRadiosScreen> with SingleTicker
                     ),
                   ),
                   child: ListTile(
-                    onTap: () {
-                      setState(() {
-                        _currentStationIndex = index;
-                        _isPlaying = true;
-                      });
-                    },
+                    onTap: () => _playStation(index),
                     leading: Container(
                       width: 44,
                       height: 44,

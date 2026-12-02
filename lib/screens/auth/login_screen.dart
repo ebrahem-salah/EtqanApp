@@ -533,7 +533,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               keyboardType: TextInputType.emailAddress,
                               textDirection: TextDirection.ltr,
                               decoration: const InputDecoration(
-                                hintText: 'name@etqan.site',
+                                hintText: 'example@mail.com',
                                 border: InputBorder.none,
                                 isDense: true,
                                 contentPadding: EdgeInsets.zero,

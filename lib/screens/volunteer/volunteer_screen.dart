@@ -41,7 +41,7 @@ class _VolunteerScreenState extends State<VolunteerScreen> {
         final raw = res.data['data'] ?? res.data;
         if (raw is List && raw.isNotEmpty) {
           final loaded = raw
-              .map((item) => item is Map ? (item['name'] ?? item['title'] ?? '').toString() : item.toString())
+              .map((item) => item is Map ? (item['name_ar'] ?? item['name'] ?? item['title'] ?? '').toString() : item.toString())
               .where((s) => s.trim().isNotEmpty)
               .toList();
           if (loaded.isNotEmpty) {

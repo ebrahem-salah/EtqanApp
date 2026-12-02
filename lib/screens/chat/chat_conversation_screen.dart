@@ -190,74 +190,65 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFFBFBF4),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFFFCFBE8),
-        elevation: 0.5,
-        leading: const SizedBox.shrink(),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(left: 14.0),
-            child: GestureDetector(
-              onTap: () => Navigator.pop(context),
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.arrow_forward_ios_rounded, color: Color(0xFF00875A), size: 18),
-              ),
-            ),
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: const Color(0xFFFBFBF4),
+        appBar: AppBar(
+          backgroundColor: const Color(0xFFFCFBE8),
+          elevation: 0.5,
+          centerTitle: false,
+          automaticallyImplyLeading: false,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF00875A), size: 20),
+            onPressed: () => Navigator.pop(context),
           ),
-        ],
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircleAvatar(
-              radius: 18,
-              backgroundColor: const Color(0xFF00875A).withOpacity(0.2),
-              backgroundImage: widget.userAvatar.startsWith('assets/')
-                  ? AssetImage(widget.userAvatar) as ImageProvider
-                  : NetworkImage(widget.userAvatar),
-            ),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _displayPeerName ?? widget.userName,
-                  style: const TextStyle(
-                    color: Color(0xFF1E2822),
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                    fontFamily: 'Dubai',
-                  ),
-                ),
-                const Row(
+          title: Row(
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: const Color(0xFF00875A).withOpacity(0.15),
+                backgroundImage: widget.userAvatar.startsWith('assets/')
+                    ? AssetImage(widget.userAvatar) as ImageProvider
+                    : NetworkImage(widget.userAvatar),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.forum_outlined, size: 12, color: Color(0xFF00875A)),
-                    SizedBox(width: 4),
                     Text(
-                      'المراسلات',
-                      style: TextStyle(
-                        color: Color(0xFF00875A),
-                        fontSize: 11,
+                      _displayPeerName ?? widget.userName,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFF1E2822),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
                         fontFamily: 'Dubai',
-                        fontWeight: FontWeight.w500,
                       ),
+                    ),
+                    const Row(
+                      children: [
+                        Icon(Icons.forum_outlined, size: 12, color: Color(0xFF00875A)),
+                        SizedBox(width: 4),
+                        Text(
+                          'المراسلات',
+                          style: TextStyle(
+                            color: Color(0xFF00875A),
+                            fontSize: 11,
+                            fontFamily: 'Dubai',
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
-        centerTitle: true,
-      ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: Color(0xFF00875A)))
           : Column(
@@ -281,16 +272,6 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
                                     fontSize: 14,
                                     fontWeight: FontWeight.bold,
                                     color: Colors.grey.shade600,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'اكتب رسالتك بالأسفل (تم إيقاف أي ردود تلقائية أو ذكاء اصطناعي).',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontFamily: 'Dubai',
-                                    fontSize: 12,
-                                    color: Colors.grey.shade500,
                                   ),
                                 ),
                               ],
@@ -455,6 +436,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
                 ),
               ],
             ),
+      ),
     );
   }
 }

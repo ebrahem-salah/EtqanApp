@@ -205,7 +205,7 @@ class _LiveBroadcastsScreenState extends State<LiveBroadcastsScreen> {
               color: const Color(0xFF00875A),
               onRefresh: _loadAllLive,
               child: ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
                 children: [
                   const Text(
                     'القنوات السعودية الرسمية (بث حي 24 ساعة)',
@@ -232,64 +232,99 @@ class _LiveBroadcastsScreenState extends State<LiveBroadcastsScreen> {
                     )
                   else
                     ..._tvChannels.map((ch) => Container(
-                          margin: const EdgeInsets.only(bottom: 12),
+                          margin: const EdgeInsets.only(bottom: 14),
                           decoration: BoxDecoration(
                             color: Colors.white,
                             borderRadius: BorderRadius.circular(16),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.05),
+                                color: Colors.black.withValues(alpha: 0.06),
                                 blurRadius: 8,
                                 offset: const Offset(0, 3),
                               ),
                             ],
                           ),
-                          child: ListTile(
-                            contentPadding: const EdgeInsets.all(12),
-                            leading: ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: Image.network(
-                                ch['thumbnail']?.toString() ?? '',
-                                width: 84,
-                                height: 58,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Container(
-                                  width: 84,
-                                  height: 58,
-                                  color: const Color(0xFF00875A).withValues(alpha: 0.12),
-                                  child: const Icon(Icons.tv_rounded, color: Color(0xFF00875A)),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Stack(
+                                children: [
+                                  ClipRRect(
+                                    borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                                    child: Image.network(
+                                      ch['thumbnail']?.toString() ?? '',
+                                      height: 160,
+                                      width: double.infinity,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => Container(
+                                        height: 160,
+                                        width: double.infinity,
+                                        color: const Color(0xFF00875A).withValues(alpha: 0.12),
+                                        child: const Icon(Icons.tv_rounded, size: 48, color: Color(0xFF00875A)),
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    top: 10,
+                                    right: 10,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: Colors.redAccent,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: const Text(
+                                        'مباشر 24/7',
+                                        style: TextStyle(fontFamily: 'Dubai', color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      ch['name']?.toString() ?? '',
+                                      style: const TextStyle(
+                                        fontFamily: 'Dubai',
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 15,
+                                        color: Color(0xFF1E2822),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      ch['subtitle']?.toString() ?? '',
+                                      style: const TextStyle(
+                                        fontFamily: 'Dubai',
+                                        fontSize: 12.5,
+                                        color: Color(0xFF00875A),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: ElevatedButton.icon(
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: Colors.redAccent,
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                          padding: const EdgeInsets.symmetric(vertical: 10),
+                                        ),
+                                        onPressed: () => _openTvPlayer(ch),
+                                        icon: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 20),
+                                        label: const Text(
+                                          'مشاهدة البث المباشر',
+                                          style: TextStyle(fontFamily: 'Dubai', color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.bold),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ),
-                            title: Text(
-                              ch['name']?.toString() ?? '',
-                              style: const TextStyle(
-                                fontFamily: 'Dubai',
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
-                              ),
-                            ),
-                            subtitle: Text(
-                              ch['subtitle']?.toString() ?? '',
-                              style: const TextStyle(
-                                fontFamily: 'Dubai',
-                                fontSize: 12,
-                                color: Color(0xFF00875A),
-                              ),
-                            ),
-                            trailing: ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.redAccent,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                              ),
-                              onPressed: () => _openTvPlayer(ch),
-                              icon: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 18),
-                              label: const Text(
-                                'مشاهدة',
-                                style: TextStyle(fontFamily: 'Dubai', color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-                              ),
-                            ),
+                            ],
                           ),
                         )),
 

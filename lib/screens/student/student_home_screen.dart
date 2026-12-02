@@ -338,7 +338,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
           BottomNavigationBarItem(
             icon: SvgPicture.asset(AppAssets.more, width: 22, height: 22, colorFilter: ColorFilter.mode(Colors.grey.shade500, BlendMode.srcIn)),
             activeIcon: SvgPicture.asset(AppAssets.more, width: 22, height: 22, colorFilter: const ColorFilter.mode(AppColors.primary, BlendMode.srcIn)),
-            label: 'المزيد',
+            label: 'حسابي',
           ),
         ],
       ),
@@ -393,7 +393,7 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                       ),
                     ),
                     const Text(
-                      'المزيد',
+                      'حسابي',
                       style: TextStyle(
                         fontFamily: 'Dubai',
                         fontSize: 22,
@@ -405,130 +405,126 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                 ),
               ),
 
-              // Profile Hero with Islamic Arch Background (media_1795163241217_9b26dc60.jpg)
+              // Clean Profile Hero Card (No grey box, larger avatar)
               Container(
-                margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-                child: Stack(
-                  alignment: Alignment.center,
+                width: double.infinity,
+                margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: const Color(0xFFE2E0C8)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.04),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
                   children: [
-                    // Mosque Arch Silhouette
+                    // Avatar Circle (Larger: 108x108)
                     Container(
-                      width: 220,
-                      height: 180,
+                      width: 108,
+                      height: 108,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE5EFE9).withOpacity(0.8),
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(110),
-                          bottom: Radius.circular(20),
+                        color: const Color(0xFFF5F8F6),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: const Color(0xFF00875A), width: 2.5),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.06),
+                            blurRadius: 10,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: ClipOval(
+                        child: (user?.avatar != null &&
+                                user!.avatar!.trim().isNotEmpty &&
+                                user.avatar!.startsWith('http'))
+                            ? Image.network(
+                                user.avatar!,
+                                width: 108,
+                                height: 108,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => const Center(
+                                  child: Icon(Icons.person, size: 56, color: Color(0xFF78909C)),
+                                ),
+                              )
+                            : const Center(
+                                child: Icon(
+                                  Icons.person,
+                                  size: 56,
+                                  color: Color(0xFF78909C),
+                                ),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    // User Name
+                    Text(
+                      userName,
+                      style: const TextStyle(
+                        fontFamily: 'Dubai',
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF191919),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    // Phone Number
+                    Text(
+                      userPhone,
+                      style: TextStyle(
+                        fontFamily: 'Dubai',
+                        fontSize: 13,
+                        color: Colors.grey.shade700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: user?.role == UserRole.parent
+                            ? const Color(0xFFE8F5E9)
+                            : const Color(0xFFF3F6F4),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        user?.role == UserRole.parent
+                            ? (user?.isFemale == true ? 'حساب ولية أمر 👩' : 'حساب ولي أمر 👨‍👧‍👦')
+                            : (user?.role == UserRole.institution
+                                ? 'حساب مؤسسة 🏛️'
+                                : (user?.role == UserRole.sheikh
+                                    ? (user?.isFemale == true ? 'معلمة / محفّظة 📖' : 'شيخ / محفّظ 📖')
+                                    : (user?.role == UserRole.supervisor
+                                        ? 'مشرف الحلقة ⭐'
+                                        : (user?.isFemale == true ? 'حساب طالبة 🎓' : 'حساب طالب 🎓')))),
+                        style: const TextStyle(
+                          fontFamily: 'Dubai',
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF00875A),
                         ),
                       ),
                     ),
-                    Column(
-                      children: [
-                        const SizedBox(height: 16),
-                        // Avatar Circle
-                        Container(
-                          width: 84,
-                          height: 84,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withOpacity(0.06),
-                                blurRadius: 10,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: ClipOval(
-                            child: (user?.avatar != null &&
-                                    user!.avatar!.trim().isNotEmpty &&
-                                    user.avatar!.startsWith('http'))
-                                ? Image.network(
-                                    user.avatar!,
-                                    width: 84,
-                                    height: 84,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) => const Center(
-                                      child: Icon(Icons.person, size: 46, color: Color(0xFF78909C)),
-                                    ),
-                                  )
-                                : const Center(
-                                    child: Icon(
-                                      Icons.person,
-                                      size: 46,
-                                      color: Color(0xFF78909C),
-                                    ),
-                                  ),
-                          ),
+                    if (user != null && user.role != UserRole.institution && (user.hasGender || user.hasAge)) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        [
+                          if (user.hasGender) user.genderLabel,
+                          if (user.hasAge) '${user.age} سنة',
+                        ].join(' • '),
+                        style: TextStyle(
+                          fontFamily: 'Dubai',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.grey.shade700,
                         ),
-                        const SizedBox(height: 10),
-                        // User Name
-                        Text(
-                          userName,
-                          style: const TextStyle(
-                            fontFamily: 'Dubai',
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF191919),
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        // Phone Number & Role Badge
-                        Text(
-                          userPhone,
-                          style: TextStyle(
-                            fontFamily: 'Dubai',
-                            fontSize: 13,
-                            color: Colors.grey.shade700,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: user?.role == UserRole.parent
-                                ? const Color(0xFFE8F5E9)
-                                : const Color(0xFFF3F6F4),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            user?.role == UserRole.parent
-                                ? (user?.isFemale == true ? 'حساب ولية أمر 👩' : 'حساب ولي أمر 👨‍👧‍👦')
-                                : (user?.role == UserRole.institution
-                                    ? 'حساب مؤسسة 🏛️'
-                                    : (user?.role == UserRole.sheikh
-                                        ? (user?.isFemale == true ? 'معلمة / محفّظة 📖' : 'شيخ / محفّظ 📖')
-                                        : (user?.role == UserRole.supervisor
-                                            ? 'مشرف الحلقة ⭐'
-                                            : (user?.isFemale == true ? 'حساب طالبة 🎓' : 'حساب طالب 🎓')))),
-                            style: const TextStyle(
-                              fontFamily: 'Dubai',
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF00875A),
-                            ),
-                          ),
-                        ),
-                        if (user != null && user.role != UserRole.institution && (user.hasGender || user.hasAge)) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            [
-                              if (user.hasGender) '${user.genderLabel} 🔒',
-                              if (user.hasAge) '${user.age} سنة',
-                            ].join(' • '),
-                            style: TextStyle(
-                              fontFamily: 'Dubai',
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.grey.shade700,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 12),
-                      ],
-                    ),
+                      ),
+                    ],
                   ],
                 ),
               ),
