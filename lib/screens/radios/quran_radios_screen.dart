@@ -188,12 +188,6 @@ class _QuranRadiosScreenState extends State<QuranRadiosScreen> with SingleTicker
   ];
 
   @override
-  void dispose() {
-    _animController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final current = _stations[_currentStationIndex];
 
