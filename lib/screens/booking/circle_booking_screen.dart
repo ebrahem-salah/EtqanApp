@@ -5,7 +5,6 @@ import '../../core/services/notification_service.dart';
 import '../../core/utils/app_feedback.dart';
 import '../../providers/auth_provider.dart';
 import '../call/live_recitation_room.dart';
-import '../wallet/add_balance_screen.dart';
 
 class CircleBookingScreen extends StatefulWidget {
   final int? classId;
@@ -146,25 +145,15 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
           showDialog(
             context: context,
             builder: (ctx) => AlertDialog(
-              title: const Text('⚠️ رصيد المحفظة غير كافٍ'),
+              title: const Text('الدفع المباشر للجلسة الخاصة'),
               content: Text(
-                'رصيدك الحالي (${_walletCashBalance.toStringAsFixed(2)} ر.س) لا يكفي لحجز الجلسة الخاصة (${sessionFee.toStringAsFixed(2)} ر.س).\nيرجى شحن محفظتك أولاً.',
+                'سيتم ربط بوابة الدفع الإلكتروني الخارجية قريباً لحجز الجلسات الخاصة مباشرةً (${sessionFee.toStringAsFixed(2)} ر.س).\nرصيدك المتاح حالياً: ${_walletCashBalance.toStringAsFixed(2)} ر.س — يمكنك حالياً حجز الحلقات المجانية.',
               ),
               actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('إلغاء'),
-                ),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00875A)),
-                  onPressed: () async {
-                    Navigator.of(ctx).pop();
-                    final ok = await Navigator.of(context).push<bool>(
-                      MaterialPageRoute(builder: (_) => const AddBalanceScreen()),
-                    );
-                    if (ok == true) _loadRealWalletBalance();
-                  },
-                  child: const Text('شحن المحفظة الآن', style: TextStyle(color: Colors.white)),
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('حسناً', style: TextStyle(color: Colors.white)),
                 ),
               ],
             ),

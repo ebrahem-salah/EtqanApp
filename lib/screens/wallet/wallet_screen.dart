@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
-import 'add_balance_screen.dart';
 import 'withdrawals_screen.dart';
 
 class WalletScreen extends StatefulWidget {
@@ -348,45 +347,6 @@ class _WalletScreenState extends State<WalletScreen> {
                 ),
               ),
             ],
-          ),
-
-          // Floating Action Button at bottom left matching screenshot (media_1795163246913_c03a3902.png)
-          Positioned(
-            bottom: 24,
-            left: 24,
-            child: GestureDetector(
-              onTap: () async {
-                final recharged = await Navigator.of(context).push<bool>(
-                  MaterialPageRoute(builder: (_) => const AddBalanceScreen()),
-                );
-                if (recharged == true) {
-                  _loadLiveWallet();
-                }
-              },
-              child: Container(
-                width: 60,
-                height: 60,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF191919), // الدائرة السوداء
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 4),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.2),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: const Center(
-                  child: Icon(
-                    Icons.add,
-                    color: Color(0xFF00875A), // علامة الزائد الخضراء
-                    size: 32,
-                  ),
-                ),
-              ),
-            ),
           ),
         ],
       ),
