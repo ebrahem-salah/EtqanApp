@@ -38,12 +38,12 @@ class ChaptersScreen extends StatefulWidget {
 }
 
 class _ChaptersScreenState extends State<ChaptersScreen> {
-  int _selectedCategoryIndex = 2; // Default: القرآن الكريم
+  int _selectedCategoryIndex = 0;
   final ApiClient _apiClient = ApiClient();
   final List<Map<String, dynamic>> _liveClasses = [];
 
-  // الأقسام الـ 16 الرئيسية والفرعية الشاملة للتطبيق بدون ترقيم أولاً/ثانياً
-  final List<Map<String, dynamic>> _sectionsConfig = [
+  // الأقسام الافتراضية (تُحدّث وتُرتّب تلقائياً من السيرفر حسب الداش بورد)
+  static final List<Map<String, dynamic>> _defaultSectionsConfig = [
     {
       'title': 'المكتبة الإلكترونية',
       'icon': '📚',
@@ -225,9 +225,12 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
     },
   ];
 
+  late List<Map<String, dynamic>> _sectionsConfig = List<Map<String, dynamic>>.from(_defaultSectionsConfig);
+
   @override
   void initState() {
     super.initState();
+    _loadServerCategories();
     _loadLiveClasses();
     UserChaptersService.instance.init();
     UserChaptersService.instance.changeNotifier.addListener(_onChaptersChanged);
@@ -237,8 +240,114 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
   void didUpdateWidget(covariant ChaptersScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.refreshTick != oldWidget.refreshTick) {
+      _loadServerCategories();
       _loadLiveClasses();
     }
+  }
+
+  Future<void> _loadServerCategories() async {
+    try {
+      final res = await _apiClient.getCategories();
+      if (res.statusCode == 200 && res.data != null && res.data['data'] is List) {
+        final List rawList = res.data['data'];
+        if (rawList.isEmpty) return;
+
+        final String? prevTitle = _selectedCategoryIndex < _sectionsConfig.length
+            ? _sectionsConfig[_selectedCategoryIndex]['title']?.toString()
+            : null;
+
+        final List<Map<String, dynamic>> built = [];
+        final Set<String> seenTitles = {};
+
+        for (final raw in rawList) {
+          if (raw is! Map) continue;
+          final title = (raw['name_ar'] ?? raw['name'] ?? '').toString().trim();
+          if (title.isEmpty) continue;
+          seenTitles.add(title);
+
+          // Match default section to preserve icon and specialized hubBuilder
+          Map<String, dynamic>? matchedDefault;
+          for (final d in _defaultSectionsConfig) {
+            if (d['title'] == title ||
+                title.contains(d['title'].toString()) ||
+                d['title'].toString().contains(title)) {
+              matchedDefault = d;
+              break;
+            }
+          }
+
+          final List rawSubs = raw['subcategories'] is List ? raw['subcategories'] : [];
+          final List defaultSubs = (matchedDefault?['subs'] as List?) ?? [];
+          final List<Map<String, dynamic>> subs = [];
+
+          for (final subRaw in rawSubs) {
+            if (subRaw is! Map) continue;
+            final subTitle = (subRaw['name_ar'] ?? subRaw['name'] ?? '').toString().trim();
+            if (subTitle.isEmpty) continue;
+
+            Map<String, dynamic>? matchedSub;
+            for (final ds in defaultSubs) {
+              if (ds['title'] == subTitle ||
+                  subTitle.contains(ds['title'].toString()) ||
+                  ds['title'].toString().contains(subTitle)) {
+                matchedSub = Map<String, dynamic>.from(ds as Map);
+                break;
+              }
+            }
+            subs.add({
+              'id': subRaw['id'],
+              'title': subTitle,
+              'icon': matchedSub?['icon'] ?? '📖',
+              'desc': matchedSub?['desc'] ?? 'حلقات ومجالس $subTitle',
+            });
+          }
+
+          if (subs.isEmpty && defaultSubs.isNotEmpty) {
+            subs.addAll(defaultSubs.map((e) => Map<String, dynamic>.from(e as Map)));
+          } else if (subs.isEmpty) {
+            subs.add({'title': 'عام', 'icon': '📖', 'desc': 'حلقات القسم المباشرة'});
+          }
+
+          built.add({
+            'id': raw['id'],
+            'title': title,
+            'icon': matchedDefault?['icon'] ?? '📚',
+            'subs': subs,
+            if (matchedDefault?['hubBuilder'] != null) 'hubBuilder': matchedDefault!['hubBuilder'],
+          });
+        }
+
+        // Keep local tool hubs that aren't in the server categories table
+        for (final d in _defaultSectionsConfig) {
+          final dt = d['title'].toString();
+          if (!seenTitles.contains(dt) && d['hubBuilder'] != null) {
+            const toolNames = {
+              'المكتبة الإلكترونية',
+              'المسابقات الدينية',
+              'الشهادات والإجازات',
+              'الإذاعات الإسلامية',
+              'الأئمة والمؤذنون',
+              'المتطوعون في المنصة',
+            };
+            if (toolNames.contains(dt)) {
+              built.add(d);
+            }
+          }
+        }
+
+        if (built.isNotEmpty && mounted) {
+          setState(() {
+            _sectionsConfig = built;
+            if (prevTitle != null) {
+              final idx = _sectionsConfig.indexWhere((s) => s['title'] == prevTitle);
+              _selectedCategoryIndex = idx >= 0 ? idx : 0;
+            } else {
+              _selectedCategoryIndex = 0;
+            }
+          });
+        }
+      }
+    } catch (_) {}
   }
 
   @override

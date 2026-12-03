@@ -34,6 +34,7 @@ class _AddChapterScreenState extends State<AddChapterScreen> {
   @override
   void initState() {
     super.initState();
+    _loadServerCategories();
     RtmpRelayService.load().then((cfg) {
       if (!mounted) return;
       setState(() {
@@ -43,6 +44,40 @@ class _AddChapterScreenState extends State<AddChapterScreen> {
         _customRtmpCtrl.text = cfg.customRtmpUrl;
       });
     });
+  }
+
+  Future<void> _loadServerCategories() async {
+    try {
+      final res = await _apiClient.getCategories();
+      if (res.statusCode == 200 && res.data != null && res.data['data'] is List) {
+        final List rawList = res.data['data'];
+        if (rawList.isEmpty) return;
+        final Map<String, List<String>> dynamicMap = {};
+        for (final raw in rawList) {
+          if (raw is! Map) continue;
+          final title = (raw['name_ar'] ?? raw['name'] ?? '').toString().trim();
+          if (title.isEmpty) continue;
+          final List subsRaw = raw['subcategories'] is List ? raw['subcategories'] : [];
+          final subs = subsRaw
+              .whereType<Map>()
+              .map((s) => (s['name_ar'] ?? s['name'] ?? '').toString().trim())
+              .where((s) => s.isNotEmpty)
+              .toList();
+          dynamicMap[title] = subs.isNotEmpty ? subs : (_categoryHierarchy[title] ?? ['عام']);
+        }
+        if (dynamicMap.isNotEmpty && mounted) {
+          setState(() {
+            _categoryHierarchy
+              ..clear()
+              ..addAll(dynamicMap);
+            if (_selectedCategory != null && !_categoryHierarchy.containsKey(_selectedCategory)) {
+              _selectedCategory = null;
+              _selectedSubCategory = null;
+            }
+          });
+        }
+      }
+    } catch (_) {}
   }
 
   DateTime? _selectedDateTime;
