@@ -2919,7 +2919,9 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
           );
         }
       },
-      child: Scaffold(
+      child: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
         backgroundColor: const Color(0xFFFCFBE8), // الخلفية الكريمية الرسمية
         body: SafeArea(
         child: Stack(
@@ -3159,6 +3161,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
               ),
           ],
         ),
+      ),
       ),
     ),
     );

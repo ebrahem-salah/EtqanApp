@@ -1,14 +1,74 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'core/theme/app_theme.dart';
 import 'core/services/notification_service.dart';
 import 'core/services/deep_link_service.dart';
+import 'core/services/error_reporter_service.dart';
 import 'providers/auth_provider.dart';
 import 'screens/splash/splash_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // التقاط أخطاء الواجهة في Flutter وإرسالها للوحة التحكم
+  FlutterError.onError = (FlutterErrorDetails details) {
+    FlutterError.presentError(details);
+    ErrorReporterService.reportError(
+      message: details.exceptionAsString(),
+      stackTrace: details.stack?.toString(),
+      level: 'error',
+      screen: details.context?.toString(),
+    );
+  };
+
+  // التقاط الأخطاء غير المتزامنة في التطبيق وإرسالها للوحة التحكم
+  PlatformDispatcher.instance.onError = (error, stack) {
+    ErrorReporterService.reportError(
+      message: error.toString(),
+      stackTrace: stack.toString(),
+      level: 'fatal',
+    );
+    return true;
+  };
+
+  // منع الشاشة البيضاء في النسخة النهائية وإظهار رسالة واضحة مع زر رجوع
+  ErrorWidget.builder = (FlutterErrorDetails details) {
+    ErrorReporterService.reportError(
+      message: 'Widget Build Error: ${details.exceptionAsString()}',
+      stackTrace: details.stack?.toString(),
+      level: 'fatal',
+    );
+    return Material(
+      color: const Color(0xFFFCFBE8),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline_rounded, color: Colors.redAccent, size: 52),
+              const SizedBox(height: 12),
+              const Text(
+                'حدث خطأ غير متوقع في عرض هذه الصفحة',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontFamily: 'Dubai', fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                details.exceptionAsString(),
+                textAlign: TextAlign.center,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontFamily: 'Dubai', fontSize: 12, color: Colors.black54),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  };
 
   // 1. تهيئة خدمة الإشعارات اللحظية والمنبهات لنظامي أندرويد وآبل
   await NotificationService().initialize(

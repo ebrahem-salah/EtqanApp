@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import '../services/error_reporter_service.dart';
 
 /// أداة موحدة لإظهار نتائج العمليات (نجاح أو خطأ مع السبب التفصيلي) أثناء الاختبار والتشغيل
 class AppFeedback {
@@ -82,8 +83,13 @@ class AppFeedback {
 
   /// إظهار رسالة خطأ حمراء مفصلة مع اسم العملية وسبب الفشل
   static void showError(BuildContext? context, String action, Object error) {
-    if (context == null || !context.mounted) return;
     final reason = formatError(error);
+    ErrorReporterService.reportError(
+      message: 'فشل $action: $reason',
+      stackTrace: error is Error ? error.stackTrace?.toString() : null,
+      screen: action,
+    );
+    if (context == null || !context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(

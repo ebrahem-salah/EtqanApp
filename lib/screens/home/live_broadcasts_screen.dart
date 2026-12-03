@@ -6,6 +6,7 @@ import '../../core/services/live_streams_service.dart';
 import '../../core/utils/age_stage_helper.dart';
 import '../../core/utils/app_feedback.dart';
 import '../../providers/auth_provider.dart';
+import '../../models/user_model.dart';
 import '../call/live_recitation_room.dart';
 
 class LiveBroadcastsScreen extends StatefulWidget {
@@ -416,14 +417,22 @@ class _LiveBroadcastsScreenState extends State<LiveBroadcastsScreen> {
                                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                                 ),
                                 onPressed: () {
+                                  final authUser = Provider.of<AuthProvider>(context, listen: false).currentUser;
+                                  final canLead = authUser != null &&
+                                      (authUser.role == UserRole.sheikh ||
+                                          authUser.role == UserRole.supervisor ||
+                                          authUser.role == UserRole.institution);
+                                  final cid = c['classRoomId'] is int
+                                      ? c['classRoomId'] as int
+                                      : int.tryParse('${c['classRoomId'] ?? ''}');
                                   Navigator.of(context).push(
                                     MaterialPageRoute(
                                       builder: (_) => LiveRecitationRoom(
-                                        roomId: c['roomId'].toString(),
-                                        circleTitle: c['title'].toString(),
-                                        sheikhName: c['sheikhName'].toString(),
-                                        isSheikh: false,
-                                        classRoomId: c['classRoomId'] as int?,
+                                        roomId: (c['roomId'] ?? 'room_live').toString(),
+                                        circleTitle: (c['title'] ?? 'حلقة قرآنية مباشرة').toString(),
+                                        sheikhName: (c['sheikhName'] ?? 'الشيخ المقرئ').toString(),
+                                        isSheikh: canLead,
+                                        classRoomId: cid,
                                       ),
                                     ),
                                   );
