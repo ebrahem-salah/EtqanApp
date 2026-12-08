@@ -23,6 +23,10 @@ import '../sections/13_muslim_child/muslim_child_screen.dart';
 import '../sections/14_muslim_woman/muslim_woman_screen.dart';
 import '../sections/15_imams/imams_hub_screen.dart';
 import '../sections/16_volunteers/volunteers_expanded_screen.dart';
+import '../my_chapters/my_chapters_screen.dart';
+import '../sheikhs/sheikhs_screen.dart';
+import '../quran_tools/khatmah_azkar_screen.dart';
+import 'add_chapter_screen.dart';
 import 'section_circles_screen.dart';
 import 'review_parts_screen.dart';
 import '../../core/constants/category_mapping.dart';
@@ -39,6 +43,9 @@ class ChaptersScreen extends StatefulWidget {
 
 class _ChaptersScreenState extends State<ChaptersScreen> {
   int _selectedCategoryIndex = 0;
+  int? _openedCategoryIndex;
+  String _searchQuery = '';
+  final TextEditingController _searchController = TextEditingController();
   final ApiClient _apiClient = ApiClient();
   final List<Map<String, dynamic>> _liveClasses = [];
 
@@ -352,6 +359,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
 
   @override
   void dispose() {
+    _searchController.dispose();
     UserChaptersService.instance.changeNotifier.removeListener(_onChaptersChanged);
     super.dispose();
   }
@@ -450,117 +458,344 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final currentSection = _sectionsConfig[_selectedCategoryIndex];
+    const primaryGreen = Color(0xFF08623C);
+    const warmPaper = Color(0xFFFBFAF5);
+    const mintBg = Color(0xFFE9F4ED);
+    const inkColor = Color(0xFF182921);
+    const mutedColor = Color(0xFF53665C);
+    const lineBorder = Color(0xFFCCD9D0);
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFFBFBF4),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0.5,
-        title: const Text(
-          'الأقسام والحلقات',
-          style: TextStyle(
-            color: Color(0xFF191919),
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
-            fontFamily: 'Dubai',
+    final filtered = _sectionsConfig.asMap().entries.where((entry) {
+      if (_searchQuery.trim().isEmpty) return true;
+      final q = _searchQuery.trim().toLowerCase();
+      final title = (entry.value['title'] ?? '').toString().toLowerCase();
+      final subs = (entry.value['subs'] as List?) ?? [];
+      final subMatch = subs.any((s) => (s['title'] ?? '').toString().toLowerCase().contains(q));
+      return title.contains(q) || subMatch;
+    }).toList();
+
+    final openedSection = (_openedCategoryIndex != null && _openedCategoryIndex! < _sectionsConfig.length)
+        ? _sectionsConfig[_openedCategoryIndex!]
+        : null;
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: warmPaper,
+        appBar: AppBar(
+          backgroundColor: warmPaper,
+          elevation: 0,
+          scrolledUnderElevation: 0.5,
+          title: Text(
+            openedSection != null ? openedSection['title'].toString() : 'الأقسام والحلقات',
+            style: const TextStyle(
+              color: inkColor,
+              fontWeight: FontWeight.bold,
+              fontSize: 19,
+              fontFamily: 'Dubai',
+            ),
+          ),
+          centerTitle: false,
+          leading: openedSection != null
+              ? IconButton(
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded, color: primaryGreen),
+                  onPressed: () => setState(() => _openedCategoryIndex = null),
+                )
+              : null,
+          actions: [
+            if (openedSection != null)
+              TextButton(
+                onPressed: () => setState(() => _openedCategoryIndex = null),
+                child: const Text(
+                  'كل الأقسام',
+                  style: TextStyle(fontFamily: 'Dubai', color: primaryGreen, fontWeight: FontWeight.bold, fontSize: 13),
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.only(left: 12.0),
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(
+                    foregroundColor: primaryGreen,
+                    backgroundColor: mintBg,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  ),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const AddChapterScreen()),
+                    ).then((_) => _loadLiveClasses());
+                  },
+                  icon: const Icon(Icons.add_circle_outline_rounded, size: 17),
+                  label: const Text(
+                    'إنشاء حلقة',
+                    style: TextStyle(fontFamily: 'Dubai', fontSize: 12.5, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        body: openedSection != null
+            ? _buildSectionDetails(openedSection)
+            : RefreshIndicator(
+                color: primaryGreen,
+                onRefresh: () async {
+                  await _loadServerCategories();
+                  await _loadLiveClasses();
+                },
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
+                  children: [
+                    // 1. وصول سريع (حلقاتي | الشيوخ | الأذان والقبلة)
+                    const Text(
+                      'وصول سريع',
+                      style: TextStyle(
+                        fontFamily: 'Dubai',
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.bold,
+                        color: inkColor,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        _buildQuickCard(
+                          title: 'حلقاتي',
+                          icon: Icons.play_circle_outline_rounded,
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const MyChaptersScreen()),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _buildQuickCard(
+                          title: 'الشيوخ',
+                          icon: Icons.people_outline_rounded,
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const SheikhsScreen()),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _buildQuickCard(
+                          title: 'الأذان والقبلة',
+                          icon: Icons.explore_outlined,
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const KhatmahAzkarScreen()),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+
+                    // 2. البحث عن قسم
+                    Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(color: lineBorder),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.search_rounded, color: primaryGreen, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              controller: _searchController,
+                              onChanged: (v) => setState(() => _searchQuery = v),
+                              decoration: const InputDecoration(
+                                hintText: 'ابحث عن قسم أو مسار...',
+                                hintStyle: TextStyle(fontFamily: 'Dubai', fontSize: 13.5, color: mutedColor),
+                                border: InputBorder.none,
+                              ),
+                            ),
+                          ),
+                          if (_searchQuery.isNotEmpty)
+                            IconButton(
+                              icon: const Icon(Icons.close_rounded, size: 18, color: mutedColor),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // 3. شبكة الأقسام الرئيسية
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'الأقسام الرئيسية',
+                          style: TextStyle(
+                            fontFamily: 'Dubai',
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.bold,
+                            color: inkColor,
+                          ),
+                        ),
+                        Text(
+                          '${filtered.length} قسم',
+                          style: const TextStyle(fontFamily: 'Dubai', fontSize: 12, color: mutedColor),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    if (filtered.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: lineBorder),
+                        ),
+                        child: const Text(
+                          'لا توجد أقسام مطابقة لبحثك.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontFamily: 'Dubai', color: mutedColor),
+                        ),
+                      )
+                    else
+                      GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: filtered.length,
+                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: 10,
+                          mainAxisSpacing: 10,
+                          childAspectRatio: 1.45,
+                        ),
+                        itemBuilder: (ctx, i) {
+                          final origIdx = filtered[i].key;
+                          final sec = filtered[i].value;
+                          final subsCount = (sec['subs'] as List?)?.length ?? 0;
+                          final title = (sec['title'] ?? '').toString();
+                          final iconText = (sec['icon'] ?? '📖').toString();
+
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () => setState(() {
+                              _selectedCategoryIndex = origIdx;
+                              _openedCategoryIndex = origIdx;
+                            }),
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: const Color(0xFFD6E4DA)),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(0xFF103525).withValues(alpha: 0.04),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Container(
+                                        width: 38,
+                                        height: 38,
+                                        decoration: BoxDecoration(
+                                          color: mintBg,
+                                          borderRadius: BorderRadius.circular(11),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(iconText, style: const TextStyle(fontSize: 19)),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFF3F6F4),
+                                          borderRadius: BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          '$subsCount فروع',
+                                          style: const TextStyle(
+                                            fontFamily: 'Dubai',
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: primaryGreen,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  Text(
+                                    title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontFamily: 'Dubai',
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: inkColor,
+                                      height: 1.25,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _buildQuickCard({
+    required String title,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFD6E4DA)),
+          ),
+          child: Column(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE9F4ED),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: const Color(0xFF08623C), size: 20),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontFamily: 'Dubai',
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF182921),
+                ),
+              ),
+            ],
           ),
         ),
-        centerTitle: false,
-        actions: [
-          // زر استعراض شاشة كل الأقسام كاملة بدون زر + إضافي هنا لمنع التكرار
-          Padding(
-            padding: const EdgeInsets.only(left: 12.0),
-            child: TextButton.icon(
-              style: TextButton.styleFrom(
-                foregroundColor: const Color(0xFF00875A),
-                backgroundColor: const Color(0xFFE8F5E9),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              ),
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const SectionsHubScreen()),
-                );
-              },
-              icon: const Icon(Icons.grid_view_rounded, size: 16),
-              label: const Text(
-                'الشبكة الشاملة',
-                style: TextStyle(fontFamily: 'Dubai', fontSize: 12, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ),
-        ],
-      ),
-      body: Row(
-        children: [
-          // 1. Right Side: Categories Rail (16 Main Sections)
-          Container(
-            width: 140,
-            decoration: const BoxDecoration(
-              color: Color(0xFFF4F4E6),
-              border: Border(
-                left: BorderSide(color: Color(0xFFE2E2CB), width: 1),
-              ),
-            ),
-            child: ListView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 8.0),
-              itemCount: _sectionsConfig.length,
-              itemBuilder: (context, index) {
-                final sec = _sectionsConfig[index];
-                final isSelected = _selectedCategoryIndex == index;
-                return GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      _selectedCategoryIndex = index;
-                    });
-                  },
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 6),
-                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-                    decoration: BoxDecoration(
-                      color: isSelected ? const Color(0xFF00875A) : Colors.white,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: isSelected ? const Color(0xFF00875A) : const Color(0xFFDFDFC6),
-                        width: 1,
-                      ),
-                      boxShadow: isSelected
-                          ? [
-                              BoxShadow(
-                                color: const Color(0xFF00875A).withOpacity(0.3),
-                                blurRadius: 6,
-                                offset: const Offset(0, 2),
-                              ),
-                            ]
-                          : null,
-                    ),
-                    child: Center(
-                      child: Text(
-                        sec['title'],
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: isSelected ? Colors.white : const Color(0xFF222222),
-                          fontSize: 11.5,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                          fontFamily: 'Dubai',
-                          height: 1.3,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-
-          // 2. Left Side: Subcategories in Single Rows (بدون صور وبدون بانر مكرر وبدون كلمة دخول)
-          Expanded(
-            child: _buildSectionDetails(currentSection),
-          ),
-        ],
       ),
     );
   }

@@ -405,18 +405,18 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                 ),
               ),
 
-              // Clean Profile Hero Card (No grey box, larger avatar)
+              // Modern Profile Identity Card
               Container(
                 width: double.infinity,
-                margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                margin: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFFE2E0C8)),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: const Color(0xFFD6E4DA)),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.04),
+                      color: const Color(0xFF103525).withValues(alpha: 0.04),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),
@@ -424,360 +424,437 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                 ),
                 child: Column(
                   children: [
-                    // Avatar Circle (Larger: 108x108)
+                    Row(
+                      children: [
+                        GestureDetector(
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const EditProfileScreen()),
+                            );
+                          },
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Container(
+                                width: 76,
+                                height: 76,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFE9F4ED),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: const Color(0xFF08623C), width: 2),
+                                ),
+                                child: ClipOval(
+                                  child: (user?.avatar != null &&
+                                          user!.avatar!.trim().isNotEmpty &&
+                                          user.avatar!.startsWith('http'))
+                                      ? Image.network(
+                                          user.avatar!,
+                                          width: 76,
+                                          height: 76,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) => const Center(
+                                            child: Icon(Icons.person, size: 42, color: Color(0xFF08623C)),
+                                          ),
+                                        )
+                                      : const Center(
+                                          child: Icon(Icons.person, size: 42, color: Color(0xFF08623C)),
+                                        ),
+                                ),
+                              ),
+                              Positioned(
+                                bottom: -2,
+                                left: -2,
+                                child: Container(
+                                  width: 26,
+                                  height: 26,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF08623C),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: Colors.white, width: 2),
+                                  ),
+                                  child: const Icon(Icons.camera_alt_rounded, size: 13, color: Colors.white),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                userName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: 'Dubai',
+                                  fontSize: 17.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF182921),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                (user?.email != null && user!.email.isNotEmpty) ? user.email : userPhone,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: 'Dubai',
+                                  fontSize: 12.5,
+                                  color: Color(0xFF53665C),
+                                ),
+                              ),
+                              if (user != null && user.role != UserRole.institution && (user.hasGender || user.hasAge)) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  [
+                                    if (user.hasGender) user.genderLabel,
+                                    if (user.hasAge) '${user.age} سنة',
+                                  ].join(' • '),
+                                  style: const TextStyle(
+                                    fontFamily: 'Dubai',
+                                    fontSize: 11.5,
+                                    color: Color(0xFF53665C),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    const Divider(height: 1, color: Color(0xFFE7EFE9)),
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE9F4ED),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            user?.role == UserRole.parent
+                                ? (user?.isFemale == true ? 'ولية أمر' : 'ولي أمر')
+                                : (user?.role == UserRole.institution
+                                    ? 'حساب مؤسسة'
+                                    : (user?.role == UserRole.sheikh
+                                        ? (user?.isFemale == true ? 'معلمة / محفّظة' : 'شيخ / محفّظ')
+                                        : (user?.role == UserRole.supervisor
+                                            ? 'مشرف الحلقة'
+                                            : (user?.isFemale == true ? 'طالبة' : 'طالب')))),
+                            style: const TextStyle(
+                              fontFamily: 'Dubai',
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF08623C),
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const EditProfileScreen()),
+                            );
+                          },
+                          child: const Text(
+                            'تعديل الملف الشخصي',
+                            style: TextStyle(
+                              fontFamily: 'Dubai',
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF08623C),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
+              // Wallet Highlight Entry
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const WalletScreen()),
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFD6E4DA)),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE9F4ED),
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFF08623C), size: 21),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'محفظتي',
+                                style: TextStyle(
+                                  fontFamily: 'Dubai',
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF182921),
+                                ),
+                              ),
+                              Text(
+                                'الرصيد المتاح وسجل المعاملات',
+                                style: TextStyle(fontFamily: 'Dubai', fontSize: 11.5, color: Color(0xFF53665C)),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          '$walletBal ر.س',
+                          style: const TextStyle(
+                            fontFamily: 'Dubai',
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF08623C),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const Icon(Icons.chevron_right_rounded, color: Color(0xFF53665C), size: 20),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
+              // Support Utility Card
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const SupportScreen()),
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF5F3EA),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFE2DEC9)),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: const Icon(Icons.headset_mic_outlined, color: Color(0xFF08623C), size: 21),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'الدعم الفني والمساعدة',
+                                style: TextStyle(
+                                  fontFamily: 'Dubai',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF182921),
+                                ),
+                              ),
+                              Text(
+                                'طلبات الدعم، تواصل معنا، والأسئلة الشائعة',
+                                style: TextStyle(fontFamily: 'Dubai', fontSize: 11.5, color: Color(0xFF53665C)),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, color: Color(0xFF53665C), size: 20),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 18),
+
+              // Group 1: أدوات الحساب
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(right: 4, bottom: 8),
+                      child: Text(
+                        'أدوات الحساب',
+                        style: TextStyle(
+                          fontFamily: 'Dubai',
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF53665C),
+                        ),
+                      ),
+                    ),
                     Container(
-                      width: 108,
-                      height: 108,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF5F8F6),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0xFF00875A), width: 2.5),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.06),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFFD6E4DA)),
+                      ),
+                      child: Column(
+                        children: [
+                          if (user?.role == UserRole.institution) ...[
+                            _buildModernProfileRow(
+                              title: 'لوحة إدارة المؤسسة',
+                              subtitle: 'إدارة المشرفين والشيوخ والطلاب',
+                              icon: Icons.apartment_rounded,
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(builder: (_) => const InstitutionDashboardScreen()),
+                              ),
+                            ),
+                            const Divider(height: 1, color: Color(0xFFEBF1EC)),
+                          ],
+                          _buildModernProfileRow(
+                            title: 'محادثاتي',
+                            subtitle: 'الرسائل المباشرة مع الشيوخ والطلاب',
+                            icon: Icons.chat_bubble_outline_rounded,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const DirectChatsListScreen()),
+                            ),
+                          ),
+                          const Divider(height: 1, color: Color(0xFFEBF1EC)),
+                          _buildModernProfileRow(
+                            title: (user?.role == UserRole.sheikh ||
+                                    user?.role == UserRole.supervisor ||
+                                    user?.role == UserRole.institution)
+                                ? 'الشهادات والإجازات'
+                                : 'شهاداتي وإجازاتي',
+                            subtitle: 'إصدار واستعراض الشهادات المعتمدة',
+                            icon: Icons.workspace_premium_outlined,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const CertificatesHubScreen()),
+                            ),
+                          ),
+                          const Divider(height: 1, color: Color(0xFFEBF1EC)),
+                          _buildModernProfileRow(
+                            title: 'سجل الطالب وكود ولي الأمر',
+                            subtitle: 'متابعة الحفظ والتقييمات السابقة',
+                            icon: Icons.assignment_ind_outlined,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const StudentRecordScreen()),
+                            ),
+                          ),
+                          const Divider(height: 1, color: Color(0xFFEBF1EC)),
+                          _buildModernProfileRow(
+                            title: 'متابعة الأبناء والحضور',
+                            subtitle: 'عرض تقارير الأبناء وحضور الحلقات',
+                            icon: Icons.family_restroom_rounded,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const ParentChildrenScreen()),
+                            ),
+                          ),
+                          const Divider(height: 1, color: Color(0xFFEBF1EC)),
+                          _buildModernProfileRow(
+                            title: 'فيديوهاتي',
+                            subtitle: 'تسجيلاتك ومقاطعك المنشورة',
+                            icon: Icons.smart_display_outlined,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const MyVideosScreen()),
+                            ),
+                          ),
+                          const Divider(height: 1, color: Color(0xFFEBF1EC)),
+                          _buildModernProfileRow(
+                            title: 'مواقيت الأذان والقبلة',
+                            subtitle: 'مواقيت الصلاة والبوصلة الحية',
+                            icon: Icons.explore_outlined,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const KhatmahAzkarScreen(initialTab: 2)),
+                            ),
+                          ),
+                          const Divider(height: 1, color: Color(0xFFEBF1EC)),
+                          _buildModernProfileRow(
+                            title: 'التطوع والإذاعات',
+                            subtitle: 'بوابة المتطوعين وإذاعات القرآن',
+                            icon: Icons.volunteer_activism_outlined,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const VolunteerScreen()),
+                            ),
                           ),
                         ],
                       ),
-                      child: ClipOval(
-                        child: (user?.avatar != null &&
-                                user!.avatar!.trim().isNotEmpty &&
-                                user.avatar!.startsWith('http'))
-                            ? Image.network(
-                                user.avatar!,
-                                width: 108,
-                                height: 108,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => const Center(
-                                  child: Icon(Icons.person, size: 56, color: Color(0xFF78909C)),
-                                ),
-                              )
-                            : const Center(
-                                child: Icon(
-                                  Icons.person,
-                                  size: 56,
-                                  color: Color(0xFF78909C),
-                                ),
-                              ),
-                      ),
                     ),
-                    const SizedBox(height: 12),
-                    // User Name
-                    Text(
-                      userName,
-                      style: const TextStyle(
-                        fontFamily: 'Dubai',
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF191919),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    // Phone Number
-                    Text(
-                      userPhone,
-                      style: TextStyle(
-                        fontFamily: 'Dubai',
-                        fontSize: 13,
-                        color: Colors.grey.shade700,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: user?.role == UserRole.parent
-                            ? const Color(0xFFE8F5E9)
-                            : const Color(0xFFF3F6F4),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+
+                    const SizedBox(height: 18),
+
+                    // Group 2: الإعدادات
+                    const Padding(
+                      padding: EdgeInsets.only(right: 4, bottom: 8),
                       child: Text(
-                        user?.role == UserRole.parent
-                            ? (user?.isFemale == true ? 'حساب ولية أمر 👩' : 'حساب ولي أمر 👨‍👧‍👦')
-                            : (user?.role == UserRole.institution
-                                ? 'حساب مؤسسة 🏛️'
-                                : (user?.role == UserRole.sheikh
-                                    ? (user?.isFemale == true ? 'معلمة / محفّظة 📖' : 'شيخ / محفّظ 📖')
-                                    : (user?.role == UserRole.supervisor
-                                        ? 'مشرف الحلقة ⭐'
-                                        : (user?.isFemale == true ? 'حساب طالبة 🎓' : 'حساب طالب 🎓')))),
-                        style: const TextStyle(
-                          fontFamily: 'Dubai',
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF00875A),
-                        ),
-                      ),
-                    ),
-                    if (user != null && user.role != UserRole.institution && (user.hasGender || user.hasAge)) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        [
-                          if (user.hasGender) user.genderLabel,
-                          if (user.hasAge) '${user.age} سنة',
-                        ].join(' • '),
+                        'الإعدادات',
                         style: TextStyle(
                           fontFamily: 'Dubai',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.grey.shade700,
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF53665C),
                         ),
                       ),
-                    ],
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 14),
-
-              // 4 Circular Quick Action Buttons (media_1795163241217_9b26dc60.jpg)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    // 1. محادثاتي
-                    _buildCircularAction(
-                      icon: Icons.chat_bubble_outline,
-                      label: 'محادثاتي',
-                      hasNotificationDot: true,
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const DirectChatsListScreen(),
-                          ),
-                        );
-                      },
                     ),
-                    // 2. الاصدقاء
-                    _buildCircularAction(
-                      icon: Icons.people_outline,
-                      label: 'الاصدقاء',
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const SheikhsScreen()),
-                        );
-                      },
-                    ),
-                    // 3. التطوع
-                    _buildCircularAction(
-                      icon: Icons.assignment_outlined,
-                      label: 'التطوع',
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const VolunteerScreen()),
-                        );
-                      },
-                    ),
-                    // 4. الإذاعات
-                    _buildCircularAction(
-                      icon: Icons.radio_outlined,
-                      label: 'الإذاعات',
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const QuranRadiosScreen()),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 24),
-
-              // Menu List Items (media_1795163241217_9b26dc60.jpg)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20.0),
-                child: Column(
-                  children: [
-                    if (user?.role == UserRole.institution) ...[
-                      _buildMenuItem(
-                        title: 'لوحة إدارة المؤسسة (المشرفون والشيوخ والطلاب) 🏛️',
-                        icon: Icons.apartment_rounded,
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(builder: (_) => const InstitutionDashboardScreen()),
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-
-                    _buildMenuItem(
-                      title: (user?.role == UserRole.sheikh ||
-                              user?.role == UserRole.supervisor ||
-                              user?.role == UserRole.institution)
-                          ? 'إصدار الشهادات والإجازات للطلاب 🎖️'
-                          : 'شهاداتي وإجازاتي المعتمدة 🎖️',
-                      icon: Icons.workspace_premium_outlined,
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const CertificatesHubScreen()),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 12),
-
-                    // متابعة الأبناء والحضور (متاحة لولي الأمر والجميع)
-                    _buildMenuItem(
-                      title: 'متابعة الأبناء والحضور 👨‍👧‍👦',
-                      icon: Icons.family_restroom_rounded,
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const ParentChildrenScreen()),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 12),
-
-                    // سجل الطالب وكود متابعة ولي الأمر
-                    _buildMenuItem(
-                      title: 'سجل الطالب وكود ولي الأمر 📖',
-                      icon: Icons.assignment_ind_outlined,
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const StudentRecordScreen()),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 12),
-
-                    // المحفظة
-                    _buildMenuItem(
-                      title: 'المحفظة',
-                      icon: Icons.account_balance_wallet_outlined,
-                      leadingText: '$walletBal ر.س',
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const WalletScreen()),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 12),
-
-                    // الحلقات المضافة
-                    _buildMenuItem(
-                      title: 'الحلقات المضافة',
-                      icon: Icons.video_library_outlined,
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const ChaptersScreen()),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 12),
-
-                    // فيديوهاتي
-                    _buildMenuItem(
-                      title: 'فيديوهاتي',
-                      icon: Icons.smart_display_outlined,
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const MyVideosScreen()),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 12),
-
-                    // مواقيت الأذان والقبلة
-                    _buildMenuItem(
-                      title: 'مواقيت الأذان والقبلة 🕌',
-                      icon: Icons.explore_outlined,
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const KhatmahAzkarScreen(initialTab: 2),
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 12),
-
-                    // حسابي
-                    _buildMenuItem(
-                      title: 'حسابي',
-                      icon: Icons.manage_accounts_outlined,
-                      leadingText: _detectCountryLabelFromPhone(user?.phone),
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const EditProfileScreen()),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 12),
-
-                    // تواصل معنا
-                    _buildMenuItem(
-                      title: 'تواصل معنا',
-                      icon: Icons.help_outline_rounded,
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const SupportScreen()),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 12),
-
-                    // الدعم الفني
-                    _buildMenuItem(
-                      title: 'الدعم الفني',
-                      icon: Icons.headset_mic_outlined,
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const ChatConversationScreen(
-                              userName: 'الدعم الفني - منصة إتقان',
-                              isSupportChat: true,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 12),
-
-                    // الاسئلة الشائعة
-                    _buildMenuItem(
-                      title: 'الاسئلة الشائعة',
-                      icon: Icons.chat_bubble_outline_rounded,
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const SupportScreen()),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 12),
-
-                    // الشروط والاحكام
-                    _buildMenuItem(
-                      title: 'الشروط والاحكام',
-                      icon: Icons.verified_user_outlined,
-                      onTap: () {
-                        _showTermsDialog(context);
-                      },
-                    ),
-                    const SizedBox(height: 12),
-
-                    // لغة التطبيق (AR / EN)
                     _buildLanguageItem(),
-                    const SizedBox(height: 12),
-
-                    // الاشعارات
+                    const SizedBox(height: 10),
                     _buildNotificationsToggle(),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
+                    _buildMenuItem(
+                      title: 'الشروط والأحكام',
+                      icon: Icons.verified_user_outlined,
+                      onTap: () => _showTermsDialog(context),
+                    ),
+                    const SizedBox(height: 16),
 
-                    // تسجيل الخروج
+                    // Sign out
                     _buildLogoutItem(context, auth),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
 
-                    // رقم الإصدار
-                    Text(
-                      'الاصدار v1.0.16',
-                      style: TextStyle(
-                        fontFamily: 'Dubai',
-                        fontSize: 13,
-                        color: Colors.grey.shade500,
-                        fontWeight: FontWeight.bold,
+                    Center(
+                      child: Text(
+                        'الإصدار v1.0.16',
+                        style: TextStyle(
+                          fontFamily: 'Dubai',
+                          fontSize: 12.5,
+                          color: Colors.grey.shade500,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 30),
@@ -786,6 +863,61 @@ class _MoreScreenPlaceholder extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildModernProfileRow({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: const Color(0xFFE9F4ED),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, color: const Color(0xFF08623C), size: 20),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontFamily: 'Dubai',
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF182921),
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'Dubai',
+                      fontSize: 11.5,
+                      color: Color(0xFF53665C),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: Color(0xFF53665C), size: 20),
+          ],
         ),
       ),
     );
