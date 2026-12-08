@@ -30,6 +30,7 @@ class _SectionCirclesScreenState extends State<SectionCirclesScreen> {
   final ApiClient _apiClient = ApiClient();
   bool _isLoading = true;
   List<Map<String, dynamic>> _circles = [];
+  Map<String, dynamic>? _primarySheikh;
 
   @override
   void initState() {
@@ -49,6 +50,31 @@ class _SectionCirclesScreenState extends State<SectionCirclesScreen> {
       widget.subSection,
     );
 
+    if (currentUser?.role == UserRole.student) {
+      try {
+        final pl = await _apiClient.getStudentPlacementStatus();
+        if (pl.statusCode == 200 && pl.data?['data']?['primary_sheikh'] is Map) {
+          _primarySheikh = Map<String, dynamic>.from(pl.data['data']['primary_sheikh'] as Map);
+        }
+      } catch (_) {}
+    }
+
+    final bool isHifzOrReview = widget.mainSection.contains('قرآن') ||
+        widget.subSection.contains('حفظ') ||
+        widget.subSection.contains('مراجعة');
+
+    bool matchesPrimarySheikh(Map<String, dynamic> map) {
+      if (_primarySheikh == null || !isHifzOrReview || currentUser?.role != UserRole.student) {
+        return true;
+      }
+      final pUid = int.tryParse('${_primarySheikh!['user_id'] ?? ''}');
+      final cSheikhUid = int.tryParse('${map['sheikh_id'] ?? map['sheikh']?['id'] ?? ''}');
+      if (pUid != null && cSheikhUid != null) {
+        return pUid == cSheikhUid;
+      }
+      return true;
+    }
+
     try {
       // 1. جلب الحلقات المفلترة بمعرف القسم على السيرفر
       final resFiltered = await _apiClient.getClasses(categoryId: targetCatId);
@@ -57,6 +83,7 @@ class _SectionCirclesScreenState extends State<SectionCirclesScreen> {
         for (final item in items) {
           final map = Map<String, dynamic>.from(item);
           if (!AgeStageHelper.canUserViewClass(map, currentUser)) continue;
+          if (!matchesPrimarySheikh(map)) continue;
           final id = int.tryParse('${map['id']}');
           if (id != null && seenIds.add(id)) {
             loaded.add(map);
@@ -71,6 +98,7 @@ class _SectionCirclesScreenState extends State<SectionCirclesScreen> {
         for (final item in items) {
           final map = Map<String, dynamic>.from(item);
           if (!AgeStageHelper.canUserViewClass(map, currentUser)) continue;
+          if (!matchesPrimarySheikh(map)) continue;
           final id = int.tryParse('${map['id']}');
           if (id != null &&
               !seenIds.contains(id) &&

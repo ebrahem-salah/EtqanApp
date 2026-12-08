@@ -50,6 +50,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
   final ApiClient _apiClient = ApiClient();
   Map<String, dynamic>? _primarySheikh;
   bool _placementLoaded = false;
+  bool _placementPrompted = false;
   int _unreadChatsCount = 0;
   final List<Map<String, dynamic>> _liveClasses = [];
 
@@ -260,6 +261,23 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
               : null;
           _placementLoaded = true;
         });
+        final authUser = Provider.of<AuthProvider>(context, listen: false).currentUser;
+        if (_primarySheikh == null &&
+            !_placementPrompted &&
+            authUser != null &&
+            authUser.role == UserRole.student) {
+          _placementPrompted = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) async {
+            if (!mounted) return;
+            final updated = await Navigator.of(context).push<bool>(
+              MaterialPageRoute(builder: (_) => const StudentPlacementScreen()),
+            );
+            if (updated == true && mounted) {
+              _loadPlacementStatus();
+              _loadLiveClasses();
+            }
+          });
+        }
       }
     } catch (_) {
       if (mounted) setState(() => _placementLoaded = true);
