@@ -26,6 +26,7 @@ import '../sections/16_volunteers/volunteers_expanded_screen.dart';
 import '../my_chapters/my_chapters_screen.dart';
 import '../sheikhs/sheikhs_screen.dart';
 import '../quran_tools/khatmah_azkar_screen.dart';
+import '../student/student_placement_screen.dart';
 import 'add_chapter_screen.dart';
 import 'section_circles_screen.dart';
 import 'review_parts_screen.dart';
@@ -47,6 +48,8 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
   final ApiClient _apiClient = ApiClient();
+  Map<String, dynamic>? _primarySheikh;
+  bool _placementLoaded = false;
   final List<Map<String, dynamic>> _liveClasses = [];
 
   // الأقسام الافتراضية (تُحدّث وتُرتّب تلقائياً من السيرفر حسب الداش بورد)
@@ -239,8 +242,26 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
     super.initState();
     _loadServerCategories();
     _loadLiveClasses();
+    _loadPlacementStatus();
     UserChaptersService.instance.init();
     UserChaptersService.instance.changeNotifier.addListener(_onChaptersChanged);
+  }
+
+  Future<void> _loadPlacementStatus() async {
+    try {
+      final res = await _apiClient.getStudentPlacementStatus();
+      if (res.statusCode == 200 && res.data?['data'] is Map && mounted) {
+        final d = res.data['data'] as Map;
+        setState(() {
+          _primarySheikh = d['primary_sheikh'] is Map
+              ? Map<String, dynamic>.from(d['primary_sheikh'] as Map)
+              : null;
+          _placementLoaded = true;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _placementLoaded = true);
+    }
   }
 
   @override
@@ -546,6 +567,91 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
                   children: [
+                    // 0. بطاقة الشيخ الأساسي / تحديد المستوى
+                    if (_placementLoaded)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 14),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: _primarySheikh != null ? mintBg : Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: _primarySheikh != null ? primaryGreen : const Color(0xFFD6E4DA),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                color: _primarySheikh != null ? primaryGreen : mintBg,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                _primarySheikh != null ? Icons.verified_user_rounded : Icons.quiz_outlined,
+                                color: _primarySheikh != null ? Colors.white : primaryGreen,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _primarySheikh != null
+                                        ? 'شيخك الأساسي: ${_primarySheikh!['name']}'
+                                        : 'حدد مستواك واختر شيخك الأساسي',
+                                    style: const TextStyle(
+                                      fontFamily: 'Dubai',
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: inkColor,
+                                    ),
+                                  ),
+                                  Text(
+                                    _primarySheikh != null
+                                        ? '${_primarySheikh!['institution_name'] ?? 'مؤسسة إتقان الرئيسية'} • ${_primarySheikh!['specialization'] ?? ''}'
+                                        : 'أجب عن 3 أسئلة سريعة لنرشح لك الشيخ الأنسب لحفظك',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontFamily: 'Dubai',
+                                      fontSize: 11.5,
+                                      color: mutedColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: primaryGreen,
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                minimumSize: Size.zero,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                              onPressed: () async {
+                                final updated = await Navigator.of(context).push<bool>(
+                                  MaterialPageRoute(builder: (_) => const StudentPlacementScreen()),
+                                );
+                                if (updated == true) _loadPlacementStatus();
+                              },
+                              child: Text(
+                                _primarySheikh != null ? 'تغيير' : 'ابدأ الآن',
+                                style: const TextStyle(
+                                  fontFamily: 'Dubai',
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
                     // 1. وصول سريع (حلقاتي | الشيوخ | الأذان والقبلة)
                     const Text(
                       'وصول سريع',

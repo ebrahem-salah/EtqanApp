@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/network/api_client.dart';
 import '../../core/services/parent_children_service.dart';
 import '../../core/services/student_rating_service.dart';
 import '../../core/utils/app_feedback.dart';
 import '../../providers/auth_provider.dart';
+import '../student/student_home_screen.dart';
 import '../student/student_record_screen.dart';
 
 class ParentChildrenScreen extends StatefulWidget {
@@ -179,6 +182,122 @@ class _ParentChildrenScreenState extends State<ParentChildrenScreen> {
     }
   }
 
+  Future<void> _showCreateChildDialog() async {
+    final nameCtrl = TextEditingController();
+    final ageCtrl = TextEditingController(text: '9');
+    String gender = 'male';
+
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text(
+            'إنشاء حساب طفل جديد',
+            textAlign: TextAlign.right,
+            style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 16),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              const Text(
+                'للأطفال تحت 13 سنة بدون هاتف مستقل — يُدار الحساب بالكامل من حسابك.',
+                textAlign: TextAlign.right,
+                style: TextStyle(fontFamily: 'Dubai', fontSize: 12, color: Colors.black54),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: nameCtrl,
+                textAlign: TextAlign.right,
+                decoration: const InputDecoration(
+                  labelText: 'اسم الطفل / الابنة',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: ageCtrl,
+                keyboardType: TextInputType.number,
+                textAlign: TextAlign.right,
+                decoration: const InputDecoration(
+                  labelText: 'العمر (بالسنوات)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  ChoiceChip(
+                    label: const Text('أنثى', style: TextStyle(fontFamily: 'Dubai')),
+                    selected: gender == 'female',
+                    onSelected: (_) => setLocal(() => gender = 'female'),
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('ذكر', style: TextStyle(fontFamily: 'Dubai')),
+                    selected: gender == 'male',
+                    onSelected: (_) => setLocal(() => gender = 'male'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء', style: TextStyle(fontFamily: 'Dubai')),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF08623C)),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('إنشاء وربط', style: TextStyle(fontFamily: 'Dubai', color: Colors.white)),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (created != true) return;
+    final name = nameCtrl.text.trim();
+    final age = int.tryParse(ageCtrl.text.trim()) ?? 9;
+    if (name.isEmpty) return;
+
+    try {
+      await ApiClient().createChildByParent(name: name, age: age, gender: gender);
+      if (!mounted) return;
+      AppFeedback.showSuccess(context, 'تم إنشاء حساب "$name" وربطه بحسابك');
+      await _loadChildrenData();
+    } catch (e) {
+      if (mounted) AppFeedback.showError(context, 'إنشاء حساب الطفل', e);
+    }
+  }
+
+  Future<void> _switchToChildMode(LinkedChildItem child) async {
+    try {
+      final res = await ApiClient().switchChildAccount(child.studentId);
+      final token = res.data?['token']?.toString();
+      if (token == null || token.isEmpty) return;
+
+      final prefs = await SharedPreferences.getInstance();
+      final currentToken = prefs.getString('auth_token');
+      if (currentToken != null && currentToken.isNotEmpty) {
+        await prefs.setString('parent_backup_token', currentToken);
+      }
+      await prefs.setString('auth_token', token);
+      if (!mounted) return;
+      await Provider.of<AuthProvider>(context, listen: false).loginWithBiometricToken(token);
+      if (!mounted) return;
+      AppFeedback.showSuccess(context, 'أنت الآن في وضع الطالب: ${child.name}');
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const StudentHomeScreen()),
+        (route) => false,
+      );
+    } catch (e) {
+      if (mounted) AppFeedback.showError(context, 'التبديل لحساب الطفل', e);
+    }
+  }
+
   String? _extractNextHomework(StudentRatingSummary summary) {
     for (final r in summary.records) {
       final msg = (r['message'] ?? '').toString();
@@ -221,14 +340,32 @@ class _ParentChildrenScreenState extends State<ParentChildrenScreen> {
             ),
           ],
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          backgroundColor: const Color(0xFF00875A),
-          onPressed: _showAddChildDialog,
-          icon: const Icon(Icons.person_add_alt_1_rounded, color: Colors.white),
-          label: const Text(
-            'إضافة ابن بالكود',
-            style: TextStyle(fontFamily: 'Dubai', color: Colors.white, fontWeight: FontWeight.bold),
-          ),
+        floatingActionButton: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            FloatingActionButton.extended(
+              heroTag: 'create_child_fab',
+              backgroundColor: const Color(0xFF103525),
+              onPressed: _showCreateChildDialog,
+              icon: const Icon(Icons.child_care_rounded, color: Colors.white),
+              label: const Text(
+                'إنشاء حساب طفل جديد',
+                style: TextStyle(fontFamily: 'Dubai', color: Colors.white, fontWeight: FontWeight.bold),
+              ),
+            ),
+            const SizedBox(height: 10),
+            FloatingActionButton.extended(
+              heroTag: 'link_child_fab',
+              backgroundColor: const Color(0xFF00875A),
+              onPressed: _showAddChildDialog,
+              icon: const Icon(Icons.person_add_alt_1_rounded, color: Colors.white),
+              label: const Text(
+                'ربط ابن بالكود',
+                style: TextStyle(fontFamily: 'Dubai', color: Colors.white, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
         ),
         body: _isLoading
             ? const Center(child: CircularProgressIndicator(color: Color(0xFF00875A)))
@@ -458,27 +595,49 @@ class _ParentChildrenScreenState extends State<ParentChildrenScreen> {
                                     ),
                                   ],
                                   const SizedBox(height: 12),
-                                  ElevatedButton.icon(
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFF191919),
-                                      padding: const EdgeInsets.symmetric(vertical: 11),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                    ),
-                                    onPressed: () {
-                                      Navigator.of(context).push(
-                                        MaterialPageRoute(
-                                          builder: (_) => StudentRecordScreen(
-                                            studentId: child.studentId,
-                                            studentName: child.name,
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: ElevatedButton.icon(
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: const Color(0xFF191919),
+                                            padding: const EdgeInsets.symmetric(vertical: 11),
+                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                          ),
+                                          onPressed: () {
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                builder: (_) => StudentRecordScreen(
+                                                  studentId: child.studentId,
+                                                  studentName: child.name,
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                          icon: const Icon(Icons.menu_book_rounded, size: 17, color: Colors.white),
+                                          label: const Text(
+                                            'سجل الطالب 📖',
+                                            style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 12.5, color: Colors.white),
                                           ),
                                         ),
-                                      );
-                                    },
-                                    icon: const Icon(Icons.menu_book_rounded, size: 17, color: Colors.white),
-                                    label: const Text(
-                                      'فتح سجل الطالب الكامل 📖',
-                                      style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13, color: Colors.white),
-                                    ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: ElevatedButton.icon(
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: const Color(0xFF08623C),
+                                            padding: const EdgeInsets.symmetric(vertical: 11),
+                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                          ),
+                                          onPressed: () => _switchToChildMode(child),
+                                          icon: const Icon(Icons.swap_horiz_rounded, size: 17, color: Colors.white),
+                                          label: const Text(
+                                            'دخول كـ الطالب',
+                                            style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 12.5, color: Colors.white),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),

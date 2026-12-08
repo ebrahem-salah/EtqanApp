@@ -875,4 +875,58 @@ class ApiClient {
       'duration': durationSeconds,
     });
   }
+
+  // ================= 16. STUDENT PLACEMENT & PARENT CHILD ACCOUNTS =================
+
+  Future<Response> getStudentPlacementStatus() async {
+    return await dio.get('/student/placement-status');
+  }
+
+  Future<Response> matchSheikhsForStudent({
+    String? memorizedJuz,
+    int? institutionId,
+  }) async {
+    return await dio.get('/student/match-sheikhs', queryParameters: {
+      if (memorizedJuz != null && memorizedJuz.isNotEmpty) 'memorized_juz': memorizedJuz,
+      if (institutionId != null) 'institution_id': institutionId,
+    });
+  }
+
+  Future<Response> selectPrimarySheikh({
+    String? memorizedJuz,
+    String? learningGoal,
+    String? preferredTime,
+    int? institutionId,
+    int? primarySheikhId,
+  }) async {
+    return await dio.post('/student/select-sheikh', data: {
+      if (memorizedJuz != null) 'memorized_juz': memorizedJuz,
+      if (learningGoal != null) 'learning_goal': learningGoal,
+      if (preferredTime != null) 'preferred_time': preferredTime,
+      if (institutionId != null) 'institution_id': institutionId,
+      if (primarySheikhId != null) 'primary_sheikh_id': primarySheikhId,
+    });
+  }
+
+  Future<Response> createChildByParent({
+    required String name,
+    required int age,
+    required String gender,
+    int? institutionId,
+    String memorizedJuz = 'beginner',
+    String learningGoal = 'memorize',
+  }) async {
+    return await dio.post('/parent/children/create', data: {
+      'name': name,
+      'age': age,
+      'gender': gender,
+      if (institutionId != null) 'institution_id': institutionId,
+      'memorized_juz': memorizedJuz,
+      'learning_goal': learningGoal,
+    });
+  }
+
+  Future<Response> switchChildAccount(int studentUserId) async {
+    return await dio.post('/parent/children/$studentUserId/switch-token');
+  }
 }
