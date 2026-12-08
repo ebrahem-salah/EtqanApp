@@ -169,8 +169,11 @@ class _SectionCirclesScreenState extends State<SectionCirclesScreen> {
         }
       } catch (e) {
         final msg = AppFeedback.formatError(e);
-        if (!msg.contains('منضم') && !msg.contains('already') && mounted) {
-          AppFeedback.showError(context, 'الانضمام للحلقة', e);
+        if (!msg.contains('منضم') && !msg.contains('already')) {
+          if (mounted) {
+            AppFeedback.showError(context, 'الانضمام للحلقة', e);
+          }
+          return;
         }
       }
     }
