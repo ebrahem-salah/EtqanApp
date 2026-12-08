@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/network/api_client.dart';
 import '../../core/constants/app_assets.dart';
 import '../../core/constants/app_config.dart';
 import '../../core/constants/country_codes.dart';
@@ -51,16 +54,41 @@ class StudentHomeScreen extends StatefulWidget {
 class _StudentHomeScreenState extends State<StudentHomeScreen> {
   int _selectedTabIndex = 0;
   int _tabRefreshTick = 0;
+  int _unreadChatsCount = 0;
+  Timer? _unreadTimer;
 
   bool _genderAgePromptShown = false;
 
   @override
   void initState() {
     super.initState();
+    _loadUnreadChatsCount();
+    _unreadTimer = Timer.periodic(const Duration(seconds: 25), (_) => _loadUnreadChatsCount());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkParentAlerts();
       _checkMandatoryGenderAndAge();
     });
+  }
+
+  @override
+  void dispose() {
+    _unreadTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadUnreadChatsCount() async {
+    try {
+      final res = await ApiClient().getDirectChatThreads();
+      if (res.statusCode == 200 && res.data?['data'] is List && mounted) {
+        int total = 0;
+        for (final t in (res.data['data'] as List)) {
+          if (t is Map) {
+            total += int.tryParse('${t['unread_count'] ?? 0}') ?? 0;
+          }
+        }
+        setState(() => _unreadChatsCount = total);
+      }
+    } catch (_) {}
   }
 
   Future<void> _checkMandatoryGenderAndAge() async {
@@ -267,7 +295,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
     final List<Widget> screens = [
       ReelsHomeScreen(isActive: _selectedTabIndex == 0),
       ChaptersScreen(refreshTick: _tabRefreshTick),
-      const SheikhsScreen(),
+      const DirectChatsListScreen(),
       isParent
           ? const ParentChildrenScreen()
           : (isInstitution
@@ -326,9 +354,51 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
             label: 'الأقسام والحلقات',
           ),
           BottomNavigationBarItem(
-            icon: SvgPicture.asset(AppAssets.sheikhs, width: 22, height: 22, colorFilter: ColorFilter.mode(Colors.grey.shade500, BlendMode.srcIn)),
-            activeIcon: SvgPicture.asset(AppAssets.sheikhs, width: 22, height: 22, colorFilter: const ColorFilter.mode(AppColors.primary, BlendMode.srcIn)),
-            label: 'الشيوخ',
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(Icons.chat_bubble_outline_rounded, size: 22, color: Colors.grey.shade500),
+                if (_unreadChatsCount > 0)
+                  Positioned(
+                    top: -5,
+                    left: -8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      decoration: const BoxDecoration(
+                        color: Colors.redAccent,
+                        borderRadius: BorderRadius.all(Radius.circular(10)),
+                      ),
+                      child: Text(
+                        _unreadChatsCount > 99 ? '99+' : '$_unreadChatsCount',
+                        style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            activeIcon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Icon(Icons.chat_bubble_rounded, size: 22, color: AppColors.primary),
+                if (_unreadChatsCount > 0)
+                  Positioned(
+                    top: -5,
+                    left: -8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      decoration: const BoxDecoration(
+                        color: Colors.redAccent,
+                        borderRadius: BorderRadius.all(Radius.circular(10)),
+                      ),
+                      child: Text(
+                        _unreadChatsCount > 99 ? '99+' : '$_unreadChatsCount',
+                        style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            label: 'المحادثات',
           ),
           BottomNavigationBarItem(
             icon: SvgPicture.asset(AppAssets.myChapters, width: 22, height: 22, colorFilter: ColorFilter.mode(Colors.grey.shade500, BlendMode.srcIn)),
@@ -403,6 +473,53 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                     ),
                   ],
                 ),
+              ),
+
+              // Return to Parent Mode banner (when parent switched to child account)
+              FutureBuilder<String?>(
+                future: SharedPreferences.getInstance().then((p) => p.getString('parent_backup_token')),
+                builder: (ctx, snap) {
+                  final backupToken = snap.data;
+                  if (backupToken == null || backupToken.isEmpty) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () async {
+                        final prefs = await SharedPreferences.getInstance();
+                        await prefs.setString('auth_token', backupToken);
+                        await prefs.remove('parent_backup_token');
+                        if (!context.mounted) return;
+                        await Provider.of<AuthProvider>(context, listen: false).loginWithBiometricToken(backupToken);
+                        if (!context.mounted) return;
+                        Navigator.of(context).pushAndRemoveUntil(
+                          MaterialPageRoute(builder: (_) => const StudentHomeScreen()),
+                          (route) => false,
+                        );
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF103525),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: const Row(
+                          children: [
+                            Icon(Icons.swap_horiz_rounded, color: Colors.white),
+                            SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'العودة إلى حساب ولي الأمر 👨‍👧‍👦',
+                                style: TextStyle(fontFamily: 'Dubai', color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13.5),
+                              ),
+                            ),
+                            Icon(Icons.arrow_forward_ios_rounded, color: Colors.white70, size: 15),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
 
               // Modern Profile Identity Card

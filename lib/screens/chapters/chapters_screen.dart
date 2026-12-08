@@ -24,7 +24,7 @@ import '../sections/14_muslim_woman/muslim_woman_screen.dart';
 import '../sections/15_imams/imams_hub_screen.dart';
 import '../sections/16_volunteers/volunteers_expanded_screen.dart';
 import '../my_chapters/my_chapters_screen.dart';
-import '../sheikhs/sheikhs_screen.dart';
+import '../chat/direct_chats_list_screen.dart';
 import '../quran_tools/khatmah_azkar_screen.dart';
 import '../student/student_placement_screen.dart';
 import 'add_chapter_screen.dart';
@@ -50,6 +50,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
   final ApiClient _apiClient = ApiClient();
   Map<String, dynamic>? _primarySheikh;
   bool _placementLoaded = false;
+  int _unreadChatsCount = 0;
   final List<Map<String, dynamic>> _liveClasses = [];
 
   // الأقسام الافتراضية (تُحدّث وتُرتّب تلقائياً من السيرفر حسب الداش بورد)
@@ -243,6 +244,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
     _loadServerCategories();
     _loadLiveClasses();
     _loadPlacementStatus();
+    _loadUnreadChatsCount();
     UserChaptersService.instance.init();
     UserChaptersService.instance.changeNotifier.addListener(_onChaptersChanged);
   }
@@ -262,6 +264,21 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
     } catch (_) {
       if (mounted) setState(() => _placementLoaded = true);
     }
+  }
+
+  Future<void> _loadUnreadChatsCount() async {
+    try {
+      final res = await _apiClient.getDirectChatThreads();
+      if (res.statusCode == 200 && res.data?['data'] is List && mounted) {
+        int total = 0;
+        for (final t in (res.data['data'] as List)) {
+          if (t is Map) {
+            total += int.tryParse('${t['unread_count'] ?? 0}') ?? 0;
+          }
+        }
+        setState(() => _unreadChatsCount = total);
+      }
+    } catch (_) {}
   }
 
   @override
@@ -674,11 +691,12 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                         ),
                         const SizedBox(width: 8),
                         _buildQuickCard(
-                          title: 'الشيوخ',
-                          icon: Icons.people_outline_rounded,
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute(builder: (_) => const SheikhsScreen()),
-                          ),
+                          title: 'المحادثات',
+                          icon: Icons.chat_bubble_outline_rounded,
+                          badgeCount: _unreadChatsCount,
+                          onTap: () => Navigator.of(context)
+                              .push(MaterialPageRoute(builder: (_) => const DirectChatsListScreen()))
+                              .then((_) => _loadUnreadChatsCount()),
                         ),
                         const SizedBox(width: 8),
                         _buildQuickCard(
@@ -864,6 +882,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
     required String title,
     required IconData icon,
     required VoidCallback onTap,
+    int badgeCount = 0,
   }) {
     return Expanded(
       child: InkWell(
@@ -878,14 +897,36 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
           ),
           child: Column(
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE9F4ED),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, color: const Color(0xFF08623C), size: 20),
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE9F4ED),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(icon, color: const Color(0xFF08623C), size: 20),
+                  ),
+                  if (badgeCount > 0)
+                    Positioned(
+                      top: -5,
+                      left: -6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                        decoration: const BoxDecoration(
+                          color: Colors.redAccent,
+                          shape: BoxShape.rectangle,
+                          borderRadius: BorderRadius.all(Radius.circular(10)),
+                        ),
+                        child: Text(
+                          badgeCount > 99 ? '99+' : '$badgeCount',
+                          style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(height: 6),
               Text(

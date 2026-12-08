@@ -546,28 +546,43 @@ class _RegisterScreenState extends State<RegisterScreen> {
               ),
               const SizedBox(height: 12),
 
-              // Role Selector: دارس / شيخ / مؤسسة
-              Row(
+              // Role Selector: دارس / ولي أمر / شيخ / مؤسسة (2x2 Grid)
+              Column(
                 children: [
-                  _buildRoleCard(
-                    value: 'student',
-                    title: _selectedGender == 'female' ? 'دارسة' : 'دارس',
-                    subtitle: 'حفظ ومراجعة',
-                    icon: Icons.school_rounded,
+                  Row(
+                    children: [
+                      _buildRoleCard(
+                        value: 'student',
+                        title: _selectedGender == 'female' ? 'دارسة' : 'دارس / طالب',
+                        subtitle: 'حفظ ومراجعة',
+                        icon: Icons.school_rounded,
+                      ),
+                      const SizedBox(width: 8),
+                      _buildRoleCard(
+                        value: 'parent',
+                        title: _selectedGender == 'female' ? 'ولية أمر' : 'ولي أمر',
+                        subtitle: 'متابعة وإضافة الأبناء',
+                        icon: Icons.family_restroom_rounded,
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  _buildRoleCard(
-                    value: 'sheikh',
-                    title: _selectedGender == 'female' ? 'معلمة' : 'شيخ',
-                    subtitle: 'إدارة الحلقات',
-                    icon: Icons.menu_book_rounded,
-                  ),
-                  const SizedBox(width: 8),
-                  _buildRoleCard(
-                    value: 'institution',
-                    title: 'مؤسسة',
-                    subtitle: 'مقرأة أو جمعية',
-                    icon: Icons.business_rounded,
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      _buildRoleCard(
+                        value: 'sheikh',
+                        title: _selectedGender == 'female' ? 'معلمة' : 'شيخ / معلم',
+                        subtitle: 'إدارة الحلقات',
+                        icon: Icons.menu_book_rounded,
+                      ),
+                      const SizedBox(width: 8),
+                      _buildRoleCard(
+                        value: 'institution',
+                        title: 'مؤسسة',
+                        subtitle: 'مقرأة أو جمعية',
+                        icon: Icons.business_rounded,
+                      ),
+                    ],
                   ),
                 ],
               ),
