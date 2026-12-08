@@ -44,6 +44,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _agreeToTerms = true;
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
+  int _currentStep = 0;
 
   @override
   void initState() {
@@ -378,54 +379,127 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFFCFBE8), // Exact background from Figma
-      body: SafeArea(
-        child: SingleChildScrollView(
+    const deepGreen = Color(0xFF103525);
+    const primaryGreen = Color(0xFF08623C);
+    const warmPaper = Color(0xFFFBFAF5);
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: warmPaper,
+        body: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Top Simple Back Bar (No Banner Image)
-              Padding(
-                padding: const EdgeInsets.only(top: 8.0, right: 12.0, left: 12.0),
-                child: Align(
-                  alignment: AlignmentDirectional.topStart,
-                  child: IconButton(
-                    icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF1E2822)),
-                    onPressed: () => Navigator.of(context).pop(),
+              // Modern Deep Green Hero Header with Arch & Emblem
+              Container(
+                width: double.infinity,
+                decoration: const BoxDecoration(
+                  color: deepGreen,
+                  borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
+                ),
+                child: SafeArea(
+                  bottom: false,
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        left: -10,
+                        bottom: -45,
+                        child: Container(
+                          width: 170,
+                          height: 150,
+                          decoration: BoxDecoration(
+                            borderRadius: const BorderRadius.vertical(top: Radius.circular(90)),
+                            border: Border.all(color: const Color(0xFFB4D6BD).withValues(alpha: 0.22)),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                GestureDetector(
+                                  onTap: () {
+                                    if (_currentStep > 0) {
+                                      setState(() => _currentStep--);
+                                    } else {
+                                      Navigator.of(context).pop();
+                                    }
+                                  },
+                                  child: Container(
+                                    width: 42,
+                                    height: 42,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF214B38),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(color: const Color(0xFFBDD5C4).withValues(alpha: 0.32)),
+                                    ),
+                                    child: const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white, size: 18),
+                                  ),
+                                ),
+                                const Spacer(),
+                                Container(
+                                  width: 44,
+                                  height: 55,
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFFFFFEF9),
+                                    borderRadius: BorderRadius.only(
+                                      topLeft: Radius.circular(24),
+                                      topRight: Radius.circular(24),
+                                      bottomLeft: Radius.circular(8),
+                                      bottomRight: Radius.circular(8),
+                                    ),
+                                  ),
+                                  child: Image.asset(
+                                    'assets/logo/etqan_launcher_icon.png',
+                                    fit: BoxFit.contain,
+                                    errorBuilder: (_, __, ___) => Image.asset(AppAssets.logo, fit: BoxFit.contain),
+                                  ),
+                                ),
+                                const Spacer(),
+                                const SizedBox(width: 42),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            const Text(
+                              'إنشاء حساب جديد',
+                              style: TextStyle(
+                                fontFamily: 'Dubai',
+                                fontSize: 22,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            const Text(
+                              'أكمل بياناتك في 3 خطوات بسيطة',
+                              style: TextStyle(
+                                fontFamily: 'Dubai',
+                                fontSize: 12.5,
+                                color: Color(0xFFC4D9CB),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
 
-              // Form fields with comfortable horizontal padding
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8.0),
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Title: تسجيل جديد
-                    const Text(
-                      'تسجيل جديد',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: 'Dubai',
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF1E2822),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
+                    // 3-Step Progress Panel
+                    _buildStepProgressPanel(primaryGreen),
+                    const SizedBox(height: 16),
 
-              // Subtitle: قم بإنشاء حساب جديد
-              const Text(
-                'قم بإنشاء حساب جديد',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: Colors.black54,
-                ),
-              ),
-              const SizedBox(height: 14),
+                    if (_currentStep == 0) ...[
 
               // Gender Selector: ذكر / أنثى
               Container(
@@ -601,12 +675,29 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
               ],
               const SizedBox(height: 16),
+              SizedBox(
+                height: 48,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: primaryGreen,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                    elevation: 0,
+                  ),
+                  onPressed: () => setState(() => _currentStep = 1),
+                  child: const Text(
+                    'التالي: البيانات الشخصية',
+                    style: TextStyle(fontFamily: 'Dubai', fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
+                  ),
+                ),
+              ),
+              ],
+              if (_currentStep == 1) ...[
 
               // Field 1: الاسم
               _buildFigmaField(
                 label: 'الاسم',
                 controller: _nameController,
-                hint: 'Mohmed Ahmed',
+                hint: 'أدخل اسمك الكامل',
               ),
               const SizedBox(height: 12),
 
@@ -731,10 +822,49 @@ class _RegisterScreenState extends State<RegisterScreen> {
               _buildFigmaField(
                 label: 'البريد الالكتروني',
                 controller: _emailController,
-                hint: 'username@mail.com',
+                hint: 'example@mail.com',
                 keyboardType: TextInputType.emailAddress,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: Color(0xFFC2D7C9)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                        ),
+                        onPressed: () => setState(() => _currentStep = 0),
+                        child: const Text('السابق',
+                            style: TextStyle(fontFamily: 'Dubai', fontSize: 14, fontWeight: FontWeight.bold, color: primaryGreen)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: SizedBox(
+                      height: 48,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: primaryGreen,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                          elevation: 0,
+                        ),
+                        onPressed: () => setState(() => _currentStep = 2),
+                        child: const Text(
+                          'التالي: كلمة المرور والتأكيد',
+                          style: TextStyle(fontFamily: 'Dubai', fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              ],
+              if (_currentStep == 2) ...[
 
               // Field 4: كلمة المرور
               _buildFigmaPasswordField(
@@ -803,27 +933,50 @@ class _RegisterScreenState extends State<RegisterScreen> {
               ),
               const SizedBox(height: 16),
 
-              // Button: تسجيل (Black Button matching Figma)
-              SizedBox(
-                height: 52,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF191919),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    elevation: 0,
-                  ),
-                  onPressed: _handleRegister,
-                  child: const Text(
-                    'تسجيل',
-                    style: TextStyle(
-                      fontFamily: 'Dubai',
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
+              // Button: تسجيل
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: Color(0xFFC2D7C9)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                        ),
+                        onPressed: () => setState(() => _currentStep = 1),
+                        child: const Text('السابق',
+                            style: TextStyle(fontFamily: 'Dubai', fontSize: 14, fontWeight: FontWeight.bold, color: primaryGreen)),
+                      ),
                     ),
                   ),
-                ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: SizedBox(
+                      height: 48,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: primaryGreen,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                          elevation: 0,
+                        ),
+                        onPressed: _handleRegister,
+                        child: const Text(
+                          'إنشاء الحساب',
+                          style: TextStyle(
+                            fontFamily: 'Dubai',
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
+              ],
               const SizedBox(height: 18),
 
               // Divider: أو من خلال
@@ -922,6 +1075,104 @@ class _RegisterScreenState extends State<RegisterScreen> {
   ),
 ),
 );
+  }
+
+  Widget _buildStepProgressPanel(Color primaryGreen) {
+    final steps = ['نوع الحساب', 'البيانات', 'التأكيد'];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFD6E4DA)),
+      ),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'مراحل التسجيل',
+                style: TextStyle(fontFamily: 'Dubai', fontSize: 13.5, fontWeight: FontWeight.bold, color: Color(0xFF182921)),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEAF4EC),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  'خطوة ${_currentStep + 1} من 3',
+                  style: TextStyle(fontFamily: 'Dubai', fontSize: 11.5, fontWeight: FontWeight.bold, color: primaryGreen),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: List.generate(steps.length, (i) {
+              final isCurrent = i == _currentStep;
+              final isDone = i < _currentStep;
+              return Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => _currentStep = i),
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+                    decoration: BoxDecoration(
+                      color: isCurrent
+                          ? const Color(0xFFEDF7EF)
+                          : (isDone ? const Color(0xFFE3F2E8) : const Color(0xFFF6F8F6)),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isCurrent ? primaryGreen : (isDone ? const Color(0xFFBFDCC9) : const Color(0xFFD7E4D9)),
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 26,
+                          height: 26,
+                          decoration: BoxDecoration(
+                            color: isCurrent ? primaryGreen : (isDone ? const Color(0xFFE3F2E8) : const Color(0xFFEDF2ED)),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: isCurrent ? primaryGreen : const Color(0xFFBFDCC9)),
+                          ),
+                          alignment: Alignment.center,
+                          child: isDone
+                              ? Icon(Icons.check, size: 15, color: primaryGreen)
+                              : Text(
+                                  '${i + 1}',
+                                  style: TextStyle(
+                                    fontFamily: 'Dubai',
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: isCurrent ? Colors.white : const Color(0xFF46604F),
+                                  ),
+                                ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          steps[i],
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'Dubai',
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.bold,
+                            color: isCurrent || isDone ? primaryGreen : const Color(0xFF4C6254),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildGenderCard({

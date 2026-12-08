@@ -2,7 +2,7 @@ name: Build Etqan Android & iOS (تجميع تطبيق إتقان لمتجري �
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, modern-ui ]
   workflow_dispatch:
 
 permissions:
