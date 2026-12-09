@@ -124,7 +124,21 @@ class ParentChildrenService {
     return null;
   }
 
-  /// إطلاق إشعار محلي لولي الأمر عند رصد غياب جديد أو عدم تسميع للطفل
+  /// حساب عدد حالات الغياب المتتالية الأحدث للطالب
+  int countConsecutiveAbsences(StudentRatingSummary summary) {
+    int count = 0;
+    for (final rec in summary.records) {
+      final status = (rec['attendance_status'] ?? '').toString().toLowerCase();
+      if (status == 'absent') {
+        count++;
+      } else if (status == 'present') {
+        break;
+      }
+    }
+    return count;
+  }
+
+  /// إطلاق إشعار محلي لولي الأمر عند رصد غياب جديد أو غياب متكرر أو عدم تسميع للطفل
   Future<bool> checkAndNotifyNewAlert({
     required int parentUserId,
     required LinkedChildItem child,
@@ -143,10 +157,15 @@ class ParentChildrenService {
 
     await prefs.setString(seenKey, alertKey);
     final status = alert['attendance_status']?.toString() ?? '';
+    final consecutiveAbsences = countConsecutiveAbsences(summary);
     final String title = status == 'absent'
-        ? '🚨 تنبيه غياب: ${child.name}'
+        ? (consecutiveAbsences >= 2
+            ? '🚨 تنبيه غياب متكرر ($consecutiveAbsences حصص): ${child.name}'
+            : '🚨 تنبيه غياب: ${child.name}')
         : '⚠️ تنبيه عدم تسميع: ${child.name}';
-    final String body = (alert['message'] ?? 'يرجى متابعة حضور الابن في الحلقة').toString();
+    final String body = consecutiveAbsences >= 2
+        ? 'تغيّب ${child.name} عن $consecutiveAbsences حصص متتالية — يرجى المتابعة مع الشيخ.'
+        : (alert['message'] ?? 'يرجى متابعة حضور الابن في الحلقة').toString();
 
     await NotificationService().showInstantNotification(
       id: 7000 + child.studentId,

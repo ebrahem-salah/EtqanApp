@@ -21,6 +21,8 @@ import '../competitions/competitions_screen.dart';
 import '../library/library_screen.dart';
 import '../radios/quran_radios_screen.dart';
 import '../quran_tools/khatmah_azkar_screen.dart';
+import '../quran_tools/quran_progress_map_screen.dart';
+import '../quran_tools/quran_muhaffiz_screen.dart';
 import '../sheikh_dashboard/sheikh_dashboard_screen.dart';
 import 'my_videos_screen.dart';
 import '../profile/edit_profile_screen.dart';
@@ -891,6 +893,24 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                             icon: Icons.assignment_ind_outlined,
                             onTap: () => Navigator.of(context).push(
                               MaterialPageRoute(builder: (_) => const StudentRecordScreen()),
+                            ),
+                          ),
+                          const Divider(height: 1, color: Color(0xFFEBF1EC)),
+                          _buildModernProfileRow(
+                            title: 'خريطة الـ 30 جزءاً والأوسمة',
+                            subtitle: 'متابعة التقدم نحو الختمة والمراجعة الذكية',
+                            icon: Icons.map_outlined,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const QuranProgressMapScreen()),
+                            ),
+                          ),
+                          const Divider(height: 1, color: Color(0xFFEBF1EC)),
+                          _buildModernProfileRow(
+                            title: 'المُحفّظ بالتكرار (قبل الحلقة)',
+                            subtitle: 'سماع وتكرار الآيات وملاحظات التسميع',
+                            icon: Icons.repeat_one_rounded,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const QuranMuhaffizScreen()),
                             ),
                           ),
                           const Divider(height: 1, color: Color(0xFFEBF1EC)),

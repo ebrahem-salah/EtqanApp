@@ -126,6 +126,9 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
   String _evalNextHomework = '';
   bool _isSavingEval = false;
   int _studentTurnSeconds = 0;
+  bool _isSilentSupervisor = false;
+  String? _queueCurrentSpeakerName;
+  List<int> _queueWaitingUserIds = [];
 
   // صلاحيات الغرفة والمصحف والكتب ومنع الغش (بيد الشيخ)
   bool _allowStudentsMushaf = false;
@@ -240,6 +243,12 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
     _zegoUserId = _currentUserId != null
         ? 'user_$_currentUserId'
         : 'guest_${DateTime.now().millisecondsSinceEpoch % 100000}';
+    final bool isSupOrInst = user?.role == UserRole.supervisor || user?.role == UserRole.institution;
+    if (!widget.isSheikh && isSupOrInst) {
+      _isSilentSupervisor = true;
+      _isMicMuted = true;
+      _isCameraOn = false;
+    }
   }
 
   Future<void> _joinAndLoadRoomData() async {
@@ -252,7 +261,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
       }
       return;
     }
-    if (!widget.isSheikh) {
+    if (!widget.isSheikh && !_isSilentSupervisor) {
       try {
         await _apiClient.joinClass(widget.classRoomId!);
       } catch (e) {
@@ -848,6 +857,17 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
         }
         break;
 
+      case 'queue_update':
+        final rawIds = (cmd['waiting_ids'] as List?) ?? [];
+        setState(() {
+          _queueCurrentSpeakerName = cmd['current_name']?.toString();
+          _queueWaitingUserIds = rawIds
+              .map((e) => int.tryParse('$e') ?? 0)
+              .where((id) => id > 0)
+              .toList();
+        });
+        break;
+
       case 'mushaf_lock':
         final bool allowed = cmd['allowed'] == true;
         final int surah = int.tryParse('${cmd['surah'] ?? _syncedMushafSurah}') ?? _syncedMushafSurah;
@@ -1091,6 +1111,53 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
       'target_user_id': uid,
       'approved': true,
     });
+  }
+
+  void _callNextStudentInQueue() {
+    final participants = _getMergedParticipantsList();
+    if (participants.isEmpty) {
+      AppFeedback.showError(context, 'طابور التسميع', 'لا يوجد طلاب في الغرفة حالياً');
+      return;
+    }
+
+    final raisedList = participants.where((p) => p['handRaised'] == true).toList();
+    final unevaluatedOnline = participants
+        .where((p) => p['isOnline'] == true && p['evaluation'] == null && p['student_id'] != _activeEvalStudentId)
+        .toList();
+    final fallbackOnline = participants
+        .where((p) => p['student_id'] != _activeEvalStudentId)
+        .toList();
+
+    final candidates = raisedList.isNotEmpty
+        ? raisedList
+        : (unevaluatedOnline.isNotEmpty ? unevaluatedOnline : fallbackOnline);
+
+    if (candidates.isEmpty) {
+      AppFeedback.showSuccess(context, 'تم الانتهاء من جميع الطلاب في الطابور');
+      return;
+    }
+
+    final nextStudent = candidates.first;
+    final nextUid = nextStudent['user_id'] as int? ?? nextStudent['student_id'] as int?;
+    final waitingIds = candidates
+        .skip(1)
+        .map((p) => p['user_id'] as int? ?? p['student_id'] as int? ?? 0)
+        .where((id) => id > 0)
+        .toList();
+
+    _muteAllStudents();
+    _startEvaluatingStudent(nextStudent);
+    setState(() {
+      _queueCurrentSpeakerName = nextStudent['name']?.toString();
+      _queueWaitingUserIds = waitingIds;
+    });
+    _sendRoomCommand({
+      'cmd': 'queue_update',
+      'current_uid': nextUid,
+      'current_name': nextStudent['name']?.toString() ?? 'طالب',
+      'waiting_ids': waitingIds,
+    });
+    AppFeedback.showSuccess(context, '🎙️ الدور الآن للطالب: ${nextStudent['name'] ?? 'طالب'}');
   }
 
   Future<void> _showEvalNoteDialog() async {
@@ -1431,6 +1498,18 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                               style: TextStyle(fontFamily: 'Dubai', fontSize: 11, fontWeight: FontWeight.bold),
                             ),
                             onPressed: _muteAllStudents,
+                          ),
+                          ActionChip(
+                            avatar: const Icon(Icons.skip_next_rounded, size: 16, color: Colors.white),
+                            backgroundColor: const Color(0xFF00875A),
+                            label: const Text(
+                              'الطالب التالي 🎙️',
+                              style: TextStyle(fontFamily: 'Dubai', fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
+                            ),
+                            onPressed: () {
+                              _callNextStudentInQueue();
+                              setSheetState(() {});
+                            },
                           ),
                         ],
                       ),
@@ -3472,6 +3551,35 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                   ),
                 ),
               ),
+              if (_isSilentSupervisor)
+                Container(
+                  margin: const EdgeInsets.only(right: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF103525),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Text(
+                    'وضع الإشراف (مستمع صامت)',
+                    style: TextStyle(fontFamily: 'Dubai', fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold),
+                  ),
+                )
+              else if (_queueCurrentSpeakerName != null || (_currentUserId != null && _queueWaitingUserIds.contains(_currentUserId)))
+                Container(
+                  margin: const EdgeInsets.only(right: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.shade100,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.amber.shade600),
+                  ),
+                  child: Text(
+                    (_currentUserId != null && _queueWaitingUserIds.contains(_currentUserId))
+                        ? 'دورك في الطابور: #${_queueWaitingUserIds.indexOf(_currentUserId!) + 1}'
+                        : 'يُسمّع الآن: ${_queueCurrentSpeakerName ?? ''}',
+                    style: const TextStyle(fontFamily: 'Dubai', fontSize: 10, color: Color(0xFF78350F), fontWeight: FontWeight.bold),
+                  ),
+                ),
             ],
           ),
         ),
