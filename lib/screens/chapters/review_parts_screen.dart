@@ -46,8 +46,8 @@ class _ReviewPartsScreenState extends State<ReviewPartsScreen> {
       : 'تحزيب الصحابة السبعي (فمي بشوق)';
 
   String get _bannerSubtitle => widget.mode == ReviewDivisionMode.thirtyJuz
-      ? 'اضغط على أي جزء للدخول الفوري إلى الحلقة النشطة أو تشغيل حلقة جديدة تلقائياً.'
-      : 'قسمة السلف لختم القرآن في 7 أيام • اضغط على الحزب لتشغيل أو دخول الحلقة فوراً.';
+      ? 'اضغط على أي جزء للدخول الفوري أو فتح حلقة مراجعة مجانية للجميع (بدون تسجيل أو بث مباشر).'
+      : 'قسمة السلف لختم القرآن في 7 أيام • حلقة مجانية للجميع (بدون تسجيل أو بث مباشر).';
 
   @override
   void initState() {
@@ -218,6 +218,7 @@ class _ReviewPartsScreenState extends State<ReviewPartsScreen> {
           circleTitle: title,
           isSheikh: isHostOrSheikh,
           autoStartCall: true,
+          isRecorded: false,
           classRoomId: classId,
           sheikhName: sheikhName,
           subscribersCount: studentsCount,
@@ -270,6 +271,7 @@ class _ReviewPartsScreenState extends State<ReviewPartsScreen> {
           circleTitle: roomTitle,
           isSheikh: true,
           autoStartCall: true,
+          isRecorded: false,
           classRoomId: createdClassId,
           sheikhName: userName,
           subscribersCount: 1,

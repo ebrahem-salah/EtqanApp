@@ -31,6 +31,46 @@ class _AddChapterScreenState extends State<AddChapterScreen> {
   final _customRtmpCtrl = TextEditingController();
   bool _isSubmitting = false;
 
+  int? _selectedHifzJuz;
+  String? _selectedHifzSurah;
+  String _lastAutoHifzTitle = '';
+
+  static const List<String> _quranSurahNames = [
+    'الفاتحة', 'البقرة', 'آل عمران', 'النساء', 'المائدة', 'الأنعام', 'الأعراف', 'الأنفال',
+    'التوبة', 'يونس', 'هود', 'يوسف', 'الرعد', 'إبراهيم', 'الحجر', 'النحل',
+    'الإسراء', 'الكهف', 'مريم', 'طه', 'الأنبياء', 'الحج', 'المؤمنون', 'النور',
+    'الفرقان', 'الشعراء', 'النمل', 'القصص', 'العنكبوت', 'الروم', 'لقمان', 'السجدة',
+    'الأحزاب', 'سبأ', 'فاطر', 'يس', 'الصافات', 'ص', 'الزمر', 'غافر',
+    'فصلت', 'الشورى', 'الزخرف', 'الدخان', 'الجاثية', 'الأحقاف', 'محمد', 'الفتح',
+    'الحجرات', 'ق', 'الذاريات', 'الطور', 'النجم', 'القمر', 'الرحمن', 'الواقعة',
+    'الحديد', 'المجادلة', 'الحشر', 'الممتحنة', 'الصف', 'الجمعة', 'المنافقون', 'التغابن',
+    'الطلاق', 'التحريم', 'الملك', 'القلم', 'الحاقة', 'المعارج', 'نوح', 'الجن',
+    'المزمل', 'المدثر', 'القيامة', 'الإنسان', 'المرسلات', 'النبأ', 'النازعات', 'عبس',
+    'التكوير', 'الانفطار', 'المطففين', 'الانشقاق', 'البروج', 'الطارق', 'الأعلى', 'الغاشية',
+    'الفجر', 'البلد', 'الشمس', 'الليل', 'الضحى', 'الشرح', 'التين', 'العلق',
+    'القدر', 'البينة', 'الزلزلة', 'العاديات', 'القارعة', 'التكاثر', 'العصر', 'الهمزة',
+    'الفيل', 'قريش', 'الماعون', 'الكوثر', 'الكافرون', 'النصر', 'المسد', 'الإخلاص',
+    'الفلق', 'الناس',
+  ];
+
+  bool get _isHifzSubCategory => (_selectedSubCategory ?? '').contains('الحفظ');
+
+  void _applyHifzAutoTitle() {
+    if (!_isHifzSubCategory) return;
+    final current = _nameController.text.trim();
+    if (current.isNotEmpty && current != _lastAutoHifzTitle) return;
+
+    final base = (_selectedSubCategory ?? 'حلقة حفظ').replaceAll('(', '').replaceAll(')', '').trim();
+    final parts = <String>[base];
+    if (_selectedHifzJuz != null) parts.add('الجزء $_selectedHifzJuz');
+    if (_selectedHifzSurah != null && _selectedHifzSurah!.isNotEmpty) {
+      parts.add('سورة $_selectedHifzSurah');
+    }
+    final nextTitle = parts.join(' — ');
+    _lastAutoHifzTitle = nextTitle;
+    _nameController.text = nextTitle;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -470,6 +510,70 @@ class _AddChapterScreenState extends State<AddChapterScreen> {
                       onChanged: (val) {
                         setState(() {
                           _selectedSubCategory = val;
+                          _applyHifzAutoTitle();
+                        });
+                      },
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
+
+              // 4.5 تحديد الجزء والسورة لحلقات الحفظ (الصغار / الكبار)
+              if (_isHifzSubCategory) ...[
+                _buildFormContainer(
+                  title: 'الجزء المستهدف في الحفظ (اختياري)',
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<int?>(
+                      isExpanded: true,
+                      value: _selectedHifzJuz,
+                      icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Color(0xFF00875A)),
+                      items: [
+                        const DropdownMenuItem<int?>(
+                          value: null,
+                          child: Text('حفظ حر / حسب مستوى كل طالب', style: TextStyle(fontFamily: 'Dubai', fontSize: 13)),
+                        ),
+                        ...List.generate(
+                          30,
+                          (i) => DropdownMenuItem<int?>(
+                            value: i + 1,
+                            child: Text('الجزء ${i + 1}', style: const TextStyle(fontFamily: 'Dubai', fontSize: 13)),
+                          ),
+                        ),
+                      ],
+                      onChanged: (val) {
+                        setState(() {
+                          _selectedHifzJuz = val;
+                          _applyHifzAutoTitle();
+                        });
+                      },
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                _buildFormContainer(
+                  title: 'السورة المستهدفة (اختياري)',
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String?>(
+                      isExpanded: true,
+                      value: _selectedHifzSurah,
+                      icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Color(0xFF00875A)),
+                      items: [
+                        const DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text('كل سور الجزء / غير محدد', style: TextStyle(fontFamily: 'Dubai', fontSize: 13)),
+                        ),
+                        ..._quranSurahNames.map(
+                          (s) => DropdownMenuItem<String?>(
+                            value: s,
+                            child: Text('سورة $s', style: const TextStyle(fontFamily: 'Dubai', fontSize: 13)),
+                          ),
+                        ),
+                      ],
+                      onChanged: (val) {
+                        setState(() {
+                          _selectedHifzSurah = val;
+                          _applyHifzAutoTitle();
                         });
                       },
                     ),

@@ -687,6 +687,80 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                         ),
                       ),
 
+                    // 0.5 وصول مباشر لحلقات المراجعة للجميع (30 جزء & فمي بشوق)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const ReviewPartsScreen(mode: ReviewDivisionMode.thirtyJuz),
+                              ),
+                            ).then((_) => _loadLiveClasses()),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                              decoration: BoxDecoration(
+                                color: mintBg,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: primaryGreen.withOpacity(0.35)),
+                              ),
+                              child: const Row(
+                                children: [
+                                  Icon(Icons.menu_book_rounded, color: primaryGreen, size: 20),
+                                  SizedBox(width: 8),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('مراجعة 30 جزء', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13, color: inkColor)),
+                                        Text('حلقة فورية مجانية', style: TextStyle(fontFamily: 'Dubai', fontSize: 10.5, color: mutedColor)),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const ReviewPartsScreen(mode: ReviewDivisionMode.famiBishawq),
+                              ),
+                            ).then((_) => _loadLiveClasses()),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFEF3C7),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: const Color(0xFFD97706).withOpacity(0.35)),
+                              ),
+                              child: const Row(
+                                children: [
+                                  Icon(Icons.auto_awesome_rounded, color: Color(0xFFB45309), size: 20),
+                                  SizedBox(width: 8),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('فمي بشوق (7 أجزاء)', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13, color: inkColor)),
+                                        Text('تحزيب أسبوعي مجاني', style: TextStyle(fontFamily: 'Dubai', fontSize: 10.5, color: mutedColor)),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+
                     // 1. وصول سريع (حلقاتي | الشيوخ | الأذان والقبلة)
                     const Text(
                       'وصول سريع',

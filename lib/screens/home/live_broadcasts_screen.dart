@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
+import '../../core/constants/category_mapping.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/live_streams_service.dart';
 import '../../core/utils/age_stage_helper.dart';
@@ -104,6 +105,10 @@ class _LiveBroadcastsScreenState extends State<LiveBroadcastsScreen> {
     }
 
     try {
+      final reviewCatIds = <int>{
+        ...CategoryMapping.thirtyJuzParts.map((e) => e.categoryId),
+        ...CategoryMapping.famiBishawqParts.map((e) => e.categoryId),
+      };
       final clsRes = await _apiClient.getClasses();
       if (clsRes.statusCode == 200 && clsRes.data != null) {
         final List items = clsRes.data['data'] ?? [];
@@ -111,7 +116,9 @@ class _LiveBroadcastsScreenState extends State<LiveBroadcastsScreen> {
           final clsMap = Map<String, dynamic>.from(cls as Map);
           final isOngoing = clsMap['is_ongoing'] == true || clsMap['status'] == 'ongoing';
           final isPrivate = clsMap['is_private'] == true;
+          final catId = int.tryParse('${clsMap['category_id'] ?? clsMap['category']?['id'] ?? ''}');
           if (!isOngoing || isPrivate) continue;
+          if (catId != null && reviewCatIds.contains(catId)) continue;
           if (!AgeStageHelper.canUserViewClass(clsMap, currentUser)) continue;
           final classId = clsMap['id'] is int ? clsMap['id'] as int : int.tryParse('${clsMap['id']}');
           if (classId == null) continue;
