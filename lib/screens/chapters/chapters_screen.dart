@@ -251,6 +251,16 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
   }
 
   Future<void> _loadPlacementStatus() async {
+    final authUser = Provider.of<AuthProvider>(context, listen: false).currentUser;
+    if (authUser == null || authUser.role != UserRole.student) {
+      if (mounted) {
+        setState(() {
+          _primarySheikh = null;
+          _placementLoaded = false;
+        });
+      }
+      return;
+    }
     try {
       final res = await _apiClient.getStudentPlacementStatus();
       if (res.statusCode == 200 && res.data?['data'] is Map && mounted) {
@@ -261,11 +271,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
               : null;
           _placementLoaded = true;
         });
-        final authUser = Provider.of<AuthProvider>(context, listen: false).currentUser;
-        if (_primarySheikh == null &&
-            !_placementPrompted &&
-            authUser != null &&
-            authUser.role == UserRole.student) {
+        if (_primarySheikh == null && !_placementPrompted) {
           _placementPrompted = true;
           WidgetsBinding.instance.addPostFrameCallback((_) async {
             if (!mounted) return;
@@ -602,8 +608,9 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
                   children: [
-                    // 0. بطاقة الشيخ الأساسي / تحديد المستوى
-                    if (_placementLoaded)
+                    // 0. بطاقة الشيخ الأساسي / تحديد المستوى (للطالب فقط)
+                    if (_placementLoaded &&
+                        Provider.of<AuthProvider>(context).currentUser?.role == UserRole.student)
                       Container(
                         margin: const EdgeInsets.only(bottom: 14),
                         padding: const EdgeInsets.all(14),
