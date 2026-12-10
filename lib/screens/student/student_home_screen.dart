@@ -970,9 +970,9 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                         ),
                       ),
                     ),
-                    _buildLanguageItem(),
+                    _buildLanguageItem(context),
                     const SizedBox(height: 10),
-                    _buildNotificationsToggle(),
+                    _buildNotificationsToggle(context),
                     const SizedBox(height: 10),
                     _buildMenuItem(
                       title: 'الشروط والأحكام',
@@ -1178,7 +1178,7 @@ class _MoreScreenPlaceholder extends StatelessWidget {
   }
 
   // لغة التطبيق (AR / EN)
-  Widget _buildLanguageItem() {
+  Widget _buildLanguageItem(BuildContext context) {
     final lang = Provider.of<LanguageProvider>(context);
     final isAr = lang.isArabic;
 
@@ -1275,7 +1275,7 @@ class _MoreScreenPlaceholder extends StatelessWidget {
   }
 
   // الاشعارات Switch
-  Widget _buildNotificationsToggle() {
+  Widget _buildNotificationsToggle(BuildContext context) {
     final lang = Provider.of<LanguageProvider>(context);
     return StatefulBuilder(
       builder: (context, setStateLocal) {
