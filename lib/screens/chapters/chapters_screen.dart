@@ -252,7 +252,9 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
 
   Future<void> _loadPlacementStatus() async {
     final authUser = Provider.of<AuthProvider>(context, listen: false).currentUser;
-    if (authUser == null || authUser.role != UserRole.student) {
+    final bool isStudentOrParent =
+        authUser != null && (authUser.role == UserRole.student || authUser.role == UserRole.parent);
+    if (!isStudentOrParent) {
       if (mounted) {
         setState(() {
           _primarySheikh = null;
@@ -608,9 +610,10 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
                   children: [
-                    // 0. بطاقة الشيخ الأساسي / تحديد المستوى (للطالب فقط)
+                    // 0. بطاقة الشيخ الأساسي / تحديد المستوى (للطالب وولي الأمر فقط)
                     if (_placementLoaded &&
-                        Provider.of<AuthProvider>(context).currentUser?.role == UserRole.student)
+                        (Provider.of<AuthProvider>(context).currentUser?.role == UserRole.student ||
+                            Provider.of<AuthProvider>(context).currentUser?.role == UserRole.parent))
                       Container(
                         margin: const EdgeInsets.only(bottom: 14),
                         padding: const EdgeInsets.all(14),
