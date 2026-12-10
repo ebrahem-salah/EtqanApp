@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import '../../core/services/student_rating_service.dart';
 import '../../core/utils/app_feedback.dart';
@@ -13,6 +16,13 @@ class _SurahMeta {
   const _SurahMeta(this.number, this.name, this.ayahs);
 }
 
+class _ReciterMeta {
+  final String key;
+  final String name;
+  final String? islamicNetworkId;
+  const _ReciterMeta(this.key, this.name, {this.islamicNetworkId});
+}
+
 class QuranMuhaffizScreen extends StatefulWidget {
   const QuranMuhaffizScreen({super.key});
 
@@ -22,6 +32,13 @@ class QuranMuhaffizScreen extends StatefulWidget {
 
 class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
   final AudioPlayer _player = AudioPlayer();
+  final Dio _dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 30),
+      followRedirects: true,
+    ),
+  );
   StreamSubscription<void>? _completeSub;
 
   static const List<_SurahMeta> _surahs = [
@@ -65,20 +82,31 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
     _SurahMeta(112, 'الإخلاص', 4), _SurahMeta(113, 'الفلق', 5), _SurahMeta(114, 'الناس', 6),
   ];
 
-  static const Map<String, String> _reciters = {
-    'Alafasy_128kbps': 'مشاري راشد العفاسي',
-    'Husary_Muallim_128kbps': 'محمود خليل الحصري (المعلم)',
-    'Minshawy_Mujawwad_192kbps': 'محمد صديق المنشاوي',
-  };
+  static const List<_ReciterMeta> _reciters = [
+    _ReciterMeta('Alafasy_128kbps', 'مشاري راشد العفاسي', islamicNetworkId: 'ar.alafasy'),
+    _ReciterMeta('Husary_Muallim_128kbps', 'محمود خليل الحصري (المعلم)', islamicNetworkId: 'ar.husarymujawwad'),
+    _ReciterMeta('Husary_128kbps', 'محمود خليل الحصري (مرتل)', islamicNetworkId: 'ar.husary'),
+    _ReciterMeta('Minshawy_Mujawwad_192kbps', 'محمد صديق المنشاوي (مجود)', islamicNetworkId: 'ar.minshawimujawwad'),
+    _ReciterMeta('Minshawy_Murattal_128kbps', 'محمد صديق المنشاوي (مرتل)', islamicNetworkId: 'ar.minshawi'),
+    _ReciterMeta('Abdul_Basit_Murattal_192kbps', 'عبد الباسط عبد الصمد', islamicNetworkId: 'ar.abdulbasitmurattal'),
+    _ReciterMeta('MaherAlMuaiqly128kbps', 'ماهر المعيقلي', islamicNetworkId: 'ar.mahermuaiqly'),
+    _ReciterMeta('Yasser_Ad-Dussary_128kbps', 'ياسر الدوسري'),
+    _ReciterMeta('Saood_ash-Shuraym_128kbps', 'سعود الشريم', islamicNetworkId: 'ar.saoodshuraym'),
+    _ReciterMeta('Ahmed_ibn_Ali_al-Ajamy_128kbps_ketaballah.net', 'أحمد بن علي العجمي', islamicNetworkId: 'ar.ahmedajamy'),
+  ];
 
   _SurahMeta _selectedSurah = _surahs.last; // الناس كبداية سريعة
-  String _selectedReciter = 'Alafasy_128kbps';
+  String _selectedReciter = _reciters.first.key;
   int _fromAyah = 1;
   int _toAyah = 6;
   int _repeatPerAyah = 3;
   bool _loopRange = true;
 
   bool _isPlaying = false;
+  bool _isBuffering = false;
+  bool _isDownloadingSurah = false;
+  int _downloadedAyahsCount = 0;
+  int _downloadProgressCount = 0;
   int _currentAyah = 1;
   int _currentRepeat = 1;
   String? _homeworkHint;
@@ -87,8 +115,10 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
   @override
   void initState() {
     super.initState();
+    _player.setReleaseMode(ReleaseMode.stop);
     _completeSub = _player.onPlayerComplete.listen((_) => _onAyahCompleted());
     _loadHomeworkAndNotes();
+    _refreshOfflineStatus();
   }
 
   @override
@@ -96,6 +126,40 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
     _completeSub?.cancel();
     _player.dispose();
     super.dispose();
+  }
+
+  int _globalAyahNumber(int surah, int ayah) {
+    int offset = 0;
+    for (int i = 0; i < surah - 1; i++) {
+      offset += _surahs[i].ayahs;
+    }
+    return offset + ayah;
+  }
+
+  Future<File> _getLocalAyahFile(String reciterKey, int surah, int ayah) async {
+    final dir = await getApplicationDocumentsDirectory();
+    final s = surah.toString().padLeft(3, '0');
+    final a = ayah.toString().padLeft(3, '0');
+    final folder = Directory('${dir.path}/etqan_muhaffiz/$reciterKey/$s');
+    if (!await folder.exists()) {
+      await folder.create(recursive: true);
+    }
+    return File('${folder.path}/$a.mp3');
+  }
+
+  Future<void> _refreshOfflineStatus() async {
+    try {
+      int count = 0;
+      for (int a = 1; a <= _selectedSurah.ayahs; a++) {
+        final f = await _getLocalAyahFile(_selectedReciter, _selectedSurah.number, a);
+        if (await f.exists() && await f.length() > 500) {
+          count++;
+        }
+      }
+      if (mounted) {
+        setState(() => _downloadedAyahsCount = count);
+      }
+    } catch (_) {}
   }
 
   Future<void> _loadHomeworkAndNotes() async {
@@ -125,20 +189,102 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
     } catch (_) {}
   }
 
-  String _buildAyahUrl(int surah, int ayah) {
+  List<String> _buildCandidateUrls(String reciterKey, int surah, int ayah) {
     final s = surah.toString().padLeft(3, '0');
     final a = ayah.toString().padLeft(3, '0');
-    return 'https://everyayah.com/data/$_selectedReciter/$s$a.mp3';
+    final reciter = _reciters.firstWhere(
+      (r) => r.key == reciterKey,
+      orElse: () => _reciters.first,
+    );
+    final urls = <String>[];
+    if (reciter.islamicNetworkId != null) {
+      final g = _globalAyahNumber(surah, ayah);
+      urls.add('https://cdn.islamic.network/quran/audio/128/${reciter.islamicNetworkId}/$g.mp3');
+    }
+    urls.add('https://everyayah.com/data/$reciterKey/$s$a.mp3');
+    return urls;
+  }
+
+  Future<File> _ensureAyahFile(String reciterKey, int surah, int ayah) async {
+    final file = await _getLocalAyahFile(reciterKey, surah, ayah);
+    if (await file.exists() && await file.length() > 500) {
+      return file;
+    }
+
+    final urls = _buildCandidateUrls(reciterKey, surah, ayah);
+    Object? lastErr;
+    for (final url in urls) {
+      try {
+        await _dio.download(url, file.path);
+        if (await file.exists() && await file.length() > 500) {
+          return file;
+        }
+      } catch (e) {
+        lastErr = e;
+        if (await file.exists()) {
+          try {
+            await file.delete();
+          } catch (_) {}
+        }
+      }
+    }
+    throw lastErr ?? Exception('تعذر تحميل صوت الآية');
+  }
+
+  Future<void> _downloadFullSurah() async {
+    if (_isDownloadingSurah) return;
+    final reciter = _selectedReciter;
+    final surah = _selectedSurah;
+    setState(() {
+      _isDownloadingSurah = true;
+      _downloadProgressCount = 0;
+    });
+    try {
+      for (int a = 1; a <= surah.ayahs; a++) {
+        if (!mounted) return;
+        await _ensureAyahFile(reciter, surah.number, a);
+        if (mounted) {
+          setState(() => _downloadProgressCount = a);
+        }
+      }
+      await _refreshOfflineStatus();
+      if (mounted) {
+        AppFeedback.showSuccess(
+          context,
+          'تم تحميل سورة ${surah.name} كاملة للاستماع بدون إنترنت',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.showError(context, 'تحميل السورة', e);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isDownloadingSurah = false);
+      }
+    }
   }
 
   Future<void> _playCurrent() async {
+    if (!mounted) return;
+    setState(() => _isBuffering = true);
     try {
-      final url = _buildAyahUrl(_selectedSurah.number, _currentAyah);
-      await _player.play(UrlSource(url));
-      if (mounted) setState(() => _isPlaying = true);
+      await _player.stop();
+      final file = await _ensureAyahFile(_selectedReciter, _selectedSurah.number, _currentAyah);
+      await _player.play(DeviceFileSource(file.path));
+      if (mounted) {
+        setState(() {
+          _isPlaying = true;
+          _isBuffering = false;
+        });
+      }
+      _refreshOfflineStatus();
     } catch (e) {
       if (mounted) {
-        setState(() => _isPlaying = false);
+        setState(() {
+          _isPlaying = false;
+          _isBuffering = false;
+        });
         AppFeedback.showError(context, 'تشغيل تلاوة الآية', e);
       }
     }
@@ -160,6 +306,7 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
     if (mounted) {
       setState(() {
         _isPlaying = false;
+        _isBuffering = false;
         _currentRepeat = 1;
       });
     }
@@ -196,6 +343,8 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bool isSurahOfflineReady = _downloadedAyahsCount >= _selectedSurah.ayahs;
+
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -279,14 +428,16 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
                   DropdownButtonFormField<String>(
                     value: _selectedReciter,
                     decoration: const InputDecoration(
-                      labelText: 'القارئ',
+                      labelText: 'القارئ / الشيخ',
                       border: OutlineInputBorder(),
                     ),
-                    items: _reciters.entries
-                        .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value, style: const TextStyle(fontFamily: 'Dubai'))))
+                    items: _reciters
+                        .map((r) => DropdownMenuItem(value: r.key, child: Text(r.name, style: const TextStyle(fontFamily: 'Dubai'))))
                         .toList(),
                     onChanged: (v) {
-                      if (v != null) setState(() => _selectedReciter = v);
+                      if (v == null) return;
+                      setState(() => _selectedReciter = v);
+                      _refreshOfflineStatus();
                     },
                   ),
                   const SizedBox(height: 12),
@@ -313,8 +464,50 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
                         _toAyah = found.ayahs;
                         _currentAyah = 1;
                       });
+                      _refreshOfflineStatus();
                     },
                   ),
+                  const SizedBox(height: 12),
+
+                  // Offline Download Bar
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: isSurahOfflineReady ? const Color(0xFFECFDF5) : const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isSurahOfflineReady ? const Color(0xFF00875A) : Colors.grey.shade300,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          isSurahOfflineReady ? Icons.offline_pin_rounded : Icons.cloud_download_outlined,
+                          color: const Color(0xFF00875A),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            _isDownloadingSurah
+                                ? 'جاري التحميل: $_downloadProgressCount / ${_selectedSurah.ayahs} آية...'
+                                : (isSurahOfflineReady
+                                    ? 'السورة محمّلة وتعمل بدون نت ✅'
+                                    : 'تم تحميل $_downloadedAyahsCount من ${_selectedSurah.ayahs} آية'),
+                            style: const TextStyle(fontFamily: 'Dubai', fontSize: 12.5, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        if (!isSurahOfflineReady)
+                          TextButton(
+                            onPressed: _isDownloadingSurah ? null : _downloadFullSurah,
+                            child: Text(
+                              _isDownloadingSurah ? '...' : 'تحميل السورة',
+                              style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Color(0xFF00875A)),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -406,9 +599,11 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    _isPlaying
-                        ? 'التكرار $_currentRepeat من $_repeatPerAyah'
-                        : 'جاهز للتشغيل من الآية $_fromAyah إلى $_toAyah',
+                    _isBuffering
+                        ? 'جاري تجهيز صوت الآية...'
+                        : (_isPlaying
+                            ? 'التكرار $_currentRepeat من $_repeatPerAyah'
+                            : 'جاهز للتشغيل من الآية $_fromAyah إلى $_toAyah'),
                     style: const TextStyle(fontFamily: 'Dubai', color: Colors.white70, fontSize: 13),
                   ),
                   const SizedBox(height: 16),

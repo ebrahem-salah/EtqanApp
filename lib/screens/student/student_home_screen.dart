@@ -9,6 +9,7 @@ import '../../core/constants/app_assets.dart';
 import '../../core/constants/app_config.dart';
 import '../../core/constants/country_codes.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/language_provider.dart';
 import '../../models/user_model.dart';
 import '../home/reels_home_screen.dart';
 import '../chapters/chapters_screen.dart';
@@ -288,6 +289,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = Provider.of<AuthProvider>(context);
+    final lang = Provider.of<LanguageProvider>(context);
     final bool isParent = auth.currentUser?.role == UserRole.parent;
     final bool isInstitution = auth.currentUser?.role == UserRole.institution;
     final canCreateCircle = auth.currentUser?.role == UserRole.sheikh ||
@@ -348,12 +350,12 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
           BottomNavigationBarItem(
             icon: SvgPicture.asset(AppAssets.home, width: 22, height: 22, colorFilter: ColorFilter.mode(Colors.grey.shade500, BlendMode.srcIn)),
             activeIcon: SvgPicture.asset(AppAssets.home, width: 22, height: 22, colorFilter: const ColorFilter.mode(AppColors.primary, BlendMode.srcIn)),
-            label: 'الرئيسية',
+            label: lang.tr('الرئيسية', 'Home'),
           ),
           BottomNavigationBarItem(
             icon: SvgPicture.asset(AppAssets.chapters, width: 22, height: 22, colorFilter: ColorFilter.mode(Colors.grey.shade500, BlendMode.srcIn)),
             activeIcon: SvgPicture.asset(AppAssets.chapters, width: 22, height: 22, colorFilter: const ColorFilter.mode(AppColors.primary, BlendMode.srcIn)),
-            label: 'الأقسام والحلقات',
+            label: lang.tr('الأقسام والحلقات', 'Circles'),
           ),
           BottomNavigationBarItem(
             icon: Stack(
@@ -1145,6 +1147,19 @@ class _MoreScreenPlaceholder extends StatelessWidget {
         ),
         child: Row(
           children: [
+            Icon(icon, color: const Color(0xFF08623C), size: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontFamily: 'Dubai',
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF191919),
+                ),
+              ),
+            ),
             if (leadingText != null)
               Text(
                 leadingText,
@@ -1155,26 +1170,73 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                   color: Color(0xFF00875A),
                 ),
               ),
-            const Spacer(),
-            Text(
-              title,
-              style: const TextStyle(
-                fontFamily: 'Dubai',
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF191919),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Icon(icon, color: const Color(0xFF191919), size: 22),
+            const Icon(Icons.chevron_right_rounded, color: Color(0xFF53665C), size: 20),
           ],
         ),
       ),
     );
   }
 
-  // لغة التطبيق (AR / EN) من الصورة 1
+  // لغة التطبيق (AR / EN)
   Widget _buildLanguageItem() {
+    final lang = Provider.of<LanguageProvider>(context);
+    final isAr = lang.isArabic;
+
+    Widget buildLangOption(String code, String label, bool selected) {
+      return InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => lang.setLanguage(code),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xFFE9F4ED) : Colors.transparent,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: selected ? const Color(0xFF00875A) : Colors.grey.shade300,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 16,
+                height: 16,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: selected ? const Color(0xFF00875A) : Colors.grey.shade400,
+                    width: 2,
+                  ),
+                ),
+                child: selected
+                    ? Center(
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Color(0xFF00875A),
+                          ),
+                        ),
+                      )
+                    : null,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontFamily: 'Dubai',
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                  color: selected ? const Color(0xFF08623C) : Colors.grey.shade600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
       decoration: BoxDecoration(
@@ -1191,72 +1253,30 @@ class _MoreScreenPlaceholder extends StatelessWidget {
       ),
       child: Row(
         children: [
-          // Radio AR (Checked)
-          Row(
-            children: [
-              Container(
-                width: 18,
-                height: 18,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFF00875A), width: 2),
-                ),
-                child: Center(
-                  child: Container(
-                    width: 10,
-                    height: 10,
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Color(0xFF00875A),
-                    ),
-                  ),
-                ),
+          const Icon(Icons.language_rounded, color: Color(0xFF08623C), size: 22),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              lang.tr('لغة التطبيق', 'App Language'),
+              style: const TextStyle(
+                fontFamily: 'Dubai',
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF191919),
               ),
-              const SizedBox(width: 6),
-              const Text(
-                'AR',
-                style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 14),
-              ),
-            ],
-          ),
-          const SizedBox(width: 16),
-          // Radio EN
-          Row(
-            children: [
-              Container(
-                width: 18,
-                height: 18,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.grey.shade400, width: 2),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                'EN',
-                style: TextStyle(fontFamily: 'Dubai', color: Colors.grey.shade600, fontWeight: FontWeight.bold, fontSize: 14),
-              ),
-            ],
-          ),
-          const Spacer(),
-          const Text(
-            'لغة التطبيق',
-            style: TextStyle(
-              fontFamily: 'Dubai',
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF191919),
             ),
           ),
-          const SizedBox(width: 12),
-          const Icon(Icons.language_rounded, color: Color(0xFF191919), size: 22),
+          buildLangOption('ar', 'AR', isAr),
+          const SizedBox(width: 8),
+          buildLangOption('en', 'EN', !isAr),
         ],
       ),
     );
   }
 
-  // الاشعارات Switch من الصورة 1
+  // الاشعارات Switch
   Widget _buildNotificationsToggle() {
+    final lang = Provider.of<LanguageProvider>(context);
     return StatefulBuilder(
       builder: (context, setStateLocal) {
         bool isNotificationsOn = true;
@@ -1276,6 +1296,19 @@ class _MoreScreenPlaceholder extends StatelessWidget {
           ),
           child: Row(
             children: [
+              const Icon(Icons.notifications_active_outlined, color: Color(0xFF08623C), size: 22),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  lang.tr('الإشعارات', 'Notifications'),
+                  style: const TextStyle(
+                    fontFamily: 'Dubai',
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF191919),
+                  ),
+                ),
+              ),
               Transform.scale(
                 scale: 0.85,
                 child: Switch(
@@ -1289,18 +1322,6 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                   },
                 ),
               ),
-              const Spacer(),
-              const Text(
-                'الاشعارات',
-                style: TextStyle(
-                  fontFamily: 'Dubai',
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF191919),
-                ),
-              ),
-              const SizedBox(width: 12),
-              const Icon(Icons.notifications_active_outlined, color: Color(0xFF191919), size: 22),
             ],
           ),
         );
@@ -1358,18 +1379,20 @@ class _MoreScreenPlaceholder extends StatelessWidget {
         ),
         child: const Row(
           children: [
-            Spacer(),
-            Text(
-              'تسجيل الخروج',
-              style: TextStyle(
-                fontFamily: 'Dubai',
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-                color: Colors.redAccent, // النص أحمر مطابق للصورة 1
+            Icon(Icons.logout_rounded, color: Colors.redAccent, size: 22),
+            SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'تسجيل الخروج',
+                style: TextStyle(
+                  fontFamily: 'Dubai',
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.redAccent,
+                ),
               ),
             ),
-            SizedBox(width: 12),
-            Icon(Icons.logout_rounded, color: Colors.redAccent, size: 22),
+            Icon(Icons.chevron_right_rounded, color: Colors.redAccent, size: 20),
           ],
         ),
       ),

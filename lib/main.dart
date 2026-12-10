@@ -7,6 +7,7 @@ import 'core/services/notification_service.dart';
 import 'core/services/deep_link_service.dart';
 import 'core/services/error_reporter_service.dart';
 import 'providers/auth_provider.dart';
+import 'providers/language_provider.dart';
 import 'screens/splash/splash_screen.dart';
 
 void main() async {
@@ -86,6 +87,7 @@ void main() async {
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider(create: (_) => LanguageProvider()),
       ],
       child: const EtqanApp(),
     ),
@@ -97,13 +99,13 @@ class EtqanApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final lang = Provider.of<LanguageProvider>(context);
     return MaterialApp(
       navigatorKey: DeepLinkService.navigatorKey,
-      title: 'إتقان',
+      title: lang.tr('إتقان', 'Etqan'),
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      // Arabic RTL Localization
-      locale: const Locale('ar', 'SA'),
+      locale: lang.locale,
       supportedLocales: const [
         Locale('ar', 'SA'),
         Locale('en', 'US'),
