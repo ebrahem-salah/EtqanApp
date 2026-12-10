@@ -18,6 +18,7 @@ import '../../core/services/reels_preload_manager.dart';
 import '../../core/services/user_chapters_service.dart';
 import '../../core/utils/age_stage_helper.dart';
 import '../../core/utils/app_feedback.dart';
+import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../competitions/widgets/competition_exam_sheet.dart';
 import '../student/student_record_screen.dart';
