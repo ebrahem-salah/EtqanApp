@@ -211,9 +211,12 @@ class _QuranProgressMapScreenState extends State<QuranProgressMapScreen> {
               ),
           ],
         ),
-        body: _isLoading
-            ? const Center(child: CircularProgressIndicator(color: Color(0xFF00875A)))
-            : RefreshIndicator(
+        body: SafeArea(
+          top: false,
+          bottom: true,
+          child: _isLoading
+              ? const Center(child: CircularProgressIndicator(color: Color(0xFF00875A)))
+              : RefreshIndicator(
                 onRefresh: _loadData,
                 color: const Color(0xFF00875A),
                 child: ListView(
@@ -476,6 +479,7 @@ class _QuranProgressMapScreenState extends State<QuranProgressMapScreen> {
                   ],
                 ),
               ),
+        ),
       ),
     );
   }

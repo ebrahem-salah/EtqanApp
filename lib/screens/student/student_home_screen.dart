@@ -292,6 +292,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
     final lang = Provider.of<LanguageProvider>(context);
     final bool isParent = auth.currentUser?.role == UserRole.parent;
     final bool isInstitution = auth.currentUser?.role == UserRole.institution;
+    final bool isChild = auth.currentUser?.isChild == true;
     final canCreateCircle = auth.currentUser?.role == UserRole.sheikh ||
         auth.currentUser?.role == UserRole.supervisor ||
         isInstitution;
@@ -299,7 +300,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
     final List<Widget> screens = [
       ReelsHomeScreen(isActive: _selectedTabIndex == 0),
       ChaptersScreen(refreshTick: _tabRefreshTick),
-      const DirectChatsListScreen(),
+      if (!isChild) const DirectChatsListScreen(),
       isParent
           ? const ParentChildrenScreen()
           : (isInstitution
@@ -308,17 +309,22 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
       const _MoreScreenPlaceholder(),
     ];
 
+    final int safeIndex = _selectedTabIndex.clamp(0, screens.length - 1);
+
     return Scaffold(
       body: IndexedStack(
-        index: _selectedTabIndex,
+        index: safeIndex,
         children: screens,
       ),
-      floatingActionButton: (canCreateCircle && _selectedTabIndex != 0)
+      floatingActionButton: (canCreateCircle && safeIndex != 0)
           ? FloatingActionButton.extended(
               backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
               icon: const Icon(Icons.add),
-              label: const Text('إضافة حلقة'),
+              label: Text(
+                lang.tr('إضافة حلقة', 'Add Circle'),
+                style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold),
+              ),
               onPressed: () async {
                 await AddChapterDialog.show(context);
                 if (mounted) {
@@ -328,7 +334,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
             )
           : null,
       bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _selectedTabIndex,
+        currentIndex: safeIndex,
         selectedItemColor: AppColors.primary,
         unselectedItemColor: Colors.grey.shade500,
         backgroundColor: Colors.white,
@@ -355,64 +361,67 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
           BottomNavigationBarItem(
             icon: SvgPicture.asset(AppAssets.chapters, width: 22, height: 22, colorFilter: ColorFilter.mode(Colors.grey.shade500, BlendMode.srcIn)),
             activeIcon: SvgPicture.asset(AppAssets.chapters, width: 22, height: 22, colorFilter: const ColorFilter.mode(AppColors.primary, BlendMode.srcIn)),
-            label: lang.tr('الأقسام والحلقات', 'Circles'),
+            label: isChild ? lang.tr('حلقات الأطفال', 'Kids Circles') : lang.tr('الأقسام والحلقات', 'Circles'),
           ),
-          BottomNavigationBarItem(
-            icon: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Icon(Icons.chat_bubble_outline_rounded, size: 22, color: Colors.grey.shade500),
-                if (_unreadChatsCount > 0)
-                  Positioned(
-                    top: -5,
-                    left: -8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                      decoration: const BoxDecoration(
-                        color: Colors.redAccent,
-                        borderRadius: BorderRadius.all(Radius.circular(10)),
-                      ),
-                      child: Text(
-                        _unreadChatsCount > 99 ? '99+' : '$_unreadChatsCount',
-                        style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold),
+          if (!isChild)
+            BottomNavigationBarItem(
+              icon: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(Icons.chat_bubble_outline_rounded, size: 22, color: Colors.grey.shade500),
+                  if (_unreadChatsCount > 0)
+                    Positioned(
+                      top: -5,
+                      left: -8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                        decoration: const BoxDecoration(
+                          color: Colors.redAccent,
+                          borderRadius: BorderRadius.all(Radius.circular(10)),
+                        ),
+                        child: Text(
+                          _unreadChatsCount > 99 ? '99+' : '$_unreadChatsCount',
+                          style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold),
+                        ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-            activeIcon: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                const Icon(Icons.chat_bubble_rounded, size: 22, color: AppColors.primary),
-                if (_unreadChatsCount > 0)
-                  Positioned(
-                    top: -5,
-                    left: -8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                      decoration: const BoxDecoration(
-                        color: Colors.redAccent,
-                        borderRadius: BorderRadius.all(Radius.circular(10)),
-                      ),
-                      child: Text(
-                        _unreadChatsCount > 99 ? '99+' : '$_unreadChatsCount',
-                        style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold),
+                ],
+              ),
+              activeIcon: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  const Icon(Icons.chat_bubble_rounded, size: 22, color: AppColors.primary),
+                  if (_unreadChatsCount > 0)
+                    Positioned(
+                      top: -5,
+                      left: -8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                        decoration: const BoxDecoration(
+                          color: Colors.redAccent,
+                          borderRadius: BorderRadius.all(Radius.circular(10)),
+                        ),
+                        child: Text(
+                          _unreadChatsCount > 99 ? '99+' : '$_unreadChatsCount',
+                          style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold),
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
+              label: lang.tr('المحادثات', 'Chats'),
             ),
-            label: 'المحادثات',
-          ),
           BottomNavigationBarItem(
             icon: SvgPicture.asset(AppAssets.myChapters, width: 22, height: 22, colorFilter: ColorFilter.mode(Colors.grey.shade500, BlendMode.srcIn)),
             activeIcon: SvgPicture.asset(AppAssets.myChapters, width: 22, height: 22, colorFilter: const ColorFilter.mode(AppColors.primary, BlendMode.srcIn)),
-            label: isParent ? 'أبنائي' : (isInstitution ? 'المؤسسة' : 'حلقاتي'),
+            label: isParent
+                ? lang.tr('أبنائي', 'Children')
+                : (isInstitution ? lang.tr('المؤسسة', 'Institution') : lang.tr('حلقاتي', 'My Circles')),
           ),
           BottomNavigationBarItem(
             icon: SvgPicture.asset(AppAssets.more, width: 22, height: 22, colorFilter: ColorFilter.mode(Colors.grey.shade500, BlendMode.srcIn)),
             activeIcon: SvgPicture.asset(AppAssets.more, width: 22, height: 22, colorFilter: const ColorFilter.mode(AppColors.primary, BlendMode.srcIn)),
-            label: 'حسابي',
+            label: lang.tr('حسابي', 'Account'),
           ),
         ],
       ),
@@ -427,11 +436,15 @@ class _MoreScreenPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = Provider.of<AuthProvider>(context);
     final user = auth.currentUser;
-    final userName = (user != null && user.name.isNotEmpty) ? user.name : 'مستخدم إتقان';
+    final bool userIsChild = user?.isChild == true;
+    final lang = Provider.of<LanguageProvider>(context);
+    final userName = (user != null && user.name.isNotEmpty) ? user.name : lang.tr('مستخدم إتقان', 'Etqan User');
     final userPhone = (user?.phone != null && user!.phone!.isNotEmpty) ? user.phone! : '+966966111111';
     final walletBal = user?.walletBalance.toStringAsFixed(1) ?? '0.0';
 
-    return Scaffold(
+    return Directionality(
+      textDirection: lang.isArabic ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
       backgroundColor: const Color(0xFFFCFBE8), // الخلفية الكريمية الرسمية من الصورة 4
       body: SafeArea(
         child: SingleChildScrollView(
@@ -466,9 +479,9 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                         },
                       ),
                     ),
-                    const Text(
-                      'حسابي',
-                      style: TextStyle(
+                    Text(
+                      lang.tr('حسابي', 'My Account'),
+                      style: const TextStyle(
                         fontFamily: 'Dubai',
                         fontSize: 22,
                         fontWeight: FontWeight.bold,
@@ -659,14 +672,14 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                           ),
                           child: Text(
                             user?.role == UserRole.parent
-                                ? (user?.isFemale == true ? 'ولية أمر' : 'ولي أمر')
+                                ? lang.tr(user?.isFemale == true ? 'ولية أمر' : 'ولي أمر', 'Parent')
                                 : (user?.role == UserRole.institution
-                                    ? 'حساب مؤسسة'
+                                    ? lang.tr('حساب مؤسسة', 'Institution')
                                     : (user?.role == UserRole.sheikh
-                                        ? (user?.isFemale == true ? 'معلمة / محفّظة' : 'شيخ / محفّظ')
+                                        ? lang.tr(user?.isFemale == true ? 'معلمة / محفّظة' : 'شيخ / محفّظ', 'Sheikh / Teacher')
                                         : (user?.role == UserRole.supervisor
-                                            ? 'مشرف الحلقة'
-                                            : (user?.isFemale == true ? 'طالبة' : 'طالب')))),
+                                            ? lang.tr('مشرف الحلقة', 'Supervisor')
+                                            : lang.tr(user?.isFemale == true ? 'طالبة' : 'طالب', 'Student')))),
                             style: const TextStyle(
                               fontFamily: 'Dubai',
                               fontSize: 12,
@@ -686,9 +699,9 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                               MaterialPageRoute(builder: (_) => const EditProfileScreen()),
                             );
                           },
-                          child: const Text(
-                            'تعديل الملف الشخصي',
-                            style: TextStyle(
+                          child: Text(
+                            lang.tr('تعديل الملف الشخصي', 'Edit Profile'),
+                            style: const TextStyle(
                               fontFamily: 'Dubai',
                               fontSize: 12.5,
                               fontWeight: FontWeight.bold,
@@ -733,13 +746,13 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                           child: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFF08623C), size: 21),
                         ),
                         const SizedBox(width: 12),
-                        const Expanded(
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'محفظتي',
-                                style: TextStyle(
+                                lang.tr('محفظتي', 'My Wallet'),
+                                style: const TextStyle(
                                   fontFamily: 'Dubai',
                                   fontSize: 14.5,
                                   fontWeight: FontWeight.bold,
@@ -747,8 +760,8 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                'الرصيد المتاح وسجل المعاملات',
-                                style: TextStyle(fontFamily: 'Dubai', fontSize: 11.5, color: Color(0xFF53665C)),
+                                lang.tr('الرصيد المتاح وسجل المعاملات', 'Available balance & transactions'),
+                                style: const TextStyle(fontFamily: 'Dubai', fontSize: 11.5, color: Color(0xFF53665C)),
                               ),
                             ],
                           ),
@@ -836,11 +849,11 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Padding(
-                      padding: EdgeInsets.only(right: 4, bottom: 8),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4, bottom: 8),
                       child: Text(
-                        'أدوات الحساب',
-                        style: TextStyle(
+                        lang.tr('أدوات الحساب', 'Account Tools'),
+                        style: const TextStyle(
                           fontFamily: 'Dubai',
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
@@ -858,8 +871,8 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                         children: [
                           if (user?.role == UserRole.institution) ...[
                             _buildModernProfileRow(
-                              title: 'لوحة إدارة المؤسسة',
-                              subtitle: 'إدارة المشرفين والشيوخ والطلاب',
+                              title: lang.tr('لوحة إدارة المؤسسة', 'Institution Dashboard'),
+                              subtitle: lang.tr('إدارة المشرفين والشيوخ والطلاب', 'Manage supervisors, sheikhs & students'),
                               icon: Icons.apartment_rounded,
                               onTap: () => Navigator.of(context).push(
                                 MaterialPageRoute(builder: (_) => const InstitutionDashboardScreen()),
@@ -867,22 +880,24 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                             ),
                             const Divider(height: 1, color: Color(0xFFEBF1EC)),
                           ],
-                          _buildModernProfileRow(
-                            title: 'محادثاتي',
-                            subtitle: 'الرسائل المباشرة مع الشيوخ والطلاب',
-                            icon: Icons.chat_bubble_outline_rounded,
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => const DirectChatsListScreen()),
+                          if (!userIsChild) ...[
+                            _buildModernProfileRow(
+                              title: lang.tr('محادثاتي', 'My Chats'),
+                              subtitle: lang.tr('الرسائل المباشرة مع الشيوخ والطلاب', 'Direct messages with sheikhs & students'),
+                              icon: Icons.chat_bubble_outline_rounded,
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(builder: (_) => const DirectChatsListScreen()),
+                              ),
                             ),
-                          ),
-                          const Divider(height: 1, color: Color(0xFFEBF1EC)),
+                            const Divider(height: 1, color: Color(0xFFEBF1EC)),
+                          ],
                           _buildModernProfileRow(
                             title: (user?.role == UserRole.sheikh ||
                                     user?.role == UserRole.supervisor ||
                                     user?.role == UserRole.institution)
-                                ? 'الشهادات والإجازات'
-                                : 'شهاداتي وإجازاتي',
-                            subtitle: 'إصدار واستعراض الشهادات المعتمدة',
+                                ? lang.tr('الشهادات والإجازات', 'Certificates & Ijazat')
+                                : lang.tr('شهاداتي وإجازاتي', 'My Certificates'),
+                            subtitle: lang.tr('إصدار واستعراض الشهادات المعتمدة', 'Issue and view verified certificates'),
                             icon: Icons.workspace_premium_outlined,
                             onTap: () => Navigator.of(context).push(
                               MaterialPageRoute(builder: (_) => const CertificatesHubScreen()),
@@ -890,8 +905,8 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                           ),
                           const Divider(height: 1, color: Color(0xFFEBF1EC)),
                           _buildModernProfileRow(
-                            title: 'سجل الطالب وكود ولي الأمر',
-                            subtitle: 'متابعة الحفظ والتقييمات السابقة',
+                            title: lang.tr('سجل الطالب وكود ولي الأمر', 'Student Record & Parent Code'),
+                            subtitle: lang.tr('متابعة الحفظ والتقييمات السابقة', 'Track memorization & evaluations'),
                             icon: Icons.assignment_ind_outlined,
                             onTap: () => Navigator.of(context).push(
                               MaterialPageRoute(builder: (_) => const StudentRecordScreen()),
@@ -899,8 +914,8 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                           ),
                           const Divider(height: 1, color: Color(0xFFEBF1EC)),
                           _buildModernProfileRow(
-                            title: 'خريطة الـ 30 جزءاً والأوسمة',
-                            subtitle: 'متابعة التقدم نحو الختمة والمراجعة الذكية',
+                            title: lang.tr('خريطة الـ 30 جزءاً والأوسمة', '30 Juz Map & Badges'),
+                            subtitle: lang.tr('متابعة التقدم نحو الختمة والمراجعة الذكية', 'Track Khatmah progress & smart review'),
                             icon: Icons.map_outlined,
                             onTap: () => Navigator.of(context).push(
                               MaterialPageRoute(builder: (_) => const QuranProgressMapScreen()),
@@ -908,49 +923,53 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                           ),
                           const Divider(height: 1, color: Color(0xFFEBF1EC)),
                           _buildModernProfileRow(
-                            title: 'المُحفّظ بالتكرار (قبل الحلقة)',
-                            subtitle: 'سماع وتكرار الآيات وملاحظات التسميع',
+                            title: lang.tr('المُحفّظ بالتكرار (قبل الحلقة)', 'Offline Muhaffiz (Repeat)'),
+                            subtitle: lang.tr('سماع وتكرار الآيات وملاحظات التسميع', 'Listen & repeat ayahs offline'),
                             icon: Icons.repeat_one_rounded,
                             onTap: () => Navigator.of(context).push(
                               MaterialPageRoute(builder: (_) => const QuranMuhaffizScreen()),
                             ),
                           ),
-                          const Divider(height: 1, color: Color(0xFFEBF1EC)),
-                          _buildModernProfileRow(
-                            title: 'متابعة الأبناء والحضور',
-                            subtitle: 'عرض تقارير الأبناء وحضور الحلقات',
-                            icon: Icons.family_restroom_rounded,
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => const ParentChildrenScreen()),
+                          if (user?.role == UserRole.parent) ...[
+                            const Divider(height: 1, color: Color(0xFFEBF1EC)),
+                            _buildModernProfileRow(
+                              title: lang.tr('متابعة الأبناء والحضور', 'Children & Attendance'),
+                              subtitle: lang.tr('عرض تقارير الأبناء وحضور الحلقات', 'View children reports & attendance'),
+                              icon: Icons.family_restroom_rounded,
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(builder: (_) => const ParentChildrenScreen()),
+                              ),
                             ),
-                          ),
-                          const Divider(height: 1, color: Color(0xFFEBF1EC)),
-                          _buildModernProfileRow(
-                            title: 'فيديوهاتي',
-                            subtitle: 'تسجيلاتك ومقاطعك المنشورة',
-                            icon: Icons.smart_display_outlined,
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => const MyVideosScreen()),
+                          ],
+                          if (!userIsChild) ...[
+                            const Divider(height: 1, color: Color(0xFFEBF1EC)),
+                            _buildModernProfileRow(
+                              title: lang.tr('فيديوهاتي', 'My Videos'),
+                              subtitle: lang.tr('تسجيلاتك ومقاطعك المنشورة', 'Your published recordings & clips'),
+                              icon: Icons.smart_display_outlined,
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(builder: (_) => const MyVideosScreen()),
+                              ),
                             ),
-                          ),
-                          const Divider(height: 1, color: Color(0xFFEBF1EC)),
-                          _buildModernProfileRow(
-                            title: 'مواقيت الأذان والقبلة',
-                            subtitle: 'مواقيت الصلاة والبوصلة الحية',
-                            icon: Icons.explore_outlined,
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => const KhatmahAzkarScreen(initialTab: 2)),
+                            const Divider(height: 1, color: Color(0xFFEBF1EC)),
+                            _buildModernProfileRow(
+                              title: lang.tr('مواقيت الأذان والقبلة', 'Prayer Times & Qiblah'),
+                              subtitle: lang.tr('مواقيت الصلاة والبوصلة الحية', 'Prayer schedule & live Qiblah compass'),
+                              icon: Icons.explore_outlined,
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(builder: (_) => const KhatmahAzkarScreen(initialTab: 2)),
+                              ),
                             ),
-                          ),
-                          const Divider(height: 1, color: Color(0xFFEBF1EC)),
-                          _buildModernProfileRow(
-                            title: 'التطوع والإذاعات',
-                            subtitle: 'بوابة المتطوعين وإذاعات القرآن',
-                            icon: Icons.volunteer_activism_outlined,
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => const VolunteerScreen()),
+                            const Divider(height: 1, color: Color(0xFFEBF1EC)),
+                            _buildModernProfileRow(
+                              title: lang.tr('التطوع والإذاعات', 'Volunteering & Radios'),
+                              subtitle: lang.tr('بوابة المتطوعين وإذاعات القرآن', 'Volunteer portal & Quran radios'),
+                              icon: Icons.volunteer_activism_outlined,
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(builder: (_) => const VolunteerScreen()),
+                              ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),
@@ -958,11 +977,11 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                     const SizedBox(height: 18),
 
                     // Group 2: الإعدادات
-                    const Padding(
-                      padding: EdgeInsets.only(right: 4, bottom: 8),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4, bottom: 8),
                       child: Text(
-                        'الإعدادات',
-                        style: TextStyle(
+                        lang.tr('الإعدادات', 'Settings'),
+                        style: const TextStyle(
                           fontFamily: 'Dubai',
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
@@ -975,7 +994,7 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                     _buildNotificationsToggle(context),
                     const SizedBox(height: 10),
                     _buildMenuItem(
-                      title: 'الشروط والأحكام',
+                      title: lang.tr('الشروط والأحكام', 'Terms & Conditions'),
                       icon: Icons.verified_user_outlined,
                       onTap: () => _showTermsDialog(context),
                     ),
@@ -987,7 +1006,7 @@ class _MoreScreenPlaceholder extends StatelessWidget {
 
                     Center(
                       child: Text(
-                        'الإصدار v1.0.16',
+                        lang.tr('الإصدار v1.0.16', 'Version v1.0.16'),
                         style: TextStyle(
                           fontFamily: 'Dubai',
                           fontSize: 12.5,
@@ -1003,6 +1022,7 @@ class _MoreScreenPlaceholder extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -1377,14 +1397,14 @@ class _MoreScreenPlaceholder extends StatelessWidget {
             ),
           ],
         ),
-        child: const Row(
+        child: Row(
           children: [
-            Icon(Icons.logout_rounded, color: Colors.redAccent, size: 22),
-            SizedBox(width: 12),
+            const Icon(Icons.logout_rounded, color: Colors.redAccent, size: 22),
+            const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'تسجيل الخروج',
-                style: TextStyle(
+                Provider.of<LanguageProvider>(context).tr('تسجيل الخروج', 'Sign Out'),
+                style: const TextStyle(
                   fontFamily: 'Dubai',
                   fontSize: 15,
                   fontWeight: FontWeight.bold,
@@ -1392,7 +1412,7 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                 ),
               ),
             ),
-            Icon(Icons.chevron_right_rounded, color: Colors.redAccent, size: 20),
+            const Icon(Icons.chevron_right_rounded, color: Colors.redAccent, size: 20),
           ],
         ),
       ),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:dio/dio.dart';
@@ -8,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../../core/services/student_rating_service.dart';
 import '../../core/utils/app_feedback.dart';
 import '../../providers/auth_provider.dart';
+import '../call/widgets/room_mushaf_sheet.dart';
 
 class _SurahMeta {
   final int number;
@@ -111,6 +113,7 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
   int _currentRepeat = 1;
   String? _homeworkHint;
   List<String> _recentNotes = [];
+  Map<int, String> _surahAyahTexts = {};
 
   @override
   void initState() {
@@ -119,6 +122,7 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
     _completeSub = _player.onPlayerComplete.listen((_) => _onAyahCompleted());
     _loadHomeworkAndNotes();
     _refreshOfflineStatus();
+    _loadSurahTexts(_selectedSurah.number);
   }
 
   @override
@@ -145,6 +149,46 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
       await folder.create(recursive: true);
     }
     return File('${folder.path}/$a.mp3');
+  }
+
+  Future<void> _loadSurahTexts(int surahNum) async {
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final s = surahNum.toString().padLeft(3, '0');
+      final textFile = File('${dir.path}/etqan_muhaffiz/text_$s.json');
+      if (await textFile.exists()) {
+        final raw = await textFile.readAsString();
+        final decoded = jsonDecode(raw) as Map<String, dynamic>;
+        if (mounted) {
+          setState(() {
+            _surahAyahTexts = {
+              for (final e in decoded.entries) int.parse(e.key): e.value.toString(),
+            };
+          });
+        }
+        return;
+      }
+
+      final res = await _dio.get('https://api.alquran.cloud/v1/surah/$surahNum/quran-uthmani');
+      if (res.statusCode == 200 && res.data?['data']?['ayahs'] is List) {
+        final List ayahs = res.data['data']['ayahs'];
+        final map = <int, String>{};
+        for (final item in ayahs) {
+          if (item is Map) {
+            final numInSurah = int.tryParse('${item['numberInSurah'] ?? ''}');
+            final txt = item['text']?.toString() ?? '';
+            if (numInSurah != null && txt.isNotEmpty) {
+              map[numInSurah] = txt;
+            }
+          }
+        }
+        await textFile.parent.create(recursive: true);
+        await textFile.writeAsString(jsonEncode({for (final e in map.entries) '${e.key}': e.value}));
+        if (mounted && _selectedSurah.number == surahNum) {
+          setState(() => _surahAyahTexts = map);
+        }
+      }
+    } catch (_) {}
   }
 
   Future<void> _refreshOfflineStatus() async {
@@ -240,6 +284,7 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
       _downloadProgressCount = 0;
     });
     try {
+      await _loadSurahTexts(surah.number);
       for (int a = 1; a <= surah.ayahs; a++) {
         if (!mounted) return;
         await _ensureAyahFile(reciter, surah.number, a);
@@ -251,7 +296,7 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
       if (mounted) {
         AppFeedback.showSuccess(
           context,
-          'تم تحميل سورة ${surah.name} كاملة للاستماع بدون إنترنت',
+          'تم تحميل سورة ${surah.name} كاملة للاستماع والقراءة بدون إنترنت',
         );
       }
     } catch (e) {
@@ -341,9 +386,28 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
     }
   }
 
+  void _openMushafAtSurah() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => SizedBox(
+        height: MediaQuery.of(context).size.height * 0.9,
+        child: RoomMushafSheet(
+          initialSurah: _selectedSurah.number,
+          isSheikh: false,
+          initialAllowedForStudents: true,
+          onSurahChanged: (_) {},
+          onToggleAllowForStudents: (_) {},
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final bool isSurahOfflineReady = _downloadedAyahsCount >= _selectedSurah.ayahs;
+    final String? activeAyahText = _surahAyahTexts[_currentAyah];
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -356,310 +420,363 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
             'المُحفّظ بالتكرار (قبل الحلقة)',
             style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 16),
           ),
+          actions: [
+            IconButton(
+              tooltip: 'فتح المصحف على السورة',
+              icon: const Icon(Icons.menu_book_rounded),
+              onPressed: _openMushafAtSurah,
+            ),
+          ],
         ),
-        body: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (_homeworkHint != null && _homeworkHint!.isNotEmpty)
-              Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFECFDF5),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFF00875A).withOpacity(0.4)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.assignment_turned_in_rounded, color: Color(0xFF00875A)),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'واجبك القادم: $_homeworkHint',
-                        style: const TextStyle(
-                          fontFamily: 'Dubai',
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF065F46),
+        body: SafeArea(
+          top: false,
+          bottom: true,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            children: [
+              if (_homeworkHint != null && _homeworkHint!.isNotEmpty)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFECFDF5),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFF00875A).withOpacity(0.4)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.assignment_turned_in_rounded, color: Color(0xFF00875A)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'واجبك القادم: $_homeworkHint',
+                          style: const TextStyle(
+                            fontFamily: 'Dubai',
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF065F46),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
 
-            if (_recentNotes.isNotEmpty)
+              if (_recentNotes.isNotEmpty)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 14),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.shade50,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.amber.shade300),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'ملاحظات التسميع السابقة للانتباه لها:',
+                        style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13),
+                      ),
+                      const SizedBox(height: 4),
+                      ..._recentNotes.map(
+                        (n) => Text(
+                          '• $n',
+                          style: const TextStyle(fontFamily: 'Dubai', fontSize: 12, height: 1.4),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+              // Settings Card
               Container(
-                margin: const EdgeInsets.only(bottom: 14),
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.amber.shade50,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.amber.shade300),
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: Colors.grey.shade200),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'ملاحظات التسميع السابقة للانتباه لها:',
-                      style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13),
-                    ),
-                    const SizedBox(height: 4),
-                    ..._recentNotes.map(
-                      (n) => Text(
-                        '• $n',
-                        style: const TextStyle(fontFamily: 'Dubai', fontSize: 12, height: 1.4),
+                    DropdownButtonFormField<String>(
+                      value: _selectedReciter,
+                      decoration: const InputDecoration(
+                        labelText: 'القارئ / الشيخ',
+                        border: OutlineInputBorder(),
                       ),
+                      items: _reciters
+                          .map((r) => DropdownMenuItem(value: r.key, child: Text(r.name, style: const TextStyle(fontFamily: 'Dubai'))))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v == null) return;
+                        setState(() => _selectedReciter = v);
+                        _refreshOfflineStatus();
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<int>(
+                      value: _selectedSurah.number,
+                      decoration: const InputDecoration(
+                        labelText: 'السورة',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: _surahs
+                          .map(
+                            (s) => DropdownMenuItem(
+                              value: s.number,
+                              child: Text('${s.number}. ${s.name} (${s.ayahs} آية)', style: const TextStyle(fontFamily: 'Dubai')),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (num) {
+                        if (num == null) return;
+                        final found = _surahs.firstWhere((s) => s.number == num);
+                        setState(() {
+                          _selectedSurah = found;
+                          _fromAyah = 1;
+                          _toAyah = found.ayahs;
+                          _currentAyah = 1;
+                          _surahAyahTexts = {};
+                        });
+                        _refreshOfflineStatus();
+                        _loadSurahTexts(found.number);
+                      },
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Offline Download Bar
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: isSurahOfflineReady ? const Color(0xFFECFDF5) : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSurahOfflineReady ? const Color(0xFF00875A) : Colors.grey.shade300,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            isSurahOfflineReady ? Icons.offline_pin_rounded : Icons.cloud_download_outlined,
+                            color: const Color(0xFF00875A),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              _isDownloadingSurah
+                                  ? 'جاري التحميل: $_downloadProgressCount / ${_selectedSurah.ayahs} آية...'
+                                  : (isSurahOfflineReady
+                                      ? 'السورة محمّلة وتعمل بدون نت'
+                                      : 'تم تحميل $_downloadedAyahsCount من ${_selectedSurah.ayahs} آية'),
+                              style: const TextStyle(fontFamily: 'Dubai', fontSize: 12.5, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          if (!isSurahOfflineReady)
+                            TextButton(
+                              onPressed: _isDownloadingSurah ? null : _downloadFullSurah,
+                              child: Text(
+                                _isDownloadingSurah ? '...' : 'تحميل السورة',
+                                style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Color(0xFF00875A)),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<int>(
+                            value: _fromAyah,
+                            decoration: const InputDecoration(labelText: 'من آية', border: OutlineInputBorder()),
+                            items: List.generate(
+                              _selectedSurah.ayahs,
+                              (i) => DropdownMenuItem(value: i + 1, child: Text('${i + 1}')),
+                            ),
+                            onChanged: (v) {
+                              if (v == null) return;
+                              setState(() {
+                                _fromAyah = v;
+                                if (_toAyah < _fromAyah) _toAyah = _fromAyah;
+                              });
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: DropdownButtonFormField<int>(
+                            value: _toAyah,
+                            decoration: const InputDecoration(labelText: 'إلى آية', border: OutlineInputBorder()),
+                            items: List.generate(
+                              _selectedSurah.ayahs,
+                              (i) => DropdownMenuItem(value: i + 1, child: Text('${i + 1}')),
+                            ),
+                            onChanged: (v) {
+                              if (v == null) return;
+                              setState(() {
+                                _toAyah = v < _fromAyah ? _fromAyah : v;
+                              });
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'عدد مرات تكرار كل آية:',
+                      style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13.5),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      children: [1, 3, 5, 7].map((cnt) {
+                        final selected = _repeatPerAyah == cnt;
+                        return ChoiceChip(
+                          label: Text('$cnt مرات', style: const TextStyle(fontFamily: 'Dubai')),
+                          selected: selected,
+                          selectedColor: const Color(0xFF00875A),
+                          labelStyle: TextStyle(color: selected ? Colors.white : Colors.black87, fontFamily: 'Dubai'),
+                          onSelected: (_) => setState(() => _repeatPerAyah = cnt),
+                        );
+                      }).toList(),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      activeColor: const Color(0xFF00875A),
+                      title: const Text('تكرار المقطع بالكامل تلقائياً', style: TextStyle(fontFamily: 'Dubai', fontSize: 13.5)),
+                      value: _loopRange,
+                      onChanged: (v) => setState(() => _loopRange = v),
                     ),
                   ],
                 ),
               ),
 
-            // Settings Card
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: Colors.grey.shade200),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  DropdownButtonFormField<String>(
-                    value: _selectedReciter,
-                    decoration: const InputDecoration(
-                      labelText: 'القارئ / الشيخ',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: _reciters
-                        .map((r) => DropdownMenuItem(value: r.key, child: Text(r.name, style: const TextStyle(fontFamily: 'Dubai'))))
-                        .toList(),
-                    onChanged: (v) {
-                      if (v == null) return;
-                      setState(() => _selectedReciter = v);
-                      _refreshOfflineStatus();
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<int>(
-                    value: _selectedSurah.number,
-                    decoration: const InputDecoration(
-                      labelText: 'السورة',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: _surahs
-                        .map(
-                          (s) => DropdownMenuItem(
-                            value: s.number,
-                            child: Text('${s.number}. ${s.name} (${s.ayahs} آية)', style: const TextStyle(fontFamily: 'Dubai')),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (num) {
-                      if (num == null) return;
-                      final found = _surahs.firstWhere((s) => s.number == num);
-                      setState(() {
-                        _selectedSurah = found;
-                        _fromAyah = 1;
-                        _toAyah = found.ayahs;
-                        _currentAyah = 1;
-                      });
-                      _refreshOfflineStatus();
-                    },
-                  ),
-                  const SizedBox(height: 12),
+              const SizedBox(height: 14),
 
-                  // Offline Download Bar
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: isSurahOfflineReady ? const Color(0xFFECFDF5) : const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: isSurahOfflineReady ? const Color(0xFF00875A) : Colors.grey.shade300,
+              // Live Player + Active Ayah Text + Open Mushaf Card
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF103525),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Column(
+                  children: [
+                    Text(
+                      'سورة ${_selectedSurah.name} — الآية $_currentAyah',
+                      style: const TextStyle(
+                        fontFamily: 'Dubai',
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
-                    child: Row(
+                    const SizedBox(height: 4),
+                    Text(
+                      _isBuffering
+                          ? 'جاري تجهيز صوت الآية...'
+                          : (_isPlaying
+                              ? 'التكرار $_currentRepeat من $_repeatPerAyah'
+                              : 'جاهز للتشغيل من الآية $_fromAyah إلى $_toAyah'),
+                      style: const TextStyle(fontFamily: 'Dubai', color: Colors.white70, fontSize: 13),
+                    ),
+                    if (activeAyahText != null && activeAyahText.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.white24),
+                        ),
+                        child: Text(
+                          '$activeAyahText ﴿$_currentAyah﴾',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 20,
+                            height: 1.7,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
-                          isSurahOfflineReady ? Icons.offline_pin_rounded : Icons.cloud_download_outlined,
-                          color: const Color(0xFF00875A),
+                        IconButton(
+                          iconSize: 32,
+                          color: Colors.white,
+                          disabledColor: Colors.white30,
+                          icon: const Icon(Icons.skip_next_rounded),
+                          onPressed: _currentAyah > _fromAyah
+                              ? () {
+                                  setState(() {
+                                    _currentAyah -= 1;
+                                    _currentRepeat = 1;
+                                  });
+                                  if (_isPlaying) _playCurrent();
+                                }
+                              : null,
                         ),
                         const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            _isDownloadingSurah
-                                ? 'جاري التحميل: $_downloadProgressCount / ${_selectedSurah.ayahs} آية...'
-                                : (isSurahOfflineReady
-                                    ? 'السورة محمّلة وتعمل بدون نت ✅'
-                                    : 'تم تحميل $_downloadedAyahsCount من ${_selectedSurah.ayahs} آية'),
-                            style: const TextStyle(fontFamily: 'Dubai', fontSize: 12.5, fontWeight: FontWeight.bold),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            minimumSize: const Size(135, 46),
+                            backgroundColor: _isPlaying ? Colors.redAccent : const Color(0xFF00875A),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                          ),
+                          onPressed: _isPlaying ? _stopSession : _startSession,
+                          icon: Icon(_isPlaying ? Icons.stop_rounded : Icons.play_arrow_rounded),
+                          label: Text(
+                            _isPlaying ? 'إيقاف' : 'تشغيل التلاوة',
+                            style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 14.5),
                           ),
                         ),
-                        if (!isSurahOfflineReady)
-                          TextButton(
-                            onPressed: _isDownloadingSurah ? null : _downloadFullSurah,
-                            child: Text(
-                              _isDownloadingSurah ? '...' : 'تحميل السورة',
-                              style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Color(0xFF00875A)),
-                            ),
-                          ),
+                        const SizedBox(width: 10),
+                        IconButton(
+                          iconSize: 32,
+                          color: Colors.white,
+                          disabledColor: Colors.white30,
+                          icon: const Icon(Icons.skip_previous_rounded),
+                          onPressed: _currentAyah < _toAyah
+                              ? () {
+                                  setState(() {
+                                    _currentAyah += 1;
+                                    _currentRepeat = 1;
+                                  });
+                                  if (_isPlaying) _playCurrent();
+                                }
+                              : null,
+                        ),
                       ],
                     ),
-                  ),
-
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<int>(
-                          value: _fromAyah,
-                          decoration: const InputDecoration(labelText: 'من آية', border: OutlineInputBorder()),
-                          items: List.generate(
-                            _selectedSurah.ayahs,
-                            (i) => DropdownMenuItem(value: i + 1, child: Text('${i + 1}')),
-                          ),
-                          onChanged: (v) {
-                            if (v == null) return;
-                            setState(() {
-                              _fromAyah = v;
-                              if (_toAyah < _fromAyah) _toAyah = _fromAyah;
-                            });
-                          },
-                        ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(180, 40),
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Colors.white54),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: DropdownButtonFormField<int>(
-                          value: _toAyah,
-                          decoration: const InputDecoration(labelText: 'إلى آية', border: OutlineInputBorder()),
-                          items: List.generate(
-                            _selectedSurah.ayahs,
-                            (i) => DropdownMenuItem(value: i + 1, child: Text('${i + 1}')),
-                          ),
-                          onChanged: (v) {
-                            if (v == null) return;
-                            setState(() {
-                              _toAyah = v < _fromAyah ? _fromAyah : v;
-                            });
-                          },
-                        ),
+                      onPressed: _openMushafAtSurah,
+                      icon: const Icon(Icons.menu_book_rounded, size: 18),
+                      label: Text(
+                        'فتح سورة ${_selectedSurah.name} في المصحف 📖',
+                        style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  const Text(
-                    'عدد مرات تكرار كل آية:',
-                    style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13.5),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 8,
-                    children: [1, 3, 5, 7].map((cnt) {
-                      final selected = _repeatPerAyah == cnt;
-                      return ChoiceChip(
-                        label: Text('$cnt مرات', style: const TextStyle(fontFamily: 'Dubai')),
-                        selected: selected,
-                        selectedColor: const Color(0xFF00875A),
-                        labelStyle: TextStyle(color: selected ? Colors.white : Colors.black87, fontFamily: 'Dubai'),
-                        onSelected: (_) => setState(() => _repeatPerAyah = cnt),
-                      );
-                    }).toList(),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    activeColor: const Color(0xFF00875A),
-                    title: const Text('تكرار المقطع بالكامل تلقائياً', style: TextStyle(fontFamily: 'Dubai', fontSize: 13.5)),
-                    value: _loopRange,
-                    onChanged: (v) => setState(() => _loopRange = v),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // Live Player Card
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: const Color(0xFF103525),
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Column(
-                children: [
-                  Text(
-                    'سورة ${_selectedSurah.name} — الآية $_currentAyah',
-                    style: const TextStyle(
-                      fontFamily: 'Dubai',
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _isBuffering
-                        ? 'جاري تجهيز صوت الآية...'
-                        : (_isPlaying
-                            ? 'التكرار $_currentRepeat من $_repeatPerAyah'
-                            : 'جاهز للتشغيل من الآية $_fromAyah إلى $_toAyah'),
-                    style: const TextStyle(fontFamily: 'Dubai', color: Colors.white70, fontSize: 13),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      IconButton(
-                        iconSize: 32,
-                        color: Colors.white,
-                        icon: const Icon(Icons.skip_next_rounded),
-                        onPressed: _currentAyah > _fromAyah
-                            ? () {
-                                setState(() {
-                                  _currentAyah -= 1;
-                                  _currentRepeat = 1;
-                                });
-                                if (_isPlaying) _playCurrent();
-                              }
-                            : null,
-                      ),
-                      const SizedBox(width: 14),
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF00875A),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
-                        ),
-                        onPressed: _isPlaying ? _stopSession : _startSession,
-                        icon: Icon(_isPlaying ? Icons.stop_rounded : Icons.play_arrow_rounded),
-                        label: Text(
-                          _isPlaying ? 'إيقاف' : 'ابدأ الحفظ',
-                          style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 15),
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      IconButton(
-                        iconSize: 32,
-                        color: Colors.white,
-                        icon: const Icon(Icons.skip_previous_rounded),
-                        onPressed: _currentAyah < _toAyah
-                            ? () {
-                                setState(() {
-                                  _currentAyah += 1;
-                                  _currentRepeat = 1;
-                                });
-                                if (_isPlaying) _playCurrent();
-                              }
-                            : null,
-                      ),
-                    ],
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

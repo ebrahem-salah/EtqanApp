@@ -470,7 +470,10 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
       (13, 'رئاسة الشؤون الدينية التركية (Diyanet)'),
     ];
 
-    String tempCountry = countries.any((c) => c.$1 == _adhanCountry) ? _adhanCountry : 'Saudi Arabia';
+    const customCountryKey = '__CUSTOM__';
+    final bool isPreset = countries.any((c) => c.$1 == _adhanCountry);
+    String tempCountry = isPreset ? _adhanCountry : customCountryKey;
+    final countryCtrl = TextEditingController(text: isPreset ? '' : _adhanCountry);
     final cityCtrl = TextEditingController(text: _adhanCity);
     int tempMethod = methods.any((m) => m.$1 == _adhanMethod) ? _adhanMethod : 4;
     final tempOffsets = Map<String, int>.from(_prayerOffsets);
@@ -511,11 +514,21 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
                     labelText: 'البلد',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  items: countries
-                      .map((c) => DropdownMenuItem(value: c.$1, child: Text(c.$2, style: const TextStyle(fontFamily: 'Dubai'))))
-                      .toList(),
+                  items: [
+                    ...countries.map((c) => DropdownMenuItem(value: c.$1, child: Text(c.$2, style: const TextStyle(fontFamily: 'Dubai')))),
+                    const DropdownMenuItem(
+                      value: '__CUSTOM__',
+                      child: Text('🌍 بلد آخر (كتابة يدوية)', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold)),
+                    ),
+                  ],
                   onChanged: (val) {
                     if (val == null) return;
+                    if (val == '__CUSTOM__') {
+                      setSheetState(() {
+                        tempCountry = '__CUSTOM__';
+                      });
+                      return;
+                    }
                     final match = countries.firstWhere((c) => c.$1 == val);
                     setSheetState(() {
                       tempCountry = val;
@@ -523,6 +536,16 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
                     });
                   },
                 ),
+                if (tempCountry == '__CUSTOM__') ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: countryCtrl,
+                    decoration: InputDecoration(
+                      labelText: 'اكتب اسم البلد يدوياً (مثل France, Germany, Malaysia)',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 TextField(
                   controller: cityCtrl,
@@ -599,15 +622,19 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
                   ),
                   onPressed: () async {
                     final prefs = await SharedPreferences.getInstance();
+                    final chosenCountry = tempCountry == '__CUSTOM__'
+                        ? (countryCtrl.text.trim().isEmpty ? 'Saudi Arabia' : countryCtrl.text.trim())
+                        : tempCountry;
                     final chosenCity = cityCtrl.text.trim().isEmpty ? 'Riyadh' : cityCtrl.text.trim();
-                    await prefs.setString('etqan_adhan_country', tempCountry);
+                    await prefs.setString('etqan_adhan_country', chosenCountry);
                     await prefs.setString('etqan_adhan_city', chosenCity);
                     await prefs.setInt('etqan_adhan_method', tempMethod);
                     await prefs.setString('etqan_adhan_offsets', jsonEncode(tempOffsets));
                     if (mounted) {
                       setState(() {
-                        _adhanCountry = tempCountry;
+                        _adhanCountry = chosenCountry;
                         _adhanCity = chosenCity;
+                        _prayerCityLabel = '$chosenCity / $chosenCountry';
                         _adhanMethod = tempMethod;
                         _prayerOffsets = tempOffsets;
                       });
@@ -636,8 +663,23 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
     if (mounted) setState(() => _isLoadingPlan = false);
   }
 
+  String _sanitizeArabicText(String raw, {String fallback = 'خطة حفظ ومراجعة القرآن الكريم'}) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return fallback;
+    if (trimmed.contains('Ø') || trimmed.contains('Ù')) {
+      try {
+        final decoded = utf8.decode(latin1.encode(trimmed), allowMalformed: true).trim();
+        if (decoded.isNotEmpty && !decoded.contains('Ø') && !decoded.contains('Ù') && !decoded.contains('')) {
+          return decoded;
+        }
+      } catch (_) {}
+      return fallback;
+    }
+    return trimmed;
+  }
+
   void _applyPlanPayload(Map<String, dynamic> d) {
-    _planTitle = (d['title'] ?? _planTitle).toString();
+    _planTitle = _sanitizeArabicText((d['title'] ?? _planTitle).toString());
     _dailyNewPages = int.tryParse('${d['daily_new_pages'] ?? _dailyNewPages}') ?? _dailyNewPages;
     _dailyReviewPages = int.tryParse('${d['daily_review_pages'] ?? _dailyReviewPages}') ?? _dailyReviewPages;
     _currentKhatmahPage = int.tryParse('${d['current_page'] ?? _currentKhatmahPage}') ?? _currentKhatmahPage;
@@ -760,13 +802,17 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
           ],
         ),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _buildKhatmahTab(),
-          _buildTasbeehTab(),
-          _buildPrayerQiblaTab(),
-        ],
+      body: SafeArea(
+        top: false,
+        bottom: true,
+        child: TabBarView(
+          controller: _tabController,
+          children: [
+            _buildKhatmahTab(),
+            _buildTasbeehTab(),
+            _buildPrayerQiblaTab(),
+          ],
+        ),
       ),
     );
   }
@@ -808,7 +854,15 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
               ),
               child: Row(
                 children: [
-                  const Text('🔥', style: TextStyle(fontSize: 36)),
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.9),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.auto_stories_rounded, color: Color(0xFF00875A), size: 28),
+                  ),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -1476,8 +1530,8 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
                     ),
                     const SizedBox(height: 16),
                     Container(
-                      width: 155,
-                      height: 155,
+                      width: 175,
+                      height: 175,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         border: Border.all(color: AppColors.gold, width: 3),
@@ -1487,23 +1541,39 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
                         stream: FlutterCompass.events,
                         builder: (context, snapshot) {
                           final double? heading = snapshot.data?.heading;
-                          final double rotationDeg = heading != null
-                              ? (qiblaDeg - heading)
-                              : qiblaDeg;
+                          final double dialAngle = heading != null ? (-heading * math.pi / 180) : 0.0;
+                          final double qiblaAngle = ((heading != null ? (qiblaDeg - heading) : qiblaDeg) * math.pi / 180);
                           return Stack(
                             alignment: Alignment.center,
                             children: [
-                              const Positioned(top: 8, child: Text('ش', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey))),
-                              const Positioned(bottom: 8, child: Text('ج', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey))),
-                              const Positioned(left: 8, child: Text('غ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey))),
-                              const Positioned(right: 8, child: Text('ق', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey))),
+                              const Positioned(
+                                top: 2,
+                                child: Icon(Icons.arrow_drop_down_rounded, color: Colors.redAccent, size: 22),
+                              ),
                               Transform.rotate(
-                                angle: rotationDeg * math.pi / 180,
+                                angle: dialAngle,
+                                child: const SizedBox(
+                                  width: 165,
+                                  height: 165,
+                                  child: Stack(
+                                    alignment: Alignment.center,
+                                    children: [
+                                      Positioned(top: 10, child: Text('ش', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black54))),
+                                      Positioned(bottom: 10, child: Text('ج', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black54))),
+                                      Positioned(left: 10, child: Text('غ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black54))),
+                                      Positioned(right: 10, child: Text('ق', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black54))),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              Transform.rotate(
+                                angle: qiblaAngle,
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: const [
-                                    Icon(Icons.navigation_rounded, color: AppColors.primary, size: 38),
+                                    Icon(Icons.navigation_rounded, color: AppColors.primary, size: 40),
                                     Text('🕋', style: TextStyle(fontSize: 22)),
+                                    SizedBox(height: 18),
                                   ],
                                 ),
                               ),
@@ -1514,7 +1584,7 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'وجّه السهم الأخضر نحو الكعبة — زاوية القبلة من $_adhanCity: ${qiblaDeg.toStringAsFixed(0)}°',
+                      'أدر هاتفك حتى يتطابق السهم الأخضر والكعبة مع السهم الأحمر بالأعلى — زاوية القبلة من $_adhanCity: ${qiblaDeg.toStringAsFixed(0)}°',
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontFamily: 'Dubai', fontSize: 12, color: Colors.black54),
                     ),

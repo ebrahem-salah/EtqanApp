@@ -33,6 +33,7 @@ class UserModel {
   bool get isMale => gender == 'male';
   bool get hasGender => gender == 'male' || gender == 'female';
   bool get hasAge => age != null && age! >= 4;
+  bool get isChild => role == UserRole.student && age != null && age! < 13;
   String get genderLabel => isFemale ? 'أنثى' : (isMale ? 'ذكر' : 'غير محدد');
 
   factory UserModel.fromJson(Map<String, dynamic> json) {

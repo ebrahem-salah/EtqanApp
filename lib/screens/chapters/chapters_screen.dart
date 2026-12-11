@@ -5,6 +5,7 @@ import '../../core/network/api_client.dart';
 import '../../core/services/user_chapters_service.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/language_provider.dart';
 import '../call/live_recitation_room.dart';
 import '../sections/sections_hub_screen.dart';
 import '../sections/01_library/library_hub_screen.dart';
@@ -486,22 +487,24 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
       }
     }
 
-    if (subTitle == 'المراجعة (ثلاثون جزء)' || subTitle == 'المراجعة (30 جزء)') {
+    if (subTitle.contains('فمي بشوق')) {
       Navigator.of(context)
           .push(
             MaterialPageRoute(
-              builder: (_) => const ReviewPartsScreen(mode: ReviewDivisionMode.thirtyJuz),
+              builder: (_) => const ReviewPartsScreen(mode: ReviewDivisionMode.famiBishawq),
             ),
           )
           .then((_) => _loadLiveClasses());
       return;
     }
 
-    if (subTitle == 'المراجعة (فمي بشوق)' || subTitle == 'فمي بشوق') {
+    if (subTitle == 'المراجعة' ||
+        subTitle.contains('ثلاثون جزء') ||
+        subTitle.contains('30 جزء')) {
       Navigator.of(context)
           .push(
             MaterialPageRoute(
-              builder: (_) => const ReviewPartsScreen(mode: ReviewDivisionMode.famiBishawq),
+              builder: (_) => const ReviewPartsScreen(mode: ReviewDivisionMode.thirtyJuz),
             ),
           )
           .then((_) => _loadLiveClasses());
@@ -529,10 +532,25 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
     const mutedColor = Color(0xFF53665C);
     const lineBorder = Color(0xFFCCD9D0);
 
+    final currentUser = Provider.of<AuthProvider>(context).currentUser;
+    final bool isChild = currentUser?.isChild == true;
+    const childAllowedTitles = {
+      'القرآن الكريم',
+      'الطفل المسلم',
+      'تعليم الحروف والقاعدة النورانية',
+      'المسابقات',
+      'السنة النبوية',
+      'المكتبة الإلكترونية',
+    };
+
     final filtered = _sectionsConfig.asMap().entries.where((entry) {
+      final titleRaw = (entry.value['title'] ?? '').toString();
+      if (isChild && !childAllowedTitles.any((allowed) => titleRaw.contains(allowed))) {
+        return false;
+      }
       if (_searchQuery.trim().isEmpty) return true;
       final q = _searchQuery.trim().toLowerCase();
-      final title = (entry.value['title'] ?? '').toString().toLowerCase();
+      final title = titleRaw.toLowerCase();
       final subs = (entry.value['subs'] as List?) ?? [];
       final subMatch = subs.any((s) => (s['title'] ?? '').toString().toLowerCase().contains(q));
       return title.contains(q) || subMatch;
@@ -542,8 +560,9 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
         ? _sectionsConfig[_openedCategoryIndex!]
         : null;
 
+    final lang = Provider.of<LanguageProvider>(context);
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: lang.isArabic ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         backgroundColor: warmPaper,
         appBar: AppBar(
@@ -551,7 +570,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
           elevation: 0,
           scrolledUnderElevation: 0.5,
           title: Text(
-            openedSection != null ? openedSection['title'].toString() : 'الأقسام والحلقات',
+            openedSection != null ? openedSection['title'].toString() : lang.tr('الأقسام والحلقات', 'Sections & Circles'),
             style: const TextStyle(
               color: inkColor,
               fontWeight: FontWeight.bold,
@@ -570,12 +589,12 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
             if (openedSection != null)
               TextButton(
                 onPressed: () => setState(() => _openedCategoryIndex = null),
-                child: const Text(
-                  'كل الأقسام',
-                  style: TextStyle(fontFamily: 'Dubai', color: primaryGreen, fontWeight: FontWeight.bold, fontSize: 13),
+                child: Text(
+                  lang.tr('كل الأقسام', 'All Sections'),
+                  style: const TextStyle(fontFamily: 'Dubai', color: primaryGreen, fontWeight: FontWeight.bold, fontSize: 13),
                 ),
               )
-            else
+            else if (!isChild && currentUser?.role != UserRole.student)
               Padding(
                 padding: const EdgeInsets.only(left: 12.0),
                 child: TextButton.icon(
@@ -591,9 +610,9 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                     ).then((_) => _loadLiveClasses());
                   },
                   icon: const Icon(Icons.add_circle_outline_rounded, size: 17),
-                  label: const Text(
-                    'إنشاء حلقة',
-                    style: TextStyle(fontFamily: 'Dubai', fontSize: 12.5, fontWeight: FontWeight.bold),
+                  label: Text(
+                    lang.tr('إنشاء حلقة', 'New Circle'),
+                    style: const TextStyle(fontFamily: 'Dubai', fontSize: 12.5, fontWeight: FontWeight.bold),
                   ),
                 ),
               ),
@@ -715,16 +734,16 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(color: primaryGreen.withOpacity(0.35)),
                               ),
-                              child: const Row(
+                              child: Row(
                                 children: [
-                                  Icon(Icons.menu_book_rounded, color: primaryGreen, size: 20),
-                                  SizedBox(width: 8),
+                                  const Icon(Icons.menu_book_rounded, color: primaryGreen, size: 20),
+                                  const SizedBox(width: 8),
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Text('مراجعة 30 جزء', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13, color: inkColor)),
-                                        Text('حلقة فورية مجانية', style: TextStyle(fontFamily: 'Dubai', fontSize: 10.5, color: mutedColor)),
+                                        Text(lang.tr('مراجعة 30 جزء', '30 Juz Review'), style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13, color: inkColor)),
+                                        Text(lang.tr('حلقة فورية مجانية', 'Free instant circle'), style: const TextStyle(fontFamily: 'Dubai', fontSize: 10.5, color: mutedColor)),
                                       ],
                                     ),
                                   ),
@@ -745,20 +764,20 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFFEF3C7),
+                                color: mintBg,
                                 borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: const Color(0xFFD97706).withOpacity(0.35)),
+                                border: Border.all(color: primaryGreen.withOpacity(0.35)),
                               ),
-                              child: const Row(
+                              child: Row(
                                 children: [
-                                  Icon(Icons.auto_awesome_rounded, color: Color(0xFFB45309), size: 20),
-                                  SizedBox(width: 8),
+                                  const Icon(Icons.menu_book_rounded, color: primaryGreen, size: 20),
+                                  const SizedBox(width: 8),
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Text('فمي بشوق (7 أجزاء)', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13, color: inkColor)),
-                                        Text('تحزيب أسبوعي مجاني', style: TextStyle(fontFamily: 'Dubai', fontSize: 10.5, color: mutedColor)),
+                                        Text(lang.tr('فمي بشوق (7 أجزاء)', 'Fami Bishawq (7)'), style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13, color: inkColor)),
+                                        Text(lang.tr('تحزيب أسبوعي مجاني', 'Free 7-day plan'), style: const TextStyle(fontFamily: 'Dubai', fontSize: 10.5, color: mutedColor)),
                                       ],
                                     ),
                                   ),
@@ -772,9 +791,9 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                     const SizedBox(height: 14),
 
                     // 1. وصول سريع (حلقاتي | الشيوخ | الأذان والقبلة)
-                    const Text(
-                      'وصول سريع',
-                      style: TextStyle(
+                    Text(
+                      lang.tr('وصول سريع', 'Quick Access'),
+                      style: const TextStyle(
                         fontFamily: 'Dubai',
                         fontSize: 14.5,
                         fontWeight: FontWeight.bold,
@@ -828,10 +847,15 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                             child: TextField(
                               controller: _searchController,
                               onChanged: (v) => setState(() => _searchQuery = v),
-                              decoration: const InputDecoration(
-                                hintText: 'ابحث عن قسم أو مسار...',
-                                hintStyle: TextStyle(fontFamily: 'Dubai', fontSize: 13.5, color: mutedColor),
+                              decoration: InputDecoration(
+                                hintText: lang.tr('ابحث عن قسم أو مسار...', 'Search section or track...'),
+                                hintStyle: const TextStyle(fontFamily: 'Dubai', fontSize: 13.5, color: mutedColor),
+                                filled: false,
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(vertical: 12),
                                 border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
                               ),
                             ),
                           ),
