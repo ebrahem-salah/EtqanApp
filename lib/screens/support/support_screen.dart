@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../core/utils/app_feedback.dart';
+import '../../providers/language_provider.dart';
 
 class SupportScreen extends StatefulWidget {
   const SupportScreen({super.key});
@@ -140,55 +142,60 @@ class _SupportScreenState extends State<SupportScreen> with SingleTickerProvider
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFFCFBE8),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        centerTitle: true,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E2822)),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: const Text(
-          'الدعم الفني والمساعدة 💡',
-          style: TextStyle(
-            fontFamily: 'Dubai',
-            color: Color(0xFF1E2822),
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
+    final lang = Provider.of<LanguageProvider>(context);
+    return Directionality(
+      textDirection: lang.isArabic ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
+        backgroundColor: const Color(0xFFFCFBE8),
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          centerTitle: true,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back, color: Color(0xFF1E2822)),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          title: Text(
+            lang.tr('الدعم الفني والمساعدة 💡', 'Technical Support & Help 💡'),
+            style: const TextStyle(
+              fontFamily: 'Dubai',
+              color: Color(0xFF1E2822),
+              fontWeight: FontWeight.bold,
+              fontSize: 18,
+            ),
+          ),
+          bottom: TabBar(
+            controller: _tabController,
+            indicatorColor: const Color(0xFF00875A),
+            labelColor: const Color(0xFF00875A),
+            unselectedLabelColor: Colors.grey,
+            labelStyle: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13),
+            tabs: [
+              Tab(text: lang.tr('تواصل معنا ✉️', 'Contact Us ✉️')),
+              Tab(text: lang.tr('الأسئلة الشائعة ❓', 'FAQs ❓')),
+              Tab(text: lang.tr('الشروط والأحكام 📜', 'Terms 📜')),
+            ],
           ),
         ),
-        bottom: TabBar(
+        body: TabBarView(
           controller: _tabController,
-          indicatorColor: const Color(0xFF00875A),
-          labelColor: const Color(0xFF00875A),
-          unselectedLabelColor: Colors.grey,
-          labelStyle: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13),
-          tabs: const [
-            Tab(text: 'تواصل معنا ✉️'),
-            Tab(text: 'الأسئلة الشائعة ❓'),
-            Tab(text: 'الشروط والأحكام 📜'),
+          children: [
+            // 1. تواصل معنا
+            _buildContactTab(),
+
+            // 2. الأسئلة الشائعة
+            _buildFaqsTab(),
+
+            // 3. الشروط والأحكام
+            _buildTermsTab(),
           ],
         ),
-      ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          // 1. تواصل معنا
-          _buildContactTab(),
-
-          // 2. الأسئلة الشائعة
-          _buildFaqsTab(),
-
-          // 3. الشروط والأحكام
-          _buildTermsTab(),
-        ],
       ),
     );
   }
 
   Widget _buildContactTab() {
+    final lang = Provider.of<LanguageProvider>(context);
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -210,30 +217,30 @@ class _SupportScreenState extends State<SupportScreen> with SingleTickerProvider
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('فريق الدعم الفني في خدمتكم دائماً', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 15)),
+                Text(lang.tr('فريق الدعم الفني في خدمتكم دائماً', 'Our support team is always here to help'), style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 15)),
                 const SizedBox(height: 4),
-                const Text('أرسل استفسارك أو مشكلتك التقنية وسيقوم الفريق بحلها بأسرع وقت.', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                Text(lang.tr('أرسل استفسارك أو مشكلتك التقنية وسيقوم الفريق بحلها بأسرع وقت.', 'Send your question or issue and our team will respond promptly.'), style: const TextStyle(fontSize: 12, color: Colors.grey)),
                 const SizedBox(height: 16),
 
-                const Text('عنوان الاستفسار أو المشكلة:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                Text(lang.tr('عنوان الاستفسار أو المشكلة:', 'Subject:'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                 const SizedBox(height: 6),
                 TextField(
                   controller: _ticketSubjectCtrl,
                   decoration: InputDecoration(
-                    hintText: 'مثال: مشكلة في الصوت أثناء المكالمة',
+                    hintText: lang.tr('مثال: مشكلة في الصوت أثناء المكالمة', 'Example: Audio issue during call'),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                 ),
                 const SizedBox(height: 14),
 
-                const Text('تفاصيل الرسالة:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                Text(lang.tr('تفاصيل الرسالة:', 'Message Details:'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                 const SizedBox(height: 6),
                 TextField(
                   controller: _ticketMessageCtrl,
                   maxLines: 4,
                   decoration: InputDecoration(
-                    hintText: 'اشرح المشكلة بالتفصيل لنتمكن من مساعدتك...',
+                    hintText: lang.tr('اشرح المشكلة بالتفصيل لنتمكن من مساعدتك...', 'Describe your issue in detail...'),
                     contentPadding: const EdgeInsets.all(12),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                   ),
@@ -251,9 +258,9 @@ class _SupportScreenState extends State<SupportScreen> with SingleTickerProvider
                     onPressed: _isSubmittingTicket ? null : _submitTicket,
                     child: _isSubmittingTicket
                         ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                        : const Text(
-                            'إرسال التذكرة للدعم الفني 🚀',
-                            style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 14, color: Colors.white),
+                        : Text(
+                            lang.tr('إرسال التذكرة للدعم الفني 🚀', 'Submit Support Ticket 🚀'),
+                            style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 14, color: Colors.white),
                           ),
                   ),
                 ),

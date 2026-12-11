@@ -40,4 +40,32 @@ class LanguageProvider extends ChangeNotifier {
   }
 
   String tr(String ar, String en) => isArabic ? ar : en;
+
+  static const Map<String, String> _sectionTranslations = {
+    'القرآن الكريم': 'Holy Quran',
+    'السنة النبوية': 'Prophetic Sunnah',
+    'مقرأة إهداء الثواب': 'Reward Dedication',
+    'تعليم الحروف والقاعدة النورانية': 'Alphabet & Nourania',
+    'المكتبة الإلكترونية': 'Digital Library',
+    'قسم الفقه': 'Islamic Fiqh',
+    'المرأة المسلمة': 'Muslim Woman',
+    'الطفل المسلم': 'Muslim Child',
+    'قسم الابتهال': 'Supplications & Ibtihal',
+    'المسابقات الدينية': 'Islamic Competitions',
+    'الشهادات والإجازات': 'Certificates & Ijazat',
+    'الإذاعات الإسلامية': 'Islamic Radios',
+    'الأئمة والمؤذنون': 'Imams & Muezzins',
+    'المتطوعون في المنصة': 'Platform Volunteers',
+    'التفسير والحديث': 'Tafsir & Hadith',
+    'الفتاوى': 'Islamic Fatwas',
+    'الرقية الشرعية': 'Ruqyah',
+    'العلوم الشرعية الأخرى': 'Other Islamic Sciences',
+    'الدورات العلمية': 'Islamic Courses',
+    'الأذكار والأدعية': 'Azkar & Duas',
+  };
+
+  String translateSection(String arTitle) {
+    if (isArabic) return arTitle;
+    return _sectionTranslations[arTitle] ?? arTitle;
+  }
 }

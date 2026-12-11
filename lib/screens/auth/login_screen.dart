@@ -448,17 +448,12 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: Row(
                           children: [
                             Container(
-                              width: 58,
-                              height: 76,
-                              padding: const EdgeInsets.all(10),
+                              width: 78,
+                              height: 84,
+                              padding: const EdgeInsets.all(6),
                               decoration: BoxDecoration(
                                 color: const Color(0xFFFFFEF9),
-                                borderRadius: const BorderRadius.only(
-                                  topLeft: Radius.circular(30),
-                                  topRight: Radius.circular(30),
-                                  bottomLeft: Radius.circular(10),
-                                  bottomRight: Radius.circular(10),
-                                ),
+                                borderRadius: BorderRadius.circular(20),
                                 boxShadow: [
                                   BoxShadow(
                                     color: Colors.black.withValues(alpha: 0.22),

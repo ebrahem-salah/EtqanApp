@@ -8,6 +8,7 @@ import '../../core/services/user_chapters_service.dart';
 import '../../core/utils/app_feedback.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/language_provider.dart';
 import '../call/live_recitation_room.dart';
 import '../chapters/circle_replay_screen.dart';
 import '../notifications/notifications_screen.dart';
@@ -252,7 +253,10 @@ class _MyChaptersScreenState extends State<MyChaptersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final lang = Provider.of<LanguageProvider>(context);
+    return Directionality(
+      textDirection: lang.isArabic ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
       backgroundColor: const Color(0xFFFCFBE8), // الخلفية الكريمية الرسمية
       body: SafeArea(
         child: Column(
@@ -286,9 +290,9 @@ class _MyChaptersScreenState extends State<MyChaptersScreen> {
                       },
                     ),
                   ),
-                  const Text(
-                    'حلقاتي',
-                    style: TextStyle(
+                  Text(
+                    lang.tr('حلقاتي', 'My Circles'),
+                    style: const TextStyle(
                       fontFamily: 'Dubai',
                       fontSize: 22,
                       fontWeight: FontWeight.bold,
@@ -321,7 +325,7 @@ class _MyChaptersScreenState extends State<MyChaptersScreen> {
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
-                          'الحلقات المنتهية',
+                          lang.tr('الحلقات المنتهية', 'Finished Circles'),
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontFamily: 'Dubai',
@@ -345,7 +349,7 @@ class _MyChaptersScreenState extends State<MyChaptersScreen> {
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
-                          'الحلقات الجارية',
+                          lang.tr('الحلقات الجارية', 'Ongoing Circles'),
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontFamily: 'Dubai',
@@ -377,6 +381,7 @@ class _MyChaptersScreenState extends State<MyChaptersScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

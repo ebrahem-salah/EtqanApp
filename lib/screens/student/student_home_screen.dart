@@ -643,8 +643,9 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                                 const SizedBox(height: 3),
                                 Text(
                                   [
-                                    if (user.hasGender) user.genderLabel,
-                                    if (user.hasAge) '${user.age} سنة',
+                                    if (user.hasGender)
+                                      lang.tr(user.genderLabel, user.isFemale ? 'Female' : 'Male'),
+                                    if (user.hasAge) '${user.age} ${lang.tr('سنة', 'yrs')}',
                                   ].join(' • '),
                                   style: const TextStyle(
                                     fontFamily: 'Dubai',
@@ -767,7 +768,7 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          '$walletBal ر.س',
+                          '$walletBal ${lang.tr('ر.س', 'SAR')}',
                           style: const TextStyle(
                             fontFamily: 'Dubai',
                             fontSize: 14,
@@ -814,13 +815,13 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                           child: const Icon(Icons.headset_mic_outlined, color: Color(0xFF08623C), size: 21),
                         ),
                         const SizedBox(width: 12),
-                        const Expanded(
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'الدعم الفني والمساعدة',
-                                style: TextStyle(
+                                lang.tr('الدعم الفني والمساعدة', 'Technical Support & Help'),
+                                style: const TextStyle(
                                   fontFamily: 'Dubai',
                                   fontSize: 14,
                                   fontWeight: FontWeight.bold,
@@ -828,8 +829,8 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                'طلبات الدعم، تواصل معنا، والأسئلة الشائعة',
-                                style: TextStyle(fontFamily: 'Dubai', fontSize: 11.5, color: Color(0xFF53665C)),
+                                lang.tr('طلبات الدعم، تواصل معنا، والأسئلة الشائعة', 'Support tickets, contact us & FAQs'),
+                                style: const TextStyle(fontFamily: 'Dubai', fontSize: 11.5, color: Color(0xFF53665C)),
                               ),
                             ],
                           ),

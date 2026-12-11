@@ -664,8 +664,8 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                                 children: [
                                   Text(
                                     _primarySheikh != null
-                                        ? 'شيخك الأساسي: ${_primarySheikh!['name']}'
-                                        : 'حدد مستواك واختر شيخك الأساسي',
+                                        ? '${lang.tr('شيخك الأساسي:', 'Primary Sheikh:')} ${_primarySheikh!['name']}'
+                                        : lang.tr('حدد مستواك واختر شيخك الأساسي', 'Set your level & choose your sheikh'),
                                     style: const TextStyle(
                                       fontFamily: 'Dubai',
                                       fontSize: 13.5,
@@ -675,8 +675,8 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                                   ),
                                   Text(
                                     _primarySheikh != null
-                                        ? '${_primarySheikh!['institution_name'] ?? 'مؤسسة إتقان الرئيسية'} • ${_primarySheikh!['specialization'] ?? ''}'
-                                        : 'أجب عن 3 أسئلة سريعة لنرشح لك الشيخ الأنسب لحفظك',
+                                        ? '${_primarySheikh!['institution_name'] ?? lang.tr('مؤسسة إتقان الرئيسية', 'Etqan Main Institution')} • ${_primarySheikh!['specialization'] ?? ''}'
+                                        : lang.tr('أجب عن 3 أسئلة سريعة لنرشح لك الشيخ الأنسب لحفظك', 'Answer 3 quick questions to match your sheikh'),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
@@ -703,7 +703,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                                 if (updated == true) _loadPlacementStatus();
                               },
                               child: Text(
-                                _primarySheikh != null ? 'تغيير' : 'ابدأ الآن',
+                                _primarySheikh != null ? lang.tr('تغيير', 'Change') : lang.tr('ابدأ الآن', 'Start'),
                                 style: const TextStyle(
                                   fontFamily: 'Dubai',
                                   color: Colors.white,
@@ -804,7 +804,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                     Row(
                       children: [
                         _buildQuickCard(
-                          title: 'حلقاتي',
+                          title: lang.tr('حلقاتي', 'My Circles'),
                           icon: Icons.play_circle_outline_rounded,
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute(builder: (_) => const MyChaptersScreen()),
@@ -812,7 +812,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                         ),
                         const SizedBox(width: 8),
                         _buildQuickCard(
-                          title: 'المحادثات',
+                          title: lang.tr('المحادثات', 'Chats'),
                           icon: Icons.chat_bubble_outline_rounded,
                           badgeCount: _unreadChatsCount,
                           onTap: () => Navigator.of(context)
@@ -821,7 +821,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                         ),
                         const SizedBox(width: 8),
                         _buildQuickCard(
-                          title: 'الأذان والقبلة',
+                          title: lang.tr('الأذان والقبلة', 'Adhan & Qiblah'),
                           icon: Icons.explore_outlined,
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute(builder: (_) => const KhatmahAzkarScreen()),
@@ -876,9 +876,9 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'الأقسام الرئيسية',
-                          style: TextStyle(
+                        Text(
+                          lang.tr('الأقسام الرئيسية', 'Main Sections'),
+                          style: const TextStyle(
                             fontFamily: 'Dubai',
                             fontSize: 14.5,
                             fontWeight: FontWeight.bold,
@@ -886,7 +886,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                           ),
                         ),
                         Text(
-                          '${filtered.length} قسم',
+                          '${filtered.length} ${lang.tr('قسم', 'sections')}',
                           style: const TextStyle(fontFamily: 'Dubai', fontSize: 12, color: mutedColor),
                         ),
                       ],
@@ -968,7 +968,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                                           borderRadius: BorderRadius.circular(999),
                                         ),
                                         child: Text(
-                                          '$subsCount فروع',
+                                          '$subsCount ${lang.tr('فروع', 'tracks')}',
                                           style: const TextStyle(
                                             fontFamily: 'Dubai',
                                             fontSize: 10.5,
@@ -980,7 +980,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                                     ],
                                   ),
                                   Text(
-                                    title,
+                                    lang.translateSection(title),
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(

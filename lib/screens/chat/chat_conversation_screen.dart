@@ -423,7 +423,11 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
                               decoration: const InputDecoration(
                                 hintText: '...اكتب رسالتك هنا',
                                 hintStyle: TextStyle(color: Colors.grey, fontSize: 13, fontFamily: 'Dubai'),
+                                filled: false,
+                                isDense: true,
                                 border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
                                 contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 10),
                               ),
                               onSubmitted: (_) => _sendMessage(),

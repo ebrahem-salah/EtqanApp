@@ -441,17 +441,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 ),
                                 const Spacer(),
                                 Container(
-                                  width: 44,
-                                  height: 55,
-                                  padding: const EdgeInsets.all(8),
-                                  decoration: const BoxDecoration(
-                                    color: Color(0xFFFFFEF9),
-                                    borderRadius: BorderRadius.only(
-                                      topLeft: Radius.circular(24),
-                                      topRight: Radius.circular(24),
-                                      bottomLeft: Radius.circular(8),
-                                      bottomRight: Radius.circular(8),
-                                    ),
+                                  width: 84,
+                                  height: 84,
+                                  padding: const EdgeInsets.all(6),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFFFEF9),
+                                    borderRadius: BorderRadius.circular(20),
                                   ),
                                   child: Image.asset(
                                     'assets/logo/etqan_launcher_icon.png',

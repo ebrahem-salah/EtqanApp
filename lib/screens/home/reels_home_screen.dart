@@ -9,6 +9,7 @@ import '../../core/constants/app_config.dart';
 import '../../core/network/api_client.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/language_provider.dart';
 import '../../core/services/share_service.dart';
 import '../../core/services/reels_preload_manager.dart';
 import '../../core/services/live_streams_service.dart';
@@ -344,9 +345,9 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                         ],
                       ],
                     ),
-                    const Text(
-                      'إتقان',
-                      style: TextStyle(
+                    Text(
+                      Provider.of<LanguageProvider>(context).tr('إتقان', 'Etqan'),
+                      style: const TextStyle(
                         fontFamily: 'Dubai',
                         fontSize: 22,
                         fontWeight: FontWeight.bold,
@@ -374,9 +375,9 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                         child: const Icon(Icons.videocam_outlined, size: 38, color: Colors.white54),
                       ),
                       const SizedBox(height: 16),
-                      const Text(
-                        'لا توجد مقاطع تلاوة حالياً',
-                        style: TextStyle(
+                      Text(
+                        Provider.of<LanguageProvider>(context).tr('لا توجد مقاطع تلاوة حالياً', 'No recitation clips yet'),
+                        style: const TextStyle(
                           fontFamily: 'Dubai',
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
@@ -384,9 +385,9 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                         ),
                       ),
                       const SizedBox(height: 6),
-                      const Text(
-                        'كن أول من يشارك تلاوة خاشعة على منصة إتقان',
-                        style: TextStyle(
+                      Text(
+                        Provider.of<LanguageProvider>(context).tr('كن أول من يشارك تلاوة خاشعة على منصة إتقان', 'Be the first to share a recitation on Etqan'),
+                        style: const TextStyle(
                           fontFamily: 'Dubai',
                           fontSize: 13,
                           color: Colors.white60,
@@ -408,8 +409,8 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                             icon: const Icon(Icons.live_tv_rounded, color: Colors.white, size: 18),
                             label: Text(
                               _liveBroadcastsCount > 0
-                                  ? 'بث مباشر ($_liveBroadcastsCount)'
-                                  : 'البث المباشر',
+                                  ? '${Provider.of<LanguageProvider>(context).tr('بث مباشر', 'Live')} ($_liveBroadcastsCount)'
+                                  : Provider.of<LanguageProvider>(context).tr('البث المباشر', 'Live Broadcasts'),
                               style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.white),
                             ),
                           ),

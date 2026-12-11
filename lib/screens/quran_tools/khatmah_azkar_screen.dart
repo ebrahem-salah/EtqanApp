@@ -43,6 +43,8 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
   String _prayerCityLabel = 'مكة المكرمة / السعودية';
   String _adhanCountry = 'Saudi Arabia';
   String _adhanCity = 'Riyadh';
+  double? _cityLat;
+  double? _cityLng;
   int _adhanMethod = 4; // 4: Umm Al-Qura, 5: Egyptian, 3: MWL, 2: ISNA, 1: Karachi, 13: Diyanet
   Map<String, int> _prayerOffsets = {
     'الفجر': 0,
@@ -394,6 +396,17 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
         'https://api.aladhan.com/v1/timingsByCity',
         queryParameters: {'city': _adhanCity, 'country': _adhanCountry, 'method': _adhanMethod},
       );
+      final meta = res.data?['data']?['meta'];
+      if (meta is Map) {
+        final lat = double.tryParse('${meta['latitude'] ?? ''}');
+        final lng = double.tryParse('${meta['longitude'] ?? ''}');
+        if (lat != null && lng != null) {
+          _cityLat = lat;
+          _cityLng = lng;
+          await prefs.setDouble('etqan_adhan_lat', lat);
+          await prefs.setDouble('etqan_adhan_lng', lng);
+        }
+      }
       final timings = res.data?['data']?['timings'];
       if (timings is Map && mounted) {
         final now = DateTime.now();
@@ -1621,7 +1634,12 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
   double _computeQiblaDegrees(String city) {
     const coords = <String, List<double>>{
       'Cairo': [30.0444, 31.2357],
+      'Suez': [29.9668, 32.5498],
+      'Alexandria': [31.2001, 29.9187],
       'Riyadh': [24.7136, 46.6753],
+      'Mecca': [21.4225, 39.8262],
+      'Medina': [24.4672, 39.6111],
+      'Jeddah': [21.5433, 39.1728],
       'Dubai': [25.2048, 55.2708],
       'Kuwait City': [29.3759, 47.9774],
       'Doha': [25.2854, 51.5310],
@@ -1631,7 +1649,9 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
       'London': [51.5072, -0.1276],
       'New York': [40.7128, -74.0060],
     };
-    final c = coords[city] ?? [24.7136, 46.6753];
+    final c = (_cityLat != null && _cityLng != null)
+        ? [_cityLat!, _cityLng!]
+        : (coords[city] ?? [24.7136, 46.6753]);
     final lat1 = c[0] * math.pi / 180;
     final lon1 = c[1] * math.pi / 180;
     const lat2 = 21.4225 * math.pi / 180;
