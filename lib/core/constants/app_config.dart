@@ -5,15 +5,15 @@ class AppConfig {
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   // ⚡ زر التبديل السريع بين الـ IP والدومين ⚡
-  // عند تفعيل الدومين etqan.site في DNS، فقط غيّر false إلى true!
+  // تم التفعيل على الدومين الرسمي مع شهادة SSL
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  static const bool useDomain = false;
+  static const bool useDomain = true;
 
   /// عنوان الـ IP المباشر لسيرفر Hostinger VPS الخاص بك
   static const String serverIp = '72.61.163.197';
 
   /// النطاق الرسمي لمنصة إتقان
-  static const String serverDomain = 'etqan.site';
+  static const String serverDomain = 'etqan.ebnywep.com';
 
   /// النطاق الأساسي الفعال تلقائياً بناءً على اختيارك أعلاه
   static String get host => useDomain ? 'https://$serverDomain' : 'http://$serverIp';
