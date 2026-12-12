@@ -448,12 +448,12 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: Row(
                           children: [
                             Container(
-                              width: 78,
-                              height: 84,
-                              padding: const EdgeInsets.all(6),
+                              width: 108,
+                              height: 108,
+                              padding: const EdgeInsets.all(4),
                               decoration: BoxDecoration(
                                 color: const Color(0xFFFFFEF9),
-                                borderRadius: BorderRadius.circular(20),
+                                borderRadius: BorderRadius.circular(22),
                                 boxShadow: [
                                   BoxShadow(
                                     color: Colors.black.withValues(alpha: 0.22),
@@ -477,14 +477,14 @@ class _LoginScreenState extends State<LoginScreen> {
                                     'إتقان',
                                     style: TextStyle(
                                       fontFamily: 'Dubai',
-                                      fontSize: 21,
+                                      fontSize: 22,
                                       fontWeight: FontWeight.bold,
                                       color: Color(0xFFF4F9F2),
                                     ),
                                   ),
                                   SizedBox(height: 2),
                                   Text(
-                                    'حلقات القرآن والعلوم الشرعية',
+                                    'حلقات القرآن والسنة والعلوم الشرعية',
                                     style: TextStyle(
                                       fontFamily: 'Dubai',
                                       fontSize: 12.5,
@@ -913,23 +913,30 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
 
-                    Center(
-                      child: GestureDetector(
-                        onTap: () {
+                    SizedBox(
+                      height: 46,
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: const Color(0xFFFFFDF5),
+                          side: const BorderSide(color: Color(0xFFD4AF37), width: 1.3),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                        ),
+                        onPressed: () {
                           Navigator.of(context).pushReplacement(
                             MaterialPageRoute(builder: (_) => const StudentHomeScreen()),
                           );
                         },
-                        child: const Text(
-                          'الاستمرار كزائر للتطبيق',
+                        icon: const Icon(Icons.visibility_outlined, color: Color(0xFF0E683B), size: 20),
+                        label: const Text(
+                          'تصفح التطبيق كزائر (بدون تسجيل)',
                           style: TextStyle(
                             fontFamily: 'Dubai',
-                            color: mutedColor,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            decoration: TextDecoration.underline,
+                            color: Color(0xFF0E683B),
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
                       ),

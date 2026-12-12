@@ -35,13 +35,6 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
   String? _displayPeerName;
   Timer? _pollTimer;
 
-  final List<String> _quickReplies = [
-    'السلام عليكم ورحمة الله',
-    'جزاكم الله خيراً يا شيخنا',
-    'متى موعد حلقة التسميع القادمة؟',
-    'تمت مراجعة ورد اليوم بحمد الله',
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -342,35 +335,6 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
                             ],
                           ),
                         ),
-                      );
-                    },
-                  ),
-                ),
-
-                // Quick Replies Bar
-                Container(
-                  height: 38,
-                  margin: const EdgeInsets.only(bottom: 6),
-                  child: ListView.separated(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    scrollDirection: Axis.horizontal,
-                    itemCount: _quickReplies.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 8),
-                    itemBuilder: (context, index) {
-                      final reply = _quickReplies[index];
-                      return ActionChip(
-                        backgroundColor: Colors.white,
-                        side: BorderSide(color: const Color(0xFF00875A).withOpacity(0.3)),
-                        label: Text(
-                          reply,
-                          style: const TextStyle(
-                            fontFamily: 'Dubai',
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF00875A),
-                          ),
-                        ),
-                        onPressed: () => _sendMessage(reply),
                       );
                     },
                   ),

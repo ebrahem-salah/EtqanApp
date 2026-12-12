@@ -134,7 +134,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      'حلقات القرآن والعلوم الشرعية',
+                      'حلقات القرآن والسنة والعلوم الشرعية',
                       style: TextStyle(
                         fontFamily: 'Dubai',
                         fontSize: 13.5,

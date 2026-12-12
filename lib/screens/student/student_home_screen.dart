@@ -293,9 +293,11 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
     final bool isParent = auth.currentUser?.role == UserRole.parent;
     final bool isInstitution = auth.currentUser?.role == UserRole.institution;
     final bool isChild = auth.currentUser?.isChild == true;
-    final canCreateCircle = auth.currentUser?.role == UserRole.sheikh ||
-        auth.currentUser?.role == UserRole.supervisor ||
-        isInstitution;
+    final bool isPending = auth.currentUser?.isPendingApproval == true;
+    final canCreateCircle = !isPending &&
+        (auth.currentUser?.role == UserRole.sheikh ||
+            auth.currentUser?.role == UserRole.supervisor ||
+            isInstitution);
 
     final List<Widget> screens = [
       ReelsHomeScreen(isActive: _selectedTabIndex == 0),
@@ -540,6 +542,32 @@ class _MoreScreenPlaceholder extends StatelessWidget {
               ),
 
               // Modern Profile Identity Card
+              if (user?.isPendingApproval == true)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.shade50,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.amber.shade400),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.hourglass_top_rounded, color: Color(0xFFB45309)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          lang.tr(
+                            'حسابك قيد المراجعة — يمكنك التصفح كزائر الآن، وستتفعّل صلاحيات العمل فور موافقة الإدارة.',
+                            'Account pending approval — browsing in visitor mode until admin approval.',
+                          ),
+                          style: const TextStyle(fontFamily: 'Dubai', fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF78350F)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               Container(
                 width: double.infinity,
                 margin: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
@@ -1007,7 +1035,7 @@ class _MoreScreenPlaceholder extends StatelessWidget {
 
                     Center(
                       child: Text(
-                        lang.tr('الإصدار v1.0.16', 'Version v1.0.16'),
+                        lang.tr('الإصدار v1.0.17', 'Version v1.0.17'),
                         style: TextStyle(
                           fontFamily: 'Dubai',
                           fontSize: 12.5,

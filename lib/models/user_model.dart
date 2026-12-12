@@ -14,6 +14,7 @@ class UserModel {
   final String? gender; // 'male' | 'female' | null
   final bool genderLocked;
   final int? age;
+  final String? registrationStatus; // 'pending' | 'approved' | 'rejected'
 
   UserModel({
     required this.id,
@@ -27,6 +28,7 @@ class UserModel {
     this.gender,
     this.genderLocked = false,
     this.age,
+    this.registrationStatus,
   });
 
   bool get isFemale => gender == 'female';
@@ -34,6 +36,9 @@ class UserModel {
   bool get hasGender => gender == 'male' || gender == 'female';
   bool get hasAge => age != null && age! >= 4;
   bool get isChild => role == UserRole.student && age != null && age! < 13;
+  bool get isPendingApproval =>
+      (role == UserRole.sheikh || role == UserRole.institution) &&
+      registrationStatus == 'pending';
   String get genderLabel => isFemale ? 'أنثى' : (isMale ? 'ذكر' : 'غير محدد');
 
   factory UserModel.fromJson(Map<String, dynamic> json) {

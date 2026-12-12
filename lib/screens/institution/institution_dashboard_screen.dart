@@ -79,7 +79,7 @@ class _InstitutionDashboardScreenState extends State<InstitutionDashboardScreen>
     final emailCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
     final titleCtrl = TextEditingController(text: 'مشرف الحلقات');
-    final passCtrl = TextEditingController(text: 'Etqan@2026');
+    final passCtrl = TextEditingController();
     final ageCtrl = TextEditingController(text: '32');
     String gender = 'male';
     bool submitting = false;
@@ -195,7 +195,7 @@ class _InstitutionDashboardScreenState extends State<InstitutionDashboardScreen>
     final emailCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
     final specCtrl = TextEditingController(text: 'تحفيظ وإقراء القرآن الكريم');
-    final passCtrl = TextEditingController(text: 'Etqan@2026');
+    final passCtrl = TextEditingController();
     final ageCtrl = TextEditingController(text: '30');
     String gender = 'male';
     int? selectedSupId = _supervisors.isNotEmpty
@@ -329,7 +329,7 @@ class _InstitutionDashboardScreenState extends State<InstitutionDashboardScreen>
     final nameCtrl = TextEditingController();
     final emailCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
-    final passCtrl = TextEditingController(text: 'Etqan@2026');
+    final passCtrl = TextEditingController();
     final ageCtrl = TextEditingController(text: '16');
     String gender = 'male';
     int? selectedClassId = _classes.isNotEmpty ? int.tryParse('${_classes.first['id']}') : null;

@@ -2363,7 +2363,6 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
       final profile = ZegoEngineProfile(
         ZegoCloudConfig.appID,
         ZegoScenario.Default,
-        appSign: ZegoCloudConfig.appSign,
       );
       await ZegoExpressEngine.createEngineWithProfile(profile);
 
@@ -2508,23 +2507,13 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
         });
       };
 
-      // الدخول المباشر الموثق بواسطة AppSign (أكثر استقراراً وسرعة ويمنع خطأ 1002033)
+      // الدخول الموثق عبر التوكن الديناميكي من السيرفر (بدون تضمين AppSign/ServerSecret في التطبيق)
+      final serverToken = await ZegoTokenService.fetchServerToken(roomId: widget.roomId);
       final user = ZegoUser(_zegoUserId, _currentUserName);
       final roomConfig = ZegoRoomConfig.defaultConfig()
         ..isUserStatusNotify = true
-        ..token = '';
+        ..token = serverToken;
       var loginRes = await ZegoExpressEngine.instance.loginRoom(widget.roomId, user, config: roomConfig);
-
-      // في حال تطلب المشروع توكن مخصص من السيرفر فقط
-      if (loginRes.errorCode != 0 && loginRes.errorCode != 1002001) {
-        try {
-          final serverToken = await ZegoTokenService.fetchServerToken(roomId: widget.roomId);
-          if (serverToken.isNotEmpty) {
-            roomConfig.token = serverToken;
-            loginRes = await ZegoExpressEngine.instance.loginRoom(widget.roomId, user, config: roomConfig);
-          }
-        } catch (_) {}
-      }
 
       // إعداد الكاميرا المحلية مسبقاً عند فتح الفيديو لاحقاً
       await ZegoExpressEngine.instance.setAudioRouteToSpeaker(_isSpeakerOn);

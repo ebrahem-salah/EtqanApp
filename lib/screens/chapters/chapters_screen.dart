@@ -594,7 +594,9 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                   style: const TextStyle(fontFamily: 'Dubai', color: primaryGreen, fontWeight: FontWeight.bold, fontSize: 13),
                 ),
               )
-            else if (!isChild && currentUser?.role != UserRole.student)
+            else if (!isChild &&
+                currentUser?.role != UserRole.student &&
+                currentUser?.isPendingApproval != true)
               Padding(
                 padding: const EdgeInsets.only(left: 12.0),
                 child: TextButton.icon(

@@ -260,7 +260,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               ],
             ),
             content: const Text(
-              'تم استلام طلبك ومستنداتك بنجاح، وحسابك الآن قيد المراجعة من الإدارة. ستتمكن من تسجيل الدخول فور اعتماد الحساب.',
+              'تم استلام طلبك ومستنداتك بنجاح، وحسابك الآن قيد المراجعة من الإدارة. يمكنك الدخول والتصفح كزائر حتى يتم اعتماد صلاحيات العمل.',
               style: TextStyle(fontFamily: 'Dubai', height: 1.5),
             ),
             actions: [
@@ -270,12 +270,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
                 onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('العودة لتسجيل الدخول', style: TextStyle(fontFamily: 'Dubai', color: Colors.white)),
+                child: Text(
+                  auth.currentUser != null ? 'الدخول والتصفح كزائر' : 'العودة لتسجيل الدخول',
+                  style: const TextStyle(fontFamily: 'Dubai', color: Colors.white),
+                ),
               ),
             ],
           ),
         );
-        if (mounted) Navigator.of(context).pop();
+        if (!mounted) return;
+        if (auth.currentUser != null) {
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(builder: (_) => const StudentHomeScreen()),
+            (route) => false,
+          );
+        } else {
+          Navigator.of(context).pop();
+        }
         return;
       }
 
@@ -441,12 +452,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 ),
                                 const Spacer(),
                                 Container(
-                                  width: 84,
-                                  height: 84,
-                                  padding: const EdgeInsets.all(6),
+                                  width: 112,
+                                  height: 112,
+                                  padding: const EdgeInsets.all(4),
                                   decoration: BoxDecoration(
                                     color: const Color(0xFFFFFEF9),
-                                    borderRadius: BorderRadius.circular(20),
+                                    borderRadius: BorderRadius.circular(22),
                                   ),
                                   child: Image.asset(
                                     'assets/logo/etqan_launcher_icon.png',

@@ -291,6 +291,17 @@ class AuthProvider extends ChangeNotifier {
             (serverType != 'student' && (resData is! Map || resData['token'] == null));
         if (isPending) {
           _pendingApproval = true;
+          final token = resData is Map ? resData['token']?.toString() : null;
+          final userData = resData is Map ? resData['user'] : null;
+          if (token != null && token.isNotEmpty && userData is Map<String, dynamic>) {
+            _token = token;
+            _currentUser = _mapJsonToUserModel({
+              ...userData,
+              'registration_status': 'pending',
+            });
+            await _persistSession(token, _currentUser!.phone ?? _currentUser!.email, user: _currentUser);
+            NotificationService().syncDeviceTokenWithServer();
+          }
           _isLoading = false;
           notifyListeners();
           return true;
@@ -623,6 +634,11 @@ class AuthProvider extends ChangeNotifier {
 
     final parsedGender = AgeStageHelper.normalizeUserGender(json['gender']);
     final parsedAge = int.tryParse('${json['age'] ?? ''}');
+    final parsedRegStatus = (json['registration_status'] ??
+            (json['sheikh'] is Map ? json['sheikh']['registration_status'] : null) ??
+            (json['institution'] is Map ? json['institution']['registration_status'] : null))
+        ?.toString()
+        .toLowerCase();
 
     return UserModel(
       id: int.tryParse(json['id'].toString()) ?? 1,
@@ -636,6 +652,7 @@ class AuthProvider extends ChangeNotifier {
       gender: parsedGender,
       genderLocked: parsedGender != null || json['gender_locked'] == true,
       age: parsedAge,
+      registrationStatus: parsedRegStatus,
     );
   }
 }
