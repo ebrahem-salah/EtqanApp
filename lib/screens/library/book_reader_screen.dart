@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/services/offline_storage_service.dart';
 
@@ -30,6 +31,11 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
   late bool _isMushaf;
   bool _showMushafImage = true;
   late PageController _mushafPageController;
+  late String _pdfUrl;
+  bool get _hasPdf => _pdfUrl.isNotEmpty;
+  final PdfViewerController _pdfController = PdfViewerController();
+  bool _pdfLoadFailed = false;
+  String _pdfErrorMsg = '';
 
   final TextEditingController _jumpPageController = TextEditingController();
 
@@ -156,11 +162,15 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
   @override
   void initState() {
     super.initState();
+    _pdfUrl = (widget.book['url'] ?? '').toString().trim();
     final cat = widget.book['category']?.toString() ?? '';
     final title = widget.book['title']?.toString() ?? '';
-    _isMushaf = cat == 'قسم المصاحف' || title.contains('مصحف');
+    _isMushaf = !_hasPdf && (cat == 'قسم المصاحف' || title.contains('مصحف'));
 
-    _totalPages = _isMushaf ? 604 : (widget.book['pages'] ?? 120);
+    _totalPages = _isMushaf
+        ? 604
+        : (int.tryParse('${widget.book['pages'] ?? widget.book['pages_count'] ?? 1}') ?? 1);
+    if (_totalPages < 1) _totalPages = 1;
     _currentPage = 1;
     _mushafPageController = PageController(initialPage: _currentPage - 1);
 
@@ -170,6 +180,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
   @override
   void dispose() {
     _mushafPageController.dispose();
+    _pdfController.dispose();
     _jumpPageController.dispose();
     super.dispose();
   }
@@ -249,7 +260,9 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
   void _jumpToMushafPage(int page) {
     if (page < 1 || page > _totalPages) return;
     setState(() => _currentPage = page);
-    if (_isMushaf && _mushafPageController.hasClients) {
+    if (_hasPdf) {
+      _pdfController.jumpToPage(page);
+    } else if (_isMushaf && _mushafPageController.hasClients) {
       _mushafPageController.jumpToPage(page - 1);
     }
   }
@@ -572,9 +585,13 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
 
           // Main Reading Area
           Expanded(
-            child: (_isMushaf && _showMushafImage)
-                ? _buildMushafImageViewer()
-                : _buildTextReader(),
+            child: _hasPdf
+                ? _buildPdfReader()
+                : (_isMushaf && _showMushafImage)
+                    ? _buildMushafImageViewer()
+                    : _isMushaf
+                        ? _buildTextReader()
+                        : _buildMissingPdfNotice(),
           ),
 
           // Bottom Bar: Navigation controls
@@ -757,6 +774,97 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildPdfReader() {
+    if (_pdfLoadFailed) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.picture_as_pdf_outlined, size: 56, color: Colors.redAccent),
+              const SizedBox(height: 12),
+              Text(
+                'تعذّر تحميل ملف الكتاب',
+                style: TextStyle(fontFamily: 'Dubai', fontSize: 16, fontWeight: FontWeight.bold, color: _textColor),
+              ),
+              if (_pdfErrorMsg.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  _pdfErrorMsg,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontFamily: 'Dubai', fontSize: 12, color: Colors.grey),
+                ),
+              ],
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00875A), foregroundColor: Colors.white),
+                onPressed: () => setState(() {
+                  _pdfLoadFailed = false;
+                  _pdfErrorMsg = '';
+                }),
+                icon: const Icon(Icons.refresh),
+                label: const Text('إعادة المحاولة', style: TextStyle(fontFamily: 'Dubai')),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return SfPdfViewer.network(
+      _pdfUrl,
+      controller: _pdfController,
+      canShowScrollHead: true,
+      canShowScrollStatus: true,
+      onDocumentLoaded: (details) {
+        if (!mounted) return;
+        setState(() {
+          _totalPages = details.document.pages.count;
+        });
+      },
+      onPageChanged: (details) {
+        if (!mounted) return;
+        setState(() {
+          _currentPage = details.newPageNumber;
+        });
+      },
+      onDocumentLoadFailed: (details) {
+        if (!mounted) return;
+        setState(() {
+          _pdfLoadFailed = true;
+          _pdfErrorMsg = details.description;
+        });
+      },
+    );
+  }
+
+  Widget _buildMissingPdfNotice() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.menu_book_outlined, size: 64, color: Color(0xFF00875A)),
+            const SizedBox(height: 14),
+            Text(
+              widget.book['title']?.toString() ?? 'الكتاب',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontFamily: 'Dubai', fontSize: 18, fontWeight: FontWeight.bold, color: _textColor),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'لم يتم رفع ملف الـ PDF الكامل لهذا الكتاب على السيرفر بعد من لوحة التحكم.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontFamily: 'Dubai', fontSize: 14, color: Colors.grey, height: 1.6),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -14,6 +14,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   final ApiClient _apiClient = ApiClient();
   String _selectedCategory = 'الكل';
   final TextEditingController _searchController = TextEditingController();
+  bool _isLoading = true;
 
   @override
   void initState() {
@@ -21,130 +22,103 @@ class _LibraryScreenState extends State<LibraryScreen> {
     _loadLiveLibrary();
   }
 
-  Future<void> _loadLiveLibrary() async {
-    try {
-      final res = await _apiClient.getLibraryBooks();
-      if (res.statusCode == 200 && res.data != null) {
-        final List items = res.data['data'] ?? [];
-        if (items.isNotEmpty) {
-          final liveBooks = items.map<Map<String, dynamic>>((b) => {
-            'id': b['id'],
-            'title': b['name_ar'] ?? b['name'] ?? 'كتاب إتقان',
-            'author': b['author'] ?? 'هيئة علماء إتقان',
-            'category': 'التجويد والقراءات',
-            'pages': b['pages_count'] ?? 120,
-            'hadiths': 50,
-            'color': const Color(0xFF00875A),
-            'icon': '📚',
-            'sampleChapter': 'المقدمة والمنهج',
-            'sampleText': 'كتاب معتمد في تعليم القرآن الكريم وتجويده.',
-          }).toList();
+  String _classifyCategory(String title) {
+    final t = title.toLowerCase();
+    if (t.contains('مصحف')) return 'المصاحف';
+    if (t.contains('تفسير') || t.contains('النبأ')) return 'التفسير وعلوم القرآن';
+    if (t.contains('بخاري') ||
+        t.contains('مسلم') ||
+        t.contains('سنن') ||
+        t.contains('ترمذي') ||
+        t.contains('أربعين') ||
+        t.contains('الاربعين') ||
+        t.contains('لؤلؤ') ||
+        t.contains('رياض')) {
+      return 'الحديث الشريف';
+    }
+    if (t.contains('تجويد') || t.contains('برهان') || t.contains('نورانية') || t.contains('جزرية') || t.contains('تحفة')) {
+      return 'التجويد والقراءات';
+    }
+    return 'علوم شرعية وتعليمية';
+  }
 
-          if (mounted) {
-            setState(() {
-              _books.insertAll(0, liveBooks);
+  Future<void> _loadLiveLibrary() async {
+    setState(() => _isLoading = true);
+    final List<Map<String, dynamic>> liveBooks = [];
+    try {
+      int page = 1;
+      int lastPage = 1;
+      do {
+        final res = await _apiClient.getLibraryBooks(page: page);
+        if (res.statusCode == 200 && res.data != null) {
+          final List items = res.data['data'] ?? [];
+          final meta = res.data['meta'];
+          if (meta is Map && meta['last_page'] != null) {
+            lastPage = int.tryParse('${meta['last_page']}') ?? 1;
+          }
+          for (final b in items) {
+            final url = (b['url'] ?? '').toString().trim();
+            final title = (b['name_ar'] ?? b['name'] ?? 'كتاب إتقان').toString().trim();
+            if (url.contains('file-example_PDF')) continue;
+            final pages = int.tryParse('${b['pages_count'] ?? 0}') ?? 0;
+            final fileSize = (b['file_size'] ?? '').toString().trim();
+            liveBooks.add({
+              'id': b['id'],
+              'title': title,
+              'author': 'مكتبة إتقان المعتمدة',
+              'category': _classifyCategory(title),
+              'pages': pages > 0 ? pages : 1,
+              'url': url,
+              'file_size': fileSize,
+              'color': url.isNotEmpty ? const Color(0xFF00875A) : Colors.grey,
+              'icon': title.contains('مصحف') ? '📖' : '📚',
             });
           }
+        } else {
+          break;
         }
-      }
+        page++;
+      } while (page <= lastPage);
+
+      // Sort ready PDFs first, then pending items
+      liveBooks.sort((a, b) {
+        final aHas = (a['url'] as String).isNotEmpty ? 0 : 1;
+        final bHas = (b['url'] as String).isNotEmpty ? 0 : 1;
+        return aHas.compareTo(bHas);
+      });
     } catch (_) {}
+
+    if (mounted) {
+      setState(() {
+        _books = [
+          {
+            'id': 0,
+            'title': 'مصحف المدينة النبوية (برواية حفص)',
+            'author': 'مجمع الملك فهد لطباعة المصحف الشريف',
+            'category': 'المصاحف',
+            'pages': 604,
+            'url': '',
+            'file_size': '604 صفحة مصورة',
+            'color': const Color(0xFF00875A),
+            'icon': '📖',
+          },
+          ...liveBooks,
+        ];
+        _isLoading = false;
+      });
+    }
   }
 
   final List<String> _categories = [
     'الكل',
+    'المصاحف',
     'الحديث الشريف',
     'التجويد والقراءات',
     'التفسير وعلوم القرآن',
-    'الفقه وأصوله',
-    'السيرة النبوية',
+    'علوم شرعية وتعليمية',
   ];
 
-  final List<Map<String, dynamic>> _books = [
-    {
-      'id': 1,
-      'title': 'صحيح البخاري',
-      'author': 'الإمام محمد بن إسماعيل البخاري',
-      'category': 'الحديث الشريف',
-      'pages': 1800,
-      'hadiths': 7563,
-      'color': const Color(0xFF00875A),
-      'icon': '📚',
-      'sampleChapter': 'كتاب بدء الوحي',
-      'sampleText': 'عَنْ عُمَرَ بْنِ الْخَطَّابِ رَضِيَ اللَّهُ عَنْهُ قَالَ: سَمِعْتُ رَسُولَ اللَّهِ ﷺ يَقُولُ:\n\n«إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى، فَمَنْ كَانَتْ هِجْرَتُهُ إِلَى دُنْيَا يُصِيبُهَا، أَوْ إِلَى امْرَأَةٍ يَنْكِحُهَا، فَهِجْرَتُهُ إِلَى مَا هَاجَرَ إِلَيْهِ».',
-    },
-    {
-      'id': 2,
-      'title': 'صحيح مسلم',
-      'author': 'الإمام مسلم بن الحجاج النيسابوري',
-      'category': 'الحديث الشريف',
-      'pages': 1650,
-      'hadiths': 3033,
-      'color': const Color(0xFF1E5B42),
-      'icon': '📖',
-      'sampleChapter': 'كتاب الإيمان',
-      'sampleText': 'عَنْ أَبِي هُرَيْرَةَ رَضِيَ اللَّهُ عَنْهُ أَنَّ رَسُولَ اللَّهِ ﷺ قَالَ:\n\n«الإِيمَانُ بِضْعٌ وَسَبْعُونَ شُعْبَةً، فَأَفْضَلُهَا قَوْلُ: لاَ إِلَهَ إِلاَّ اللَّهُ، وَأَدْنَاهَا إِمَاطَةُ الأَذَى عَنِ الطَّرِيقِ، وَالْحَيَاءُ شُعْبَةٌ مِنَ الإِيمَانِ».',
-    },
-    {
-      'id': 3,
-      'title': 'المقدمة الجزرية في التجويد',
-      'author': 'الإمام شمس الدين محمد بن الجزري',
-      'category': 'التجويد والقراءات',
-      'pages': 45,
-      'hadiths': 107,
-      'color': const Color(0xFFB78103),
-      'icon': '🎙️',
-      'sampleChapter': 'باب مخارج الحروف',
-      'sampleText': 'مَخَارِجُ الْحُرُوفِ سَبْعَةَ عَشَرْ\nعَلَى الَّذِي يَخْتَارُهُ مَنِ اخْتَبَرْ\n\nفَفَأَلِفُ الْجَوْفِ وَأُخْتَاهَا وَهِيْ\nحُرُوفُ مَدٍّ لِلْهَوَاءِ تَنْتَهِيْ\n\nثُمَّ لِأَقْصَى الْحَلْقِ هَمْزٌ هَاءُ\nوَمِنْ وَسَطِهِ فَعَيْنٌ حَاءُ',
-    },
-    {
-      'id': 4,
-      'title': 'تحفة الأطفال والغلمان في تجويد القرآن',
-      'author': 'الشيخ سليمان الجمزوري',
-      'category': 'التجويد والقراءات',
-      'pages': 30,
-      'hadiths': 61,
-      'color': const Color(0xFF8B5A2B),
-      'icon': '📜',
-      'sampleChapter': 'أحكام النون الساكنة والتنوين',
-      'sampleText': 'لِلنُّونِ إِنْ تَسْكُنْ وَلِلتَّنْوِينِ\nأَرْبَعُ أَحْكَامٍ فَخُذْ تَبْيِينِي\n\nفَالأَوَّلُ الإِظْهَارُ قَبْلَ أَحْرُفِ\nلِلْحَلْقِ سِتٌّ رُتِّبَتْ فَلْتَعْرِفِ\n\nهَمْزٌ فَهَاءٌ ثُمَّ عَيْنٌ حَاءُ\nمُهْمَلَتَانِ ثُمَّ غَيْنٌ خَاءُ',
-    },
-    {
-      'id': 5,
-      'title': 'رياض الصالحين',
-      'author': 'الإمام يحيى بن شرف النووي',
-      'category': 'الحديث الشريف',
-      'pages': 820,
-      'hadiths': 1896,
-      'color': const Color(0xFF2C5E43),
-      'icon': '🌿',
-      'sampleChapter': 'باب الإخلاص وإحضار النية',
-      'sampleText': 'قَالَ اللَّهُ تَعَالَى: {وَمَا أُمِرُوا إِلَّا لِيَعْبُدُوا اللَّهَ مُخْلِصِينَ لَهُ الدِّينَ حُنَفَاءَ وَيُقِيمُوا الصَّلَاةَ وَيُؤْتُوا الزَّكَاةَ وَذَلِكَ دِينُ الْقَيِّمَةِ}.\n\nوعن أبي هريرة قال: قال رسول الله ﷺ: «إن الله لا ينظر إلى أجسادكم ولا إلى صوركم ولكن ينظر إلى قلوبكم وأعمالكم».',
-    },
-    {
-      'id': 6,
-      'title': 'التفسير الميسر',
-      'author': 'نخبة من علماء القرآن والتفسير',
-      'category': 'التفسير وعلوم القرآن',
-      'pages': 604,
-      'hadiths': 114,
-      'color': const Color(0xFF2B7A78),
-      'icon': '✨',
-      'sampleChapter': 'تفسير سورة الفاتحة',
-      'sampleText': '{بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ}\nأبدأ قراءتي مستعيناً بالله، والله علم على الرب المعبود بحق دون سواه. والرحمن: ذو الرحمة العامة الشاملة لجميع الخلائق، والرحيم: بالمؤمنين.\n\n{الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ}\nالثناء على الله بصفاته التي كلها أوصاف كمال، وبنعمه الظاهرة والباطنة الدينية والدنيوية.',
-    },
-    {
-      'id': 7,
-      'title': 'الأربعون النووية',
-      'author': 'الإمام النووي',
-      'category': 'الحديث الشريف',
-      'pages': 65,
-      'hadiths': 42,
-      'color': const Color(0xFF17252A),
-      'icon': '📘',
-      'sampleChapter': 'الحديث الثاني (مراتب الدين)',
-      'sampleText': 'عَنْ عُمَرَ رَضِيَ اللَّهُ عَنْهُ أَيْضاً قَالَ: بَيْنَمَا نَحْنُ جُلُوسٌ عِنْدَ رَسُولِ اللَّهِ ﷺ ذَاتَ يَوْمٍ إِذْ طَلَعَ عَلَيْنَا رَجُلٌ شَدِيدُ بَيَاضِ الثِّيَابِ شَدِيدُ سَوَادِ الشَّعْرِ، لاَ يُرَى عَلَيْهِ أَثَرُ السَّفَرِ، وَلاَ يَعْرِفُهُ مِنَّا أَحَدٌ...\n\nقَالَ: يَا مُحَمَّدُ أَخْبِرْنِي عَنِ الإِسْلاَمِ...',
-    },
-  ];
+  List<Map<String, dynamic>> _books = [];
 
   @override
   Widget build(BuildContext context) {
@@ -259,21 +233,26 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
           // Books List
           Expanded(
-            child: filteredBooks.isEmpty
-                ? const Center(
-                    child: Text(
-                      'لا توجد كتب مطابقة لبحثك',
-                      style: TextStyle(fontFamily: 'Dubai', fontSize: 14, color: Colors.grey),
-                    ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: filteredBooks.length,
-                    itemBuilder: (context, index) {
-                      final book = filteredBooks[index];
-                      return _buildBookCard(book);
-                    },
-                  ),
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator(color: Color(0xFF00875A)))
+                : filteredBooks.isEmpty
+                    ? const Center(
+                        child: Text(
+                          'لا توجد كتب مطابقة لبحثك',
+                          style: TextStyle(fontFamily: 'Dubai', fontSize: 14, color: Colors.grey),
+                        ),
+                      )
+                    : RefreshIndicator(
+                        onRefresh: _loadLiveLibrary,
+                        child: ListView.builder(
+                          padding: const EdgeInsets.all(16),
+                          itemCount: filteredBooks.length,
+                          itemBuilder: (context, index) {
+                            final book = filteredBooks[index];
+                            return _buildBookCard(book);
+                          },
+                        ),
+                      ),
           ),
         ],
       ),
@@ -349,11 +328,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '1017.73 KB',
+                        () {
+                          final url = (book['url'] ?? '').toString();
+                          final pages = book['pages'] ?? 0;
+                          final size = (book['file_size'] ?? '').toString();
+                          final isMushaf = book['category'] == 'المصاحف' && url.isEmpty;
+                          if (isMushaf) return '604 صفحة • مصحف مصور كامل';
+                          if (url.isNotEmpty) {
+                            return '${pages > 0 ? '$pages صفحة' : 'كتاب PDF'}${size.isNotEmpty ? ' • $size' : ''} • متاح كامل';
+                          }
+                          return '${pages > 0 ? '$pages صفحة • ' : ''}بانتظار رفع ملف PDF من الإدارة';
+                        }(),
                         style: TextStyle(
                           fontFamily: 'Dubai',
                           fontSize: 12,
-                          color: Colors.grey.shade600,
+                          color: (book['url'] ?? '').toString().isNotEmpty || book['category'] == 'المصاحف'
+                              ? const Color(0xFF00875A)
+                              : Colors.orange.shade700,
                         ),
                       ),
                     ],
