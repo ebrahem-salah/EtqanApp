@@ -115,6 +115,18 @@ class EtqanApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
+      builder: (context, child) {
+        return ColoredBox(
+          color: const Color(0xFF1A1A1A),
+          child: SafeArea(
+            top: false,
+            left: false,
+            right: false,
+            bottom: true,
+            child: child ?? const SizedBox.shrink(),
+          ),
+        );
+      },
       home: const SplashScreen(),
     );
   }

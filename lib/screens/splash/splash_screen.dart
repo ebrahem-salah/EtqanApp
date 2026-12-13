@@ -111,14 +111,12 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Image.asset(
-                      'assets/logo/etqan_splash_square.png',
-                      width: 185,
-                      height: 185,
+                      'assets/logo/etqan_logo_original.png',
+                      height: 190,
                       fit: BoxFit.contain,
                       errorBuilder: (_, __, ___) => Image.asset(
                         AppAssets.logo,
-                        width: 185,
-                        height: 185,
+                        height: 190,
                         fit: BoxFit.contain,
                       ),
                     ),

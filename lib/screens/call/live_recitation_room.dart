@@ -1413,12 +1413,14 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
             final participants = _getMergedParticipantsList();
             return Container(
               constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.72),
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+              padding: EdgeInsets.fromLTRB(18, 12, 18, MediaQuery.of(ctx).viewPadding.bottom + 20),
               decoration: const BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
               ),
-              child: Column(
+              child: SafeArea(
+                top: false,
+                child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
@@ -1795,6 +1797,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                     ),
                 ],
               ),
+              ),
             );
           },
         );
@@ -2123,13 +2126,15 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                 left: 20,
                 right: 20,
                 top: 20,
-                bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+                bottom: MediaQuery.of(bCtx).viewInsets.bottom + MediaQuery.of(bCtx).viewPadding.bottom + 24,
               ),
               decoration: const BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
               ),
-              child: SingleChildScrollView(
+              child: SafeArea(
+                top: false,
+                child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -2275,6 +2280,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                     ),
                   ],
                 ),
+              ),
               ),
             );
           },

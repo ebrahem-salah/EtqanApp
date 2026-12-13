@@ -212,7 +212,9 @@ class _SectionCirclesScreenState extends State<SectionCirclesScreen> {
         builder: (_) => LiveRecitationRoom(
           roomId: classId != null ? 'room_srv_$classId' : 'room_${widget.subSection.hashCode}',
           circleTitle: title,
-          isSheikh: userRole != UserRole.student,
+          isSheikh: userRole == UserRole.sheikh ||
+              userRole == UserRole.supervisor ||
+              userRole == UserRole.institution,
           classRoomId: classId,
           sheikhName: sheikhName,
           subscribersCount: studentsCount,

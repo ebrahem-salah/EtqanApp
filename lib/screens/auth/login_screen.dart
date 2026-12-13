@@ -448,12 +448,12 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: Row(
                           children: [
                             Container(
-                              width: 108,
-                              height: 108,
-                              padding: const EdgeInsets.all(4),
+                              width: 88,
+                              height: 98,
+                              padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
                                 color: const Color(0xFFFFFEF9),
-                                borderRadius: BorderRadius.circular(22),
+                                borderRadius: BorderRadius.circular(20),
                                 boxShadow: [
                                   BoxShadow(
                                     color: Colors.black.withValues(alpha: 0.22),
@@ -463,7 +463,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ],
                               ),
                               child: Image.asset(
-                                'assets/logo/etqan_launcher_icon.png',
+                                'assets/logo/etqan_logo_original.png',
                                 fit: BoxFit.contain,
                                 errorBuilder: (_, __, ___) => Image.asset(AppAssets.logo, fit: BoxFit.contain),
                               ),

@@ -452,15 +452,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 ),
                                 const Spacer(),
                                 Container(
-                                  width: 112,
-                                  height: 112,
-                                  padding: const EdgeInsets.all(4),
+                                  width: 86,
+                                  height: 96,
+                                  padding: const EdgeInsets.all(8),
                                   decoration: BoxDecoration(
                                     color: const Color(0xFFFFFEF9),
-                                    borderRadius: BorderRadius.circular(22),
+                                    borderRadius: BorderRadius.circular(20),
                                   ),
                                   child: Image.asset(
-                                    'assets/logo/etqan_launcher_icon.png',
+                                    'assets/logo/etqan_logo_original.png',
                                     fit: BoxFit.contain,
                                     errorBuilder: (_, __, ___) => Image.asset(AppAssets.logo, fit: BoxFit.contain),
                                   ),

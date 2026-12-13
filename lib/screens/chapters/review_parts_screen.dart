@@ -180,8 +180,7 @@ class _ReviewPartsScreenState extends State<ReviewPartsScreen> {
     final int? classId = cls['id'] is int ? cls['id'] as int : int.tryParse('${cls['id']}');
     final bool isOwner = cls['is_owner'] == true ||
         (user != null && cls['creator_id']?.toString() == '${user.id}');
-    final bool isHostOrSheikh =
-        isOwner ||
+    final bool isStaffOrSheikh =
         userRole == UserRole.sheikh ||
         userRole == UserRole.supervisor ||
         userRole == UserRole.institution;
@@ -216,7 +215,7 @@ class _ReviewPartsScreenState extends State<ReviewPartsScreen> {
         builder: (_) => LiveRecitationRoom(
           roomId: classId != null ? 'room_srv_$classId' : 'room_cat_${part.categoryId}',
           circleTitle: title,
-          isSheikh: isHostOrSheikh,
+          isSheikh: isStaffOrSheikh,
           autoStartCall: true,
           isRecorded: false,
           classRoomId: classId,
@@ -235,6 +234,11 @@ class _ReviewPartsScreenState extends State<ReviewPartsScreen> {
   }) async {
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final user = auth.currentUser;
+    final userRole = user?.role ?? UserRole.student;
+    final bool isStaffOrSheikh =
+        userRole == UserRole.sheikh ||
+        userRole == UserRole.supervisor ||
+        userRole == UserRole.institution;
     final String userName = (user != null && user.name.trim().isNotEmpty)
         ? user.name.trim()
         : 'مقرئ إتقان';
@@ -269,7 +273,7 @@ class _ReviewPartsScreenState extends State<ReviewPartsScreen> {
               ? 'room_srv_$createdClassId'
               : 'room_cat_${part.categoryId}_${DateTime.now().millisecondsSinceEpoch}',
           circleTitle: roomTitle,
-          isSheikh: true,
+          isSheikh: isStaffOrSheikh,
           autoStartCall: true,
           isRecorded: false,
           classRoomId: createdClassId,
