@@ -109,7 +109,7 @@ class _StudentPlacementScreenState extends State<StudentPlacementScreen> {
           foregroundColor: Colors.white,
           title: Text(
             _step == 0 ? 'تحديد المستوى والمسار' : 'الشيوخ المناسبون لمستواك',
-            style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 17),
+            style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 17, color: Colors.white),
           ),
           leading: IconButton(
             icon: const Icon(Icons.arrow_back_ios_new_rounded),

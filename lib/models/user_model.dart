@@ -1,6 +1,6 @@
 import '../core/utils/age_stage_helper.dart';
 
-enum UserRole { student, sheikh, supervisor, parent, institution }
+enum UserRole { student, sheikh, supervisor, parent, institution, admin }
 
 class UserModel {
   final int id;
@@ -52,6 +52,8 @@ class UserModel {
       parsedRole = UserRole.parent;
     } else if (roleStr == 'institution') {
       parsedRole = UserRole.institution;
+    } else if (roleStr == 'admin' || roleStr == 'super_admin') {
+      parsedRole = UserRole.admin;
     }
 
     final parsedGender = AgeStageHelper.normalizeUserGender(json['gender']);

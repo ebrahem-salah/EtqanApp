@@ -99,11 +99,18 @@ class _ZegoRecitationCallPageState extends State<ZegoRecitationCallPage> {
 
   Future<void> _initZegoEngine() async {
     try {
-      // 1. إنشاء وتهيئة محرك Zego Express الرسمي عبر التوكن الديناميكي من السيرفر
-      final profile = ZegoEngineProfile(
-        ZegoCloudConfig.appID,
-        ZegoScenario.Default,
-      );
+      // 1. جلب بيانات Zego من السيرفر وتهيئة محرك Zego Express الرسمي
+      final creds = await ZegoTokenService.fetchServerCredentials(roomId: widget.callID);
+      final profile = creds.appSign.isNotEmpty
+          ? ZegoEngineProfile(
+              ZegoCloudConfig.appID,
+              ZegoScenario.Default,
+              appSign: creds.appSign,
+            )
+          : ZegoEngineProfile(
+              ZegoCloudConfig.appID,
+              ZegoScenario.Default,
+            );
       await ZegoExpressEngine.createEngineWithProfile(profile);
 
       // 2. ربط مستمعي الأحداث (Event Handlers)
@@ -179,12 +186,11 @@ class _ZegoRecitationCallPageState extends State<ZegoRecitationCallPage> {
         }
       };
 
-      // 3. تسجيل الدخول للغرفة (Login Room) باستخدام التوكن الديناميكي من السيرفر
-      final serverToken = await ZegoTokenService.fetchServerToken(roomId: widget.callID);
+      // 3. تسجيل الدخول للغرفة (Login Room) باستخدام بيانات السيرفر
       final user = ZegoUser(widget.userID, widget.userName);
       final roomConfig = ZegoRoomConfig.defaultConfig()
         ..isUserStatusNotify = true
-        ..token = serverToken;
+        ..token = creds.appSign.isNotEmpty ? '' : creds.token;
       await ZegoExpressEngine.instance.loginRoom(widget.callID, user, config: roomConfig);
 
       // 4. بدء بث تيار الصوت/الفيديو (Publishing Stream)

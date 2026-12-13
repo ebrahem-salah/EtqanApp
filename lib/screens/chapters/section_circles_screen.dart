@@ -214,7 +214,8 @@ class _SectionCirclesScreenState extends State<SectionCirclesScreen> {
           circleTitle: title,
           isSheikh: userRole == UserRole.sheikh ||
               userRole == UserRole.supervisor ||
-              userRole == UserRole.institution,
+              userRole == UserRole.institution ||
+              userRole == UserRole.admin,
           classRoomId: classId,
           sheikhName: sheikhName,
           subscribersCount: studentsCount,

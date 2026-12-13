@@ -183,7 +183,8 @@ class _ReviewPartsScreenState extends State<ReviewPartsScreen> {
     final bool isStaffOrSheikh =
         userRole == UserRole.sheikh ||
         userRole == UserRole.supervisor ||
-        userRole == UserRole.institution;
+        userRole == UserRole.institution ||
+        userRole == UserRole.admin;
 
     if (userRole == UserRole.student &&
         !isOwner &&
@@ -238,7 +239,8 @@ class _ReviewPartsScreenState extends State<ReviewPartsScreen> {
     final bool isStaffOrSheikh =
         userRole == UserRole.sheikh ||
         userRole == UserRole.supervisor ||
-        userRole == UserRole.institution;
+        userRole == UserRole.institution ||
+        userRole == UserRole.admin;
     final String userName = (user != null && user.name.trim().isNotEmpty)
         ? user.name.trim()
         : 'مقرئ إتقان';

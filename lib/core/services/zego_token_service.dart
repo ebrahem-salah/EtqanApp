@@ -8,9 +8,9 @@ class ZegoTokenService {
 
   static final ApiClient _apiClient = ApiClient();
 
-  /// جلب توكن ديناميكي موثّق من سيرفر لارافيل (GET /api/v1/zego-token)
+  /// جلب توكن ديناميكي وإعدادات البث من سيرفر لارافيل (GET /api/v1/zego-token)
   /// دون تضمين ServerSecret أو AppSign داخل التطبيق
-  static Future<String> fetchServerToken({
+  static Future<({String token, String appSign})> fetchServerCredentials({
     required String roomId,
     int durationSeconds = 7200,
   }) async {
@@ -19,13 +19,24 @@ class ZegoTokenService {
       durationSeconds: durationSeconds,
     );
     final data = res.data;
-    final token = (data is Map ? (data['data']?['token'] ?? data['token']) : null)
-        ?.toString()
-        .trim();
-    if (token == null || token.isEmpty) {
-      throw Exception('لم يتم استلام توكن Zego من السيرفر');
+    final payload = data is Map && data['data'] is Map ? data['data'] as Map : (data is Map ? data : {});
+    final token = (payload['token'] ?? '').toString().trim();
+    final appSign = (payload['app_sign'] ?? '').toString().trim();
+    if (token.isEmpty && appSign.isEmpty) {
+      throw Exception('لم يتم استلام بيانات Zego من السيرفر');
     }
-    return token;
+    return (token: token, appSign: appSign);
+  }
+
+  static Future<String> fetchServerToken({
+    required String roomId,
+    int durationSeconds = 7200,
+  }) async {
+    final creds = await fetchServerCredentials(
+      roomId: roomId,
+      durationSeconds: durationSeconds,
+    );
+    return creds.token;
   }
 
   /// إعدادات الصوت في الخلفية (Background Audio & Wakelock)

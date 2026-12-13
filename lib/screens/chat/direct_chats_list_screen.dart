@@ -21,6 +21,7 @@ class _DirectChatsListScreenState extends State<DirectChatsListScreen> {
   bool _isSearchingPeers = false;
   List<Map<String, dynamic>> _threads = [];
   List<Map<String, dynamic>> _suggestedPeers = [];
+  int _searchReqId = 0;
 
   @override
   void initState() {
@@ -55,9 +56,13 @@ class _DirectChatsListScreenState extends State<DirectChatsListScreen> {
     }
   }
 
-  Future<void> _searchFriendsOrSheikhs(String query) async {
+  Future<void> _searchFriendsOrSheikhs(String query, {StateSetter? setSheet}) async {
     final q = query.trim();
-    setState(() => _isSearchingPeers = true);
+    final int reqId = ++_searchReqId;
+    if (mounted) {
+      setState(() => _isSearchingPeers = true);
+      setSheet?.call(() {});
+    }
     final List<Map<String, dynamic>> results = [];
     final Set<int> seenIds = {};
 
@@ -72,59 +77,73 @@ class _DirectChatsListScreenState extends State<DirectChatsListScreen> {
       });
     }
 
-    // 2. Search certified Sheikhs
-    try {
-      final shRes = await _apiClient.getSheikhs();
-      if (shRes.statusCode == 200 && shRes.data?['data'] is List) {
-        for (final item in (shRes.data['data'] as List)) {
-          if (item is! Map) continue;
-          final u = item['user'] is Map ? item['user'] as Map : item;
-          final int? uid = int.tryParse('${u['id'] ?? item['user_id'] ?? ''}');
-          final String name = (u['name'] ?? item['name'] ?? '').toString().trim();
-          if (uid == null || uid <= 0 || name.isEmpty) continue;
-          if (q.isNotEmpty && !name.toLowerCase().contains(q.toLowerCase())) continue;
-          if (seenIds.add(uid)) {
-            results.add({
-              'id': uid,
-              'name': name,
-              'role_label': 'شيخ / محفّظ',
-            });
-          }
+    // 2 & 3. Search certified Sheikhs & eligible students in parallel
+    final responses = await Future.wait<dynamic>([
+      (() async {
+        try {
+          return await _apiClient.getSheikhs();
+        } catch (_) {
+          return null;
+        }
+      })(),
+      (() async {
+        try {
+          return await _apiClient.getEligibleCertificateStudents(query: q);
+        } catch (_) {
+          return null;
+        }
+      })(),
+    ]);
+
+    final shRes = responses[0];
+    if (shRes != null && shRes.statusCode == 200 && shRes.data?['data'] is List) {
+      for (final item in (shRes.data['data'] as List)) {
+        if (item is! Map) continue;
+        final u = item['user'] is Map ? item['user'] as Map : item;
+        final int? uid = int.tryParse('${u['id'] ?? item['user_id'] ?? ''}');
+        final String name = (u['name'] ?? item['name'] ?? '').toString().trim();
+        if (uid == null || uid <= 0 || name.isEmpty) continue;
+        if (q.isNotEmpty && !name.toLowerCase().contains(q.toLowerCase())) continue;
+        if (seenIds.add(uid)) {
+          results.add({
+            'id': uid,
+            'name': name,
+            'role_label': 'شيخ / محفّظ',
+          });
         }
       }
-    } catch (_) {}
+    }
 
-    // 3. Search eligible students (if permitted on server)
-    try {
-      final stRes = await _apiClient.getEligibleCertificateStudents(query: q);
-      if (stRes.statusCode == 200 && stRes.data?['data'] is List) {
-        for (final item in (stRes.data['data'] as List)) {
-          if (item is! Map) continue;
-          final int? uid = int.tryParse('${item['id'] ?? item['user_id'] ?? ''}');
-          final String name = (item['name'] ?? '').toString().trim();
-          if (uid == null || uid <= 0 || name.isEmpty) continue;
-          if (seenIds.add(uid)) {
-            results.add({
-              'id': uid,
-              'name': name,
-              'role_label': 'طالب / صديق',
-            });
-          }
+    final stRes = responses[1];
+    if (stRes != null && stRes.statusCode == 200 && stRes.data?['data'] is List) {
+      for (final item in (stRes.data['data'] as List)) {
+        if (item is! Map) continue;
+        final int? uid = int.tryParse('${item['id'] ?? item['user_id'] ?? ''}');
+        final String name = (item['name'] ?? '').toString().trim();
+        if (uid == null || uid <= 0 || name.isEmpty) continue;
+        if (seenIds.add(uid)) {
+          results.add({
+            'id': uid,
+            'name': name,
+            'role_label': 'طالب / صديق',
+          });
         }
       }
-    } catch (_) {}
+    }
 
-    if (mounted) {
+    if (mounted && reqId == _searchReqId) {
       setState(() {
         _suggestedPeers = results;
         _isSearchingPeers = false;
       });
+      setSheet?.call(() {});
     }
   }
 
   void _openAddFriendSheet() {
     _searchCtrl.clear();
-    _searchFriendsOrSheikhs('');
+    StateSetter? sheetSetter;
+    _searchFriendsOrSheikhs('', setSheet: (fn) => sheetSetter?.call(fn));
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -133,7 +152,9 @@ class _DirectChatsListScreenState extends State<DirectChatsListScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => Directionality(
+        builder: (ctx, setSheet) {
+          sheetSetter = setSheet;
+          return Directionality(
           textDirection: TextDirection.rtl,
           child: SafeArea(
             top: false,
@@ -162,17 +183,11 @@ class _DirectChatsListScreenState extends State<DirectChatsListScreen> {
                       prefixIcon: const Icon(Icons.search_rounded, color: AppColors.primary),
                       suffixIcon: IconButton(
                         icon: const Icon(Icons.send_rounded, color: AppColors.primary),
-                        onPressed: () async {
-                          await _searchFriendsOrSheikhs(_searchCtrl.text);
-                          setSheet(() {});
-                        },
+                        onPressed: () => _searchFriendsOrSheikhs(_searchCtrl.text, setSheet: setSheet),
                       ),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                     ),
-                    onChanged: (v) async {
-                      await _searchFriendsOrSheikhs(v);
-                      setSheet(() {});
-                    },
+                    onChanged: (v) => _searchFriendsOrSheikhs(v, setSheet: setSheet),
                   ),
                   const SizedBox(height: 12),
                   if (_isSearchingPeers)
@@ -233,7 +248,8 @@ class _DirectChatsListScreenState extends State<DirectChatsListScreen> {
               ),
             ),
           ),
-        ),
+        );
+        },
       ),
     );
   }

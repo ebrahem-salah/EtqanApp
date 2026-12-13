@@ -267,7 +267,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
         await _apiClient.joinClass(widget.classRoomId!);
       } catch (e) {
         final errTxt = AppFeedback.formatError(e);
-        if (!errTxt.contains('منضم') && !errTxt.contains('already') && mounted) {
+        if (!errTxt.contains('منضم') && !errTxt.contains('مسجل') && !errTxt.contains('already') && mounted) {
           AppFeedback.showError(context, 'تسجيل الانضمام للحلقة', e);
         }
       }
@@ -2366,10 +2366,17 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
         await ZegoExpressEngine.destroyEngine();
       } catch (_) {}
 
-      final profile = ZegoEngineProfile(
-        ZegoCloudConfig.appID,
-        ZegoScenario.Default,
-      );
+      final zegoCreds = await ZegoTokenService.fetchServerCredentials(roomId: widget.roomId);
+      final profile = zegoCreds.appSign.isNotEmpty
+          ? ZegoEngineProfile(
+              ZegoCloudConfig.appID,
+              ZegoScenario.Default,
+              appSign: zegoCreds.appSign,
+            )
+          : ZegoEngineProfile(
+              ZegoCloudConfig.appID,
+              ZegoScenario.Default,
+            );
       await ZegoExpressEngine.createEngineWithProfile(profile);
 
       ZegoExpressEngine.onRoomStateUpdate = (roomID, state, errorCode, extendedData) {
@@ -2513,12 +2520,11 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
         });
       };
 
-      // الدخول الموثق عبر التوكن الديناميكي من السيرفر (بدون تضمين AppSign/ServerSecret في التطبيق)
-      final serverToken = await ZegoTokenService.fetchServerToken(roomId: widget.roomId);
+      // الدخول الموثق عبر بيانات السيرفر (AppSign أو Token04)
       final user = ZegoUser(_zegoUserId, _currentUserName);
       final roomConfig = ZegoRoomConfig.defaultConfig()
         ..isUserStatusNotify = true
-        ..token = serverToken;
+        ..token = zegoCreds.appSign.isNotEmpty ? '' : zegoCreds.token;
       var loginRes = await ZegoExpressEngine.instance.loginRoom(widget.roomId, user, config: roomConfig);
 
       // إعداد الكاميرا المحلية مسبقاً عند فتح الفيديو لاحقاً
