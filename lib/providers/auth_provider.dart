@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user_model.dart';
 import '../core/network/api_client.dart';
 import '../core/services/notification_service.dart';
+import '../core/services/secure_token_storage.dart';
 import '../core/utils/age_stage_helper.dart';
 import '../core/utils/app_feedback.dart';
 
@@ -30,8 +31,8 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> _persistSession(String token, String phone, {UserModel? user}) async {
     _token = token;
+    await SecureTokenStorage.saveToken(token);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('auth_token', token);
     await prefs.setString('user_phone', phone);
     if (user != null) {
       await prefs.setInt('user_id', user.id);
@@ -56,7 +57,7 @@ class AuthProvider extends ChangeNotifier {
   Future<void> _initCurrentUser() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      _token = prefs.getString('auth_token');
+      _token = await SecureTokenStorage.getToken();
       final savedId = prefs.getInt('user_id');
       final savedPhone = prefs.getString('user_phone');
       final savedName = prefs.getString('user_name');
@@ -108,7 +109,7 @@ class AuthProvider extends ChangeNotifier {
           }
         } on DioException catch (e) {
           if (e.response?.statusCode == 401) {
-            await prefs.remove('auth_token');
+            await SecureTokenStorage.clearToken();
             _token = null;
             _currentUser = null;
             notifyListeners();
@@ -117,7 +118,7 @@ class AuthProvider extends ChangeNotifier {
         return;
       } else if (_token != null && _token!.isNotEmpty) {
         // حذف التوكن الوهمي القديم لإجبار تسجيل دخول حقيقي على السيرفر
-        await prefs.remove('auth_token');
+        await SecureTokenStorage.clearToken();
         _token = null;
       }
     } catch (_) {}
@@ -458,8 +459,7 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('auth_token', savedToken);
+      await SecureTokenStorage.saveToken(savedToken);
       _token = savedToken;
 
       final response = await _apiClient.getProfile();
@@ -478,12 +478,11 @@ class AuthProvider extends ChangeNotifier {
           return true;
         }
       }
-      await prefs.remove('auth_token');
+      await SecureTokenStorage.clearToken();
       _token = null;
       _errorMessage = 'انتهت صلاحية الجلسة، يرجى تسجيل الدخول بكلمة المرور';
     } catch (e) {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('auth_token');
+      await SecureTokenStorage.clearToken();
       _token = null;
       _errorMessage = AppFeedback.formatError(e);
     }
@@ -592,8 +591,8 @@ class AuthProvider extends ChangeNotifier {
     } catch (_) {}
     _currentUser = null;
     _token = null;
+    await SecureTokenStorage.clearToken();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('auth_token');
     await prefs.remove('user_phone');
     await prefs.remove('user_name');
     await prefs.remove('user_role');

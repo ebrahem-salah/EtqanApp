@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/parent_children_service.dart';
+import '../../core/services/secure_token_storage.dart';
 import '../../core/services/student_rating_service.dart';
 import '../../core/utils/app_feedback.dart';
 import '../../providers/auth_provider.dart';
@@ -280,11 +281,11 @@ class _ParentChildrenScreenState extends State<ParentChildrenScreen> {
       if (token == null || token.isEmpty) return;
 
       final prefs = await SharedPreferences.getInstance();
-      final currentToken = prefs.getString('auth_token');
+      final currentToken = await SecureTokenStorage.getToken();
       if (currentToken != null && currentToken.isNotEmpty) {
         await prefs.setString('parent_backup_token', currentToken);
       }
-      await prefs.setString('auth_token', token);
+      await SecureTokenStorage.saveToken(token);
       if (!mounted) return;
       await Provider.of<AuthProvider>(context, listen: false).loginWithBiometricToken(token);
       if (!mounted) return;

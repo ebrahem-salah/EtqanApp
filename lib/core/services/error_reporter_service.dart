@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/app_config.dart';
+import 'secure_token_storage.dart';
 
 class ErrorReporterService {
   ErrorReporterService._();
@@ -47,7 +48,7 @@ class ErrorReporterService {
       String? userName;
       try {
         final prefs = await SharedPreferences.getInstance();
-        token = prefs.getString('auth_token');
+        token = await SecureTokenStorage.getToken();
         userId = prefs.getInt('user_id');
         userName = prefs.getString('user_name');
       } catch (_) {}

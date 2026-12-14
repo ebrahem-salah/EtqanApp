@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/app_config.dart';
+import '../services/secure_token_storage.dart';
 
 /// Etqan Production API Client
 /// Connects to Laravel 12.5 Backend on VPS / Domain
@@ -29,8 +29,7 @@ class ApiClient {
       InterceptorsWrapper(
         onRequest: (options, handler) async {
           try {
-            final prefs = await SharedPreferences.getInstance();
-            final token = prefs.getString('auth_token');
+            final token = await SecureTokenStorage.getToken();
             if (token != null && token.isNotEmpty) {
               options.headers['Authorization'] = 'Bearer $token';
             }
@@ -67,8 +66,7 @@ class ApiClient {
     if (response.statusCode == 200 && response.data != null) {
       final token = response.data['data']?['token'];
       if (token != null) {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('auth_token', token.toString());
+        await SecureTokenStorage.saveToken(token.toString());
       }
     }
     return response;
@@ -149,8 +147,7 @@ class ApiClient {
   /// Logout
   Future<Response> logout() async {
     final res = await dio.post('/auth/logout');
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('auth_token');
+    await SecureTokenStorage.clearToken();
     return res;
   }
 

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../network/api_client.dart';
+import 'secure_token_storage.dart';
 
 /// نموذج بيانات الإشعار
 class EtqanNotification {
@@ -124,8 +125,7 @@ class NotificationService {
   /// ربط رمز إشعارات الجهاز بالسيرفر بعد تسجيل الدخول
   Future<void> syncDeviceTokenWithServer() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final authToken = prefs.getString('auth_token');
+      final authToken = await SecureTokenStorage.getToken();
       if (authToken == null || authToken.isEmpty || _fcmToken == null) return;
       await _apiClient.registerFcmToken(_fcmToken!);
       await pollServerNotifications();
@@ -136,7 +136,7 @@ class NotificationService {
   Future<void> pollServerNotifications() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final authToken = prefs.getString('auth_token');
+      final authToken = await SecureTokenStorage.getToken();
       if (authToken == null || authToken.isEmpty) return;
 
       final res = await _apiClient.getAppNotifications();

@@ -58,34 +58,38 @@ jobs:
           dart run flutter_launcher_icons || true
           dart run flutter_native_splash:create || true
 
-      # 7. تهيئة بيئة أندرويد وتوليد مفتاح التوقيع الرسمي Release Keystore
-      - name: Configure Android & Generate Keystore
+      # 7. تهيئة بيئة أندرويد واستخدام مفتاح التوقيع الدائم من GitHub Secrets
+      - name: Configure Android & Restore Permanent Keystore
+        env:
+          ETQAN_KEYSTORE_BASE64: ${{ secrets.ETQAN_KEYSTORE_BASE64 }}
+          ETQAN_KEYSTORE_PASSWORD: ${{ secrets.ETQAN_KEYSTORE_PASSWORD }}
+          ETQAN_KEY_ALIAS: ${{ secrets.ETQAN_KEY_ALIAS }}
+          ETQAN_KEY_PASSWORD: ${{ secrets.ETQAN_KEY_PASSWORD }}
         run: |
           echo "flutter.sdk=$FLUTTER_ROOT" > android/local.properties
           echo "sdk.dir=$ANDROID_HOME" >> android/local.properties
           chmod +x android/gradlew
-          
-          # إنشاء مفتاح توقيع رسمي مشفر للإنتاج
-          keytool -genkey -v -keystore android/app/etqan-release.jks \
-            -alias etqan -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass etqan2026 -keypass etqan2026 \
-            -dname "CN=Etqan App, OU=Engineering, O=Etqan, L=Riyadh, C=SA"
-          
-          # إنشاء ملف key.properties لربط Gradle بالمفتاح
-          cat <<EOF > android/key.properties
-          storePassword=etqan2026
-          keyPassword=etqan2026
-          keyAlias=etqan
+
+          if [ -n "$ETQAN_KEYSTORE_BASE64" ]; then
+            echo "$ETQAN_KEYSTORE_BASE64" | base64 -d > android/app/etqan-release.jks
+            cat <<EOF > android/key.properties
+          storePassword=$ETQAN_KEYSTORE_PASSWORD
+          keyPassword=$ETQAN_KEY_PASSWORD
+          keyAlias=$ETQAN_KEY_ALIAS
           storeFile=etqan-release.jks
           EOF
+          else
+            echo "::error::Missing ETQAN_KEYSTORE_BASE64 secret"
+            exit 1
+          fi
 
-      # 8. بناء ملف APK للتثبيت المباشر على الأجهزة
+      # 8. بناء ملف APK للتثبيت المباشر على الأجهزة مع التعتيم والحماية
       - name: Build Release APK
-        run: flutter build apk --release --no-tree-shake-icons
+        run: flutter build apk --release --no-tree-shake-icons --obfuscate --split-debug-info=build/app/outputs/symbols
 
-      # 9. بناء حزمة Android App Bundle (.aab) الرسمية لمتجر Google Play
+      # 9. بناء حزمة Android App Bundle (.aab) الرسمية لمتجر Google Play مع التعتيم والحماية
       - name: Build Google Play App Bundle (AAB)
-        run: flutter build appbundle --release --no-tree-shake-icons
+        run: flutter build appbundle --release --no-tree-shake-icons --obfuscate --split-debug-info=build/app/outputs/symbols
 
       # 10. رفع ملف APK كـ Artifact للتثبيت المباشر
       - name: Upload APK Artifact

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
+import '../../core/services/secure_token_storage.dart';
 import '../../core/constants/app_assets.dart';
 import '../../core/constants/app_config.dart';
 import '../../core/constants/country_codes.dart';
@@ -506,7 +507,7 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                       borderRadius: BorderRadius.circular(14),
                       onTap: () async {
                         final prefs = await SharedPreferences.getInstance();
-                        await prefs.setString('auth_token', backupToken);
+                        await SecureTokenStorage.saveToken(backupToken);
                         await prefs.remove('parent_backup_token');
                         if (!context.mounted) return;
                         await Provider.of<AuthProvider>(context, listen: false).loginWithBiometricToken(backupToken);
