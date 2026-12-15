@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user_model.dart';
 import '../core/network/api_client.dart';
@@ -539,8 +540,41 @@ class AuthProvider extends ChangeNotifier {
   }
 
   /// تسجيل الدخول عبر Google (يتطلب id_token حقيقي للتحقق منه على السيرفر)
+  static const String _googleWebClientId =
+      '335688923515-aq0ahjckraap60uv4jlojme7bd3r6kne.apps.googleusercontent.com';
+  static const String _googleIosClientId =
+      '335688923515-spsne007ukok8shdfid98st21mstrtau.apps.googleusercontent.com';
+
+  /// تسجيل الدخول عبر Google OAuth (مع التحقق من id_token على السيرفر)
   Future<bool> signInWithGoogle({String? idToken}) async {
-    return _signInWithSocialProvider('google', idToken);
+    if (idToken != null && idToken.trim().isNotEmpty) {
+      return _signInWithSocialProvider('google', idToken);
+    }
+    try {
+      final googleSignIn = GoogleSignIn(
+        clientId: Platform.isIOS ? _googleIosClientId : null,
+        serverClientId: _googleWebClientId,
+        scopes: const ['email', 'profile'],
+      );
+      final account = await googleSignIn.signIn();
+      if (account == null) {
+        _errorMessage = 'تم إلغاء تسجيل الدخول بحساب Google.';
+        notifyListeners();
+        return false;
+      }
+      final googleAuth = await account.authentication;
+      final token = googleAuth.idToken;
+      if (token == null || token.trim().isEmpty) {
+        _errorMessage = 'لم يتم استلام رمز التحقق (idToken) من Google.';
+        notifyListeners();
+        return false;
+      }
+      return _signInWithSocialProvider('google', token);
+    } catch (e) {
+      _errorMessage = AppFeedback.formatError(e);
+      notifyListeners();
+      return false;
+    }
   }
 
   /// تسجيل الدخول عبر Apple ID (يتطلب id_token حقيقي للتحقق منه على السيرفر)

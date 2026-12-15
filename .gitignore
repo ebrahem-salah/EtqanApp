@@ -44,3 +44,8 @@ app.*.map.json
 
 # Node related
 node_modules/
+
+# Secrets & OAuth Keys (never commit or bundle)
+.secrets/
+**/client_secret_*.json
+**/client_*.plist

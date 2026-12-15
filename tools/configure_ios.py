@@ -18,6 +18,8 @@ if os.path.exists(plist_path):
 \t<array>
 \t\t<string>audio</string>
 \t</array>
+\t<key>GIDClientID</key>
+\t<string>335688923515-spsne007ukok8shdfid98st21mstrtau.apps.googleusercontent.com</string>
 \t<key>CFBundleURLTypes</key>
 \t<array>
 \t\t<dict>
@@ -28,6 +30,7 @@ if os.path.exists(plist_path):
 \t\t\t<key>CFBundleURLSchemes</key>
 \t\t\t<array>
 \t\t\t\t<string>etqan</string>
+\t\t\t\t<string>com.googleusercontent.apps.335688923515-spsne007ukok8shdfid98st21mstrtau</string>
 \t\t\t</array>
 \t\t</dict>
 \t</array>
