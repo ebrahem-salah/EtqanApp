@@ -1,13 +1,13 @@
 # Google Cloud Build Configuration for Etqan Flutter App
 steps:
   # 1. Use pre-built Docker image containing Flutter & Android SDK
-  - name: 'ghcr.io/cirruslabs/flutter:latest'
+  - name: 'ghcr.io/cirruslabs/flutter:3.27.4'
     entrypoint: 'bash'
     args:
       - '-c'
       - |
         flutter pub get
-        flutter build apk --release
+        flutter build apk --release --obfuscate --split-debug-info=build/debug-info
 
 # 2. Store the built APK in Google Cloud Storage bucket
 artifacts:

@@ -7,7 +7,7 @@ echo 1. جاري فحص وتحديث المكتبات وحزم ZegoCloud و Supa
 call flutter pub get
 echo.
 echo 2. جاري تجميع ملف الـ APK النهائي (Release APK)...
-call flutter build apk --release
+call flutter build apk --release --obfuscate --split-debug-info=build\debug-info
 echo.
 echo ====================================================
 echo ✓ تم بناء التطبيق بنجاح!

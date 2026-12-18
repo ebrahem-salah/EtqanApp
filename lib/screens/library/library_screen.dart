@@ -102,6 +102,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
             'color': const Color(0xFF00875A),
             'icon': '📖',
           },
+          {
+            'id': -1,
+            'title': 'المصحف العثماني (القراءة النصية بالرسم العثماني)',
+            'author': 'نص القرآن الكريم كاملاً • 604 صفحات',
+            'category': 'المصاحف',
+            'pages': 604,
+            'url': '',
+            'initialShowText': true,
+            'file_size': '604 صفحة نصية',
+            'color': const Color(0xFF08623C),
+            'icon': '🕌',
+          },
           ...liveBooks,
         ];
         _isLoading = false;

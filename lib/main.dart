@@ -6,6 +6,7 @@ import 'core/theme/app_theme.dart';
 import 'core/services/notification_service.dart';
 import 'core/services/deep_link_service.dart';
 import 'core/services/error_reporter_service.dart';
+import 'core/widgets/web_desktop_wrapper.dart';
 import 'providers/auth_provider.dart';
 import 'providers/language_provider.dart';
 import 'screens/splash/splash_screen.dart';
@@ -116,7 +117,7 @@ class EtqanApp extends StatelessWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       builder: (context, child) {
-        return ColoredBox(
+        final wrapped = ColoredBox(
           color: const Color(0xFF1A1A1A),
           child: SafeArea(
             top: false,
@@ -126,6 +127,7 @@ class EtqanApp extends StatelessWidget {
             child: child ?? const SizedBox.shrink(),
           ),
         );
+        return WebDesktopWrapper(child: wrapped);
       },
       home: const SplashScreen(),
     );

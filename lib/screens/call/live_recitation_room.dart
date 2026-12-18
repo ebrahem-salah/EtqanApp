@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
@@ -112,6 +113,25 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
   bool _roomDiagnosticIsError = false;
   bool _msgLoadErrorShown = false;
   bool _isDisposed = false;
+
+  bool get _isAdminOrSupervisor {
+    final role = Provider.of<AuthProvider>(context, listen: false).currentUser?.role;
+    return role == UserRole.admin || role == UserRole.supervisor || role == UserRole.institution;
+  }
+
+  bool get _isReviewOrFamiCircle {
+    final t = widget.circleTitle.toLowerCase();
+    return t.contains('مراجعة') || t.contains('فمي');
+  }
+
+  bool get _isSoloInRoom => _remoteUsers.isEmpty && _subscribersCount <= 1;
+
+  bool get _canCloseCircle {
+    if (_isAdminOrSupervisor) return true;
+    if (widget.isSheikh) return true;
+    if (_isReviewOrFamiCircle && _isSoloInRoom) return true;
+    return false;
+  }
 
   // بيانات المشتركين وتقييم كل طالب أثناء التسميع
   List<Map<String, dynamic>> _enrolledStudents = [];
@@ -2010,6 +2030,43 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
   }
 
   void _endSessionPrompt() {
+    if (!_isAdminOrSupervisor && !widget.isSheikh) {
+      if (!_isSoloInRoom) {
+        AppFeedback.showError(context, 'إغلاق الحلقة', 'لا يمكن إغلاق الحلقة لوجود مشتركين آخرين فيها');
+        return;
+      }
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('إغلاق الحلقة', textAlign: TextAlign.right, style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold)),
+          content: const Text(
+            'أنت وحدك في الحلقة الآن. هل ترغب في إغلاقها وإنهائها؟',
+            textAlign: TextAlign.right,
+            style: TextStyle(fontFamily: 'Dubai'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إلغاء', style: TextStyle(fontFamily: 'Dubai')),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade700),
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await _completeAndEndSession();
+                if (mounted) {
+                  AppFeedback.showSuccess(context, 'تم إغلاق الحلقة بنجاح');
+                  Navigator.pop(context);
+                }
+              },
+              child: const Text('إغلاق الحلقة', style: TextStyle(fontFamily: 'Dubai', color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
     final unmarkedStudents = _getMergedParticipantsList()
         .where((s) => s['student_id'] != null && s['user_id'] != _currentUserId && s['evaluation'] == null)
         .toList();
@@ -2528,7 +2585,9 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
       var loginRes = await ZegoExpressEngine.instance.loginRoom(widget.roomId, user, config: roomConfig);
 
       // إعداد الكاميرا المحلية مسبقاً عند فتح الفيديو لاحقاً
-      await ZegoExpressEngine.instance.setAudioRouteToSpeaker(_isSpeakerOn);
+      if (!kIsWeb) {
+        await ZegoExpressEngine.instance.setAudioRouteToSpeaker(_isSpeakerOn);
+      }
       if (mounted) {
         setState(() {
           _isEngineReady = true;
@@ -2580,7 +2639,9 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
 
       await ZegoExpressEngine.instance.enableCamera(video);
       await ZegoExpressEngine.instance.muteMicrophone(false);
-      await ZegoExpressEngine.instance.setAudioRouteToSpeaker(_isSpeakerOn);
+      if (!kIsWeb) {
+        await ZegoExpressEngine.instance.setAudioRouteToSpeaker(_isSpeakerOn);
+      }
 
       if (video) {
         await ZegoExpressEngine.instance.createCanvasView((viewID) {
@@ -3409,10 +3470,12 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                       color: _activeCdnUrls.isNotEmpty ? const Color(0xFF00875A) : const Color(0xFF191919),
                       onTap: _showRtmpRelaySheet,
                     ),
+                  ],
+                  if (_canCloseCircle) ...[
                     const SizedBox(width: 6),
                     _buildCircularTopAction(
                       icon: Icons.power_settings_new,
-                      color: const Color(0xFF191919),
+                      color: Colors.red.shade700,
                       onTap: _endSessionPrompt,
                     ),
                   ],
@@ -4219,13 +4282,24 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                       });
                     }
                     try {
+                      if (kIsWeb && _isPublishing) {
+                        try {
+                          await ZegoExpressEngine.instance.stopPublishingStream();
+                          _isPublishing = false;
+                        } catch (_) {}
+                      }
                       await ZegoExpressEngine.instance.enableCamera(_isCameraOn);
                       if (_isCameraOn) {
                         if (_localVideoWidget == null) {
-                          await ZegoExpressEngine.instance.createCanvasView((viewID) {
+                          await ZegoExpressEngine.instance.createCanvasView((viewID) async {
                             _localViewID = viewID;
                             final canvas = ZegoCanvas(viewID, viewMode: ZegoViewMode.AspectFill);
-                            ZegoExpressEngine.instance.startPreview(canvas: canvas);
+                            await ZegoExpressEngine.instance.startPreview(canvas: canvas);
+                            if (kIsWeb && !_isPublishing && mounted && !_isDisposed) {
+                              final streamId = 'stream_${widget.roomId}_$_zegoUserId';
+                              await ZegoExpressEngine.instance.startPublishingStream(streamId);
+                              _isPublishing = true;
+                            }
                           }).then((widgetView) {
                             if (mounted && widgetView != null) {
                               setState(() => _localVideoWidget = widgetView);
@@ -4234,9 +4308,19 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                         } else if (_localViewID != null) {
                           final canvas = ZegoCanvas(_localViewID!, viewMode: ZegoViewMode.AspectFill);
                           await ZegoExpressEngine.instance.startPreview(canvas: canvas);
+                          if (kIsWeb && !_isPublishing) {
+                            final streamId = 'stream_${widget.roomId}_$_zegoUserId';
+                            await ZegoExpressEngine.instance.startPublishingStream(streamId);
+                            _isPublishing = true;
+                          }
                         }
                       } else {
                         await ZegoExpressEngine.instance.stopPreview();
+                        if (kIsWeb && !_isPublishing) {
+                          final streamId = 'stream_${widget.roomId}_$_zegoUserId';
+                          await ZegoExpressEngine.instance.startPublishingStream(streamId);
+                          _isPublishing = true;
+                        }
                       }
                     } catch (_) {}
                   },

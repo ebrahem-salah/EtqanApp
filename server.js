@@ -4,6 +4,8 @@ const fs = require('fs');
 const path = require('path');
 
 const PORT = 8080;
+const HOST = '127.0.0.1';
+const PUBLIC_DIR = path.resolve(__dirname, 'build', 'web');
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -30,10 +32,10 @@ function requestHandler(req, res) {
     return;
   }
 
-  // Live Backend Proxy Route: /api/v1/* -> https://www.etqan.site/api/v1/*
+  // Live Backend Proxy Route: /api/v1/* -> https://etqan.ebnywep.com/api/v1/*
   if (req.url.startsWith('/api/v1/')) {
     const backendPath = req.url;
-    const targetUrl = 'https://www.etqan.site' + backendPath;
+    const targetUrl = 'https://etqan.ebnywep.com' + backendPath;
 
     const proxyHeaders = {
       'Accept': req.headers['accept'] || 'application/json',
@@ -79,10 +81,28 @@ function requestHandler(req, res) {
     return;
   }
 
-  // Static File Serving
+  // Static File Serving (strictly scoped to PUBLIC_DIR, no dotfiles, no traversal)
   let reqPath = req.url.split('?')[0];
-  if (reqPath === '/' || reqPath === '') reqPath = '/preview.html';
-  const filePath = path.join(__dirname, decodeURIComponent(reqPath));
+  try {
+    reqPath = decodeURIComponent(reqPath);
+  } catch (_) {
+    res.writeHead(400, {'Content-Type': 'text/plain; charset=utf-8'});
+    res.end('400 Bad Request');
+    return;
+  }
+  if (reqPath === '/' || reqPath === '') reqPath = '/index.html';
+  const normalized = path.posix.normalize('/' + reqPath);
+  if (normalized.split('/').some((seg) => seg.startsWith('.'))) {
+    res.writeHead(403, {'Content-Type': 'text/plain; charset=utf-8'});
+    res.end('403 Forbidden');
+    return;
+  }
+  const filePath = path.resolve(PUBLIC_DIR, '.' + normalized);
+  if (!filePath.startsWith(PUBLIC_DIR + path.sep)) {
+    res.writeHead(403, {'Content-Type': 'text/plain; charset=utf-8'});
+    res.end('403 Forbidden');
+    return;
+  }
 
   fs.stat(filePath, (err, stats) => {
     if (err || !stats.isFile()) {
@@ -100,22 +120,8 @@ function requestHandler(req, res) {
   });
 }
 
-// 1. Primary Server on port 8080 (Dual-stack IPv4/IPv6)
+// Local-only development server on 127.0.0.1:8080
 const server = http.createServer(requestHandler);
-server.listen(PORT, () => {
-  console.log(`Etqan Mobile Server with Live Backend Proxy running on port ${PORT}!`);
-  console.log(`Local (PC):    http://localhost:${PORT}/preview.html`);
-  console.log(`Local (IP):    http://127.0.0.1:${PORT}/preview.html`);
-  console.log(`API Proxy:     http://localhost:${PORT}/api/v1/videos`);
+server.listen(PORT, HOST, () => {
+  console.log(`Etqan Local Dev Server running at http://${HOST}:${PORT}/`);
 });
-
-// 2. Also listen on port 80 if available for direct 'http://localhost' access without port
-try {
-  const server80 = http.createServer(requestHandler);
-  server80.listen(80, () => {
-    console.log(`Direct access active: http://localhost/ (port 80)`);
-  });
-  server80.on('error', (err) => {
-    // Port 80 not available or needs elevation, ignore
-  });
-} catch (e) {}

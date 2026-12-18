@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
 import '../../core/constants/category_mapping.dart';
 import '../../core/network/api_client.dart';
@@ -46,13 +47,14 @@ class _LiveBroadcastsScreenState extends State<LiveBroadcastsScreen> {
           if (ytId.isEmpty && handle.isNotEmpty) {
             ytId = await _apiClient.resolveYouTubeLiveIdFromHandle(handle) ?? '';
           }
-          if (ytId.isEmpty) continue;
+          if (ytId.isEmpty && handle.isEmpty) continue;
           tvList.add({
             'name': ch['name']?.toString() ?? 'بث الحرمين المباشر',
             'subtitle': ch['subtitle']?.toString() ?? 'بث مباشر 24 ساعة',
             'caption': ch['caption']?.toString() ?? 'البث المباشر الرسمي من المملكة العربية السعودية',
             'youtubeId': ytId,
-            'thumbnail': 'https://img.youtube.com/vi/$ytId/hqdefault.jpg',
+            'handle': handle,
+            'thumbnail': ytId.isNotEmpty ? 'https://img.youtube.com/vi/$ytId/hqdefault.jpg' : '',
           });
         }
       }
@@ -74,16 +76,15 @@ class _LiveBroadcastsScreenState extends State<LiveBroadcastsScreen> {
         },
       ];
       for (final d in defaults) {
-        final ytId = await _apiClient.resolveYouTubeLiveIdFromHandle(d['handle']!);
-        if (ytId != null && ytId.isNotEmpty) {
-          tvList.add({
-            'name': d['name'],
-            'subtitle': d['subtitle'],
-            'caption': d['caption'],
-            'youtubeId': ytId,
-            'thumbnail': 'https://img.youtube.com/vi/$ytId/hqdefault.jpg',
-          });
-        }
+        final ytId = await _apiClient.resolveYouTubeLiveIdFromHandle(d['handle']!) ?? '';
+        tvList.add({
+          'name': d['name'],
+          'subtitle': d['subtitle'],
+          'caption': d['caption'],
+          'youtubeId': ytId,
+          'handle': d['handle'],
+          'thumbnail': ytId.isNotEmpty ? 'https://img.youtube.com/vi/$ytId/hqdefault.jpg' : '',
+        });
       }
     }
 
@@ -157,9 +158,15 @@ class _LiveBroadcastsScreenState extends State<LiveBroadcastsScreen> {
     }
   }
 
-  void _openTvPlayer(Map<String, dynamic> channel) {
+  Future<void> _openTvPlayer(Map<String, dynamic> channel) async {
     final ytId = channel['youtubeId']?.toString() ?? '';
-    if (ytId.isEmpty) return;
+    if (ytId.isEmpty) {
+      final handle = channel['handle']?.toString() ?? '';
+      if (handle.isEmpty) return;
+      final uri = Uri.parse('https://www.youtube.com/$handle/live');
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => _FullScreenLiveTvPlayer(

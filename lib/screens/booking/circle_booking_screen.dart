@@ -161,16 +161,18 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
           return;
         }
 
-        await _apiClient.deductWalletBalance(
-          userId: currentUser.id,
-          amount: sessionFee,
-          description: 'حجز جلسة تسميع خاصة: ${widget.circleTitle} ($selectedDay $selectedTime)',
-        );
-        if (widget.classId != null) {
-          try {
-            await _apiClient.joinClass(widget.classId!);
-          } catch (_) {}
+        if (widget.classId == null) {
+          AppFeedback.showError(context, 'تأكيد الحجز', 'معرّف الحلقة غير متوفر للحجز المدفوع');
+          return;
         }
+        final bookRes = await _apiClient.bookPaidClassWithWallet(
+          widget.classId!,
+          slot: '$selectedDay $selectedTime',
+        );
+        final serverAmount = double.tryParse(
+              '${bookRes.data?['data']?['amount_paid'] ?? sessionFee}',
+            ) ??
+            sessionFee;
 
         await _loadRealWalletBalance();
         await NotificationService().scheduleSessionReminder(
@@ -183,7 +185,7 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '✅ تم تأكيد حجز الجلسة الخاصة بنجاح!\nتم خصم ${sessionFee.toStringAsFixed(2)} ر.س من المحفظة.\nرصيدك المتبقي: ${_walletCashBalance.toStringAsFixed(2)} ر.س',
+              '✅ تم تأكيد حجز الجلسة الخاصة بنجاح!\nتم خصم ${serverAmount.toStringAsFixed(2)} ر.س من المحفظة.\nرصيدك المتبقي: ${_walletCashBalance.toStringAsFixed(2)} ر.س',
             ),
             backgroundColor: const Color(0xFF00875A),
             duration: const Duration(seconds: 4),

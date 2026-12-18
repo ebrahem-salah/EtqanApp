@@ -1,10 +1,12 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user_model.dart';
 import '../core/network/api_client.dart';
+import '../core/services/biometric_service.dart';
 import '../core/services/notification_service.dart';
 import '../core/services/secure_token_storage.dart';
 import '../core/utils/age_stage_helper.dart';
@@ -123,29 +125,6 @@ class AuthProvider extends ChangeNotifier {
         _token = null;
       }
     } catch (_) {}
-  }
-
-  // تبديل نوع المستخدم بين شيخ وطالب
-  void switchUserRole() {
-    if (_currentUser == null) return;
-    final newRole = _currentUser!.role == UserRole.student 
-        ? UserRole.sheikh 
-        : UserRole.student;
-        
-    _currentUser = UserModel(
-      id: _currentUser!.id,
-      name: _currentUser!.name,
-      email: _currentUser!.email,
-      phone: _currentUser!.phone,
-      role: newRole,
-      avatar: _currentUser!.avatar,
-      walletBalance: _currentUser!.walletBalance,
-      quranHifzAmount: _currentUser!.quranHifzAmount,
-      gender: _currentUser!.gender,
-      genderLocked: _currentUser!.genderLocked,
-      age: _currentUser!.age,
-    );
-    notifyListeners();
   }
 
   /// تسجيل الدخول الحقيقي عبر سيرفر لارافيل (POST /api/v1/login) بالهاتف أو البريد الإلكتروني
@@ -552,8 +531,10 @@ class AuthProvider extends ChangeNotifier {
     }
     try {
       final googleSignIn = GoogleSignIn(
-        clientId: Platform.isIOS ? _googleIosClientId : null,
-        serverClientId: _googleWebClientId,
+        clientId: kIsWeb
+            ? _googleWebClientId
+            : (defaultTargetPlatform == TargetPlatform.iOS ? _googleIosClientId : null),
+        serverClientId: kIsWeb ? null : _googleWebClientId,
         scopes: const ['email', 'profile'],
       );
       final account = await googleSignIn.signIn();
@@ -579,6 +560,11 @@ class AuthProvider extends ChangeNotifier {
 
   /// تسجيل الدخول عبر Apple ID (يتطلب id_token حقيقي للتحقق منه على السيرفر)
   Future<bool> signInWithApple({String? idToken}) async {
+    if (kIsWeb && (idToken == null || idToken.trim().isEmpty)) {
+      _errorMessage = 'تسجيل الدخول بحساب Apple متاح على أجهزة الآيفون والآيباد فقط، يمكنك الدخول بالبريد أو الجوال أو Google.';
+      notifyListeners();
+      return false;
+    }
     return _signInWithSocialProvider('apple', idToken);
   }
 
@@ -626,7 +612,12 @@ class AuthProvider extends ChangeNotifier {
     _currentUser = null;
     _token = null;
     await SecureTokenStorage.clearToken();
+    await SecureTokenStorage.deleteSecret('parent_backup_token');
+    await BiometricService.instance.clearSession();
     final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('parent_backup_token');
+    await prefs.remove('user_id');
+    await prefs.remove('user_email');
     await prefs.remove('user_phone');
     await prefs.remove('user_name');
     await prefs.remove('user_role');

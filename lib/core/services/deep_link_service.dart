@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../constants/app_config.dart';
+import '../../providers/auth_provider.dart';
+import '../../screens/auth/login_screen.dart';
 import '../../screens/call/live_recitation_room.dart';
 import '../../screens/competitions/competitions_screen.dart';
 
@@ -48,7 +51,10 @@ $link
       }
 
       if (circleId != null && circleId > 0) {
-        final circleTitle = uri.queryParameters['title'] ?? 'حلقة الإتقان المباشرة';
+        final rawTitle = (uri.queryParameters['title'] ?? '').replaceAll(RegExp(r'[\r\n\t]'), ' ').trim();
+        final circleTitle = rawTitle.isEmpty
+            ? 'حلقة الإتقان المباشرة'
+            : (rawTitle.length > 60 ? rawTitle.substring(0, 60) : rawTitle);
         _navigateToCircle(circleId, circleTitle);
         return;
       }
@@ -61,10 +67,18 @@ $link
     }
   }
 
-  /// التنقل المباشر لغرفة التلاوة
+  /// التنقل المباشر لغرفة التلاوة (يتطلب تسجيل الدخول)
   void _navigateToCircle(int circleId, String circleTitle) {
     final context = navigatorKey.currentContext;
     if (context == null) return;
+
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (!auth.isAuthenticated) {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+      );
+      return;
+    }
 
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -77,10 +91,18 @@ $link
     );
   }
 
-  /// التنقل المباشر للمسابقات
+  /// التنقل المباشر للمسابقات (يتطلب تسجيل الدخول)
   void _navigateToCompetitions() {
     final context = navigatorKey.currentContext;
     if (context == null) return;
+
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (!auth.isAuthenticated) {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+      );
+      return;
+    }
 
     Navigator.of(context).push(
       MaterialPageRoute(

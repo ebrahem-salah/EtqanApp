@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:zego_express_engine/zego_express_engine.dart';
 import '../constants/app_colors.dart';
@@ -7,7 +8,7 @@ import 'zego_token_service.dart';
 /// إعدادات ZEGOCLOUD لمنظومة إتقان
 class ZegoCloudConfig {
   /// AppID الرسمي الخاص بك
-  static const int appID = 961728373;
+  static const int appID = 1386400521;
 
   /// التحقق من صلاحية الإعدادات (التوكن يتم توليده ديناميكياً من السيرفر عبر ZegoTokenService)
   static bool get isConfigured => appID > 0;
@@ -199,7 +200,9 @@ class _ZegoRecitationCallPageState extends State<ZegoRecitationCallPage> {
 
       // 5. ضبط إعدادات الصوت الافتراضية
       await ZegoExpressEngine.instance.muteMicrophone(_isMicMuted);
-      await ZegoExpressEngine.instance.setAudioRouteToSpeaker(_isSpeakerOn);
+      if (!kIsWeb) {
+        await ZegoExpressEngine.instance.setAudioRouteToSpeaker(_isSpeakerOn);
+      }
 
       if (widget.callType == ZegoCallType.video) {
         await ZegoExpressEngine.instance.enableCamera(true);
@@ -303,7 +306,9 @@ class _ZegoRecitationCallPageState extends State<ZegoRecitationCallPage> {
       _isSpeakerOn = !_isSpeakerOn;
     });
     try {
-      ZegoExpressEngine.instance.setAudioRouteToSpeaker(_isSpeakerOn);
+      if (!kIsWeb) {
+        ZegoExpressEngine.instance.setAudioRouteToSpeaker(_isSpeakerOn);
+      }
       ZegoExpressEngine.instance.muteSpeaker(!_isSpeakerOn);
     } catch (_) {}
   }

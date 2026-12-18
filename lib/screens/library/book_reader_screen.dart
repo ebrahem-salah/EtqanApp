@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
@@ -36,6 +37,8 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
   final PdfViewerController _pdfController = PdfViewerController();
   bool _pdfLoadFailed = false;
   String _pdfErrorMsg = '';
+  final Map<int, Map<String, String>> _mushafPageTextCache = {};
+  final Set<int> _loadingMushafPages = {};
 
   final TextEditingController _jumpPageController = TextEditingController();
 
@@ -165,7 +168,10 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
     _pdfUrl = (widget.book['url'] ?? '').toString().trim();
     final cat = widget.book['category']?.toString() ?? '';
     final title = widget.book['title']?.toString() ?? '';
-    _isMushaf = !_hasPdf && (cat == 'قسم المصاحف' || title.contains('مصحف'));
+    _isMushaf = !_hasPdf && (cat == 'قسم المصاحف' || cat == 'المصاحف' || title.contains('مصحف'));
+    if (widget.book['initialShowText'] == true) {
+      _showMushafImage = false;
+    }
 
     _totalPages = _isMushaf
         ? 604
@@ -434,9 +440,12 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
         ),
         actions: [
           if (_isMushaf)
-            IconButton(
-              icon: const Icon(Icons.menu_book_rounded, color: Color(0xFF00875A)),
-              tooltip: 'فهرس السور',
+            TextButton.icon(
+              icon: const Icon(Icons.menu_book_rounded, size: 18, color: Color(0xFF00875A)),
+              label: const Text(
+                'فهرس السور',
+                style: TextStyle(fontFamily: 'Dubai', fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF00875A)),
+              ),
               onPressed: _showSurahIndex,
             ),
           IconButton(
@@ -585,13 +594,57 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
 
           // Main Reading Area
           Expanded(
-            child: _hasPdf
-                ? _buildPdfReader()
-                : (_isMushaf && _showMushafImage)
-                    ? _buildMushafImageViewer()
-                    : _isMushaf
-                        ? _buildTextReader()
-                        : _buildMissingPdfNotice(),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: _hasPdf
+                      ? _buildPdfReader()
+                      : (_isMushaf && _showMushafImage)
+                          ? _buildMushafImageViewer()
+                          : _isMushaf
+                              ? _buildTextReader()
+                              : _buildMissingPdfNotice(),
+                ),
+                if (_isMushaf)
+                  Positioned(
+                    left: 12,
+                    top: 0,
+                    bottom: 0,
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Material(
+                            color: const Color(0xFF00875A).withValues(alpha: 0.9),
+                            shape: const CircleBorder(),
+                            elevation: 3,
+                            child: IconButton(
+                              tooltip: 'الصفحة السابقة',
+                              icon: const Icon(Icons.keyboard_arrow_up_rounded, color: Colors.white),
+                              onPressed: _currentPage > 1
+                                  ? () => _jumpToMushafPage(_currentPage - 1)
+                                  : null,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Material(
+                            color: const Color(0xFF00875A).withValues(alpha: 0.9),
+                            shape: const CircleBorder(),
+                            elevation: 3,
+                            child: IconButton(
+                              tooltip: 'الصفحة التالية',
+                              icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white),
+                              onPressed: _currentPage < _totalPages
+                                  ? () => _jumpToMushafPage(_currentPage + 1)
+                                  : null,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
 
           // Bottom Bar: Navigation controls
@@ -608,8 +661,10 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF00875A),
                     foregroundColor: Colors.white,
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     elevation: 0,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                   icon: const Icon(Icons.arrow_back_rounded, size: 16),
@@ -633,8 +688,10 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF00875A),
                     foregroundColor: Colors.white,
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     elevation: 0,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                   label: const Text('التالية', style: TextStyle(fontFamily: 'Dubai', fontSize: 12)),
@@ -662,18 +719,20 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
       itemBuilder: (context, index) {
         final pageNum = index + 1;
         final pageStr = pageNum.toString().padLeft(3, '0');
-        final pageUrl = 'https://everyayah.com/data/images_png/$pageStr.png';
+        final pageUrl = 'https://raw.githubusercontent.com/GovarJabbar/Quran-PNG/master/$pageStr.png';
 
         return InteractiveViewer(
           minScale: 1.0,
           maxScale: 3.5,
-          child: Container(
-            color: _backgroundColor,
-            padding: const EdgeInsets.all(8.0),
-            alignment: Alignment.center,
-            child: CachedNetworkImage(
-              imageUrl: pageUrl,
-              fit: BoxFit.contain,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 540),
+                child: CachedNetworkImage(
+                  imageUrl: pageUrl,
+                  width: double.infinity,
+                  fit: BoxFit.fitWidth,
               placeholder: (context, url) => Center(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -706,6 +765,8 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
                   ],
                 ),
               ),
+              ),
+              ),
             ),
           ),
         );
@@ -714,9 +775,60 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
   }
 
   // عارض النصوص والتفاسير
+  Future<void> _loadMushafPageText(int page) async {
+    if (_mushafPageTextCache.containsKey(page) || _loadingMushafPages.contains(page)) return;
+    _loadingMushafPages.add(page);
+    try {
+      final res = await Dio().get('https://api.alquran.cloud/v1/page/$page/quran-uthmani');
+      if (res.statusCode == 200 && res.data?['data']?['ayahs'] is List) {
+        final List ayahs = res.data['data']['ayahs'];
+        final buffer = StringBuffer();
+        String surahTitle = 'مصحف المدينة النبوية';
+        for (int i = 0; i < ayahs.length; i++) {
+          final a = ayahs[i];
+          if (a is! Map) continue;
+          final sName = a['surah']?['name']?.toString() ?? '';
+          if (i == 0 && sName.isNotEmpty) surahTitle = sName;
+          final numInSurah = a['numberInSurah'] ?? '';
+          final txt = (a['text'] ?? '').toString().trim();
+          if (txt.isNotEmpty) {
+            buffer.write('$txt ﴿$numInSurah﴾ ');
+          }
+        }
+        if (mounted) {
+          setState(() {
+            _mushafPageTextCache[page] = {
+              'chapter': 'صفحة $page من 604',
+              'heading': surahTitle,
+              'content': buffer.toString().trim(),
+            };
+          });
+        }
+      }
+    } catch (_) {
+    } finally {
+      _loadingMushafPages.remove(page);
+    }
+  }
+
   Widget _buildTextReader() {
+    if (_isMushaf && !_mushafPageTextCache.containsKey(_currentPage)) {
+      _loadMushafPageText(_currentPage);
+      return const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircularProgressIndicator(color: Color(0xFF00875A)),
+            SizedBox(height: 12),
+            Text('جاري تحميل آيات الصفحة...', style: TextStyle(fontFamily: 'Dubai', fontSize: 13)),
+          ],
+        ),
+      );
+    }
     final pageIndex = (_currentPage - 1).clamp(0, _pages.length - 1);
-    final currentPageData = _pages[pageIndex];
+    final currentPageData = _isMushaf
+        ? _mushafPageTextCache[_currentPage]!
+        : _pages[pageIndex];
 
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
@@ -746,9 +858,9 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
             currentPageData['heading'],
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontFamily: 'Dubai',
+              fontFamily: _isMushaf ? 'AmiriQuran' : 'Dubai',
               fontSize: _fontSize + 2,
-              fontWeight: FontWeight.bold,
+              fontWeight: _isMushaf ? FontWeight.normal : FontWeight.bold,
               color: _textColor,
               height: 1.8,
             ),
@@ -765,11 +877,11 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
               currentPageData['content'],
               textAlign: TextAlign.justify,
               style: TextStyle(
-                fontFamily: 'Dubai',
-                fontSize: _fontSize,
+                fontFamily: _isMushaf ? 'AmiriQuran' : 'Dubai',
+                fontSize: _isMushaf ? _fontSize + 2 : _fontSize,
                 height: 2.3,
                 color: _textColor,
-                fontWeight: FontWeight.w500,
+                fontWeight: _isMushaf ? FontWeight.normal : FontWeight.w500,
               ),
             ),
           ),

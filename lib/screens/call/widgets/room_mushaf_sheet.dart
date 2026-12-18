@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/services/quran_uthmani_service.dart';
 import '../../../core/utils/app_feedback.dart';
+import '../../library/book_reader_screen.dart';
 
 /// نافذة المحتوى التعليمي في الحلقة: المصحف العثماني (مع التفسير الميسر) + الكتب والشروحات (مع تظليل السطور ومرفقات الشرح)
 class RoomMushafSheet extends StatefulWidget {
@@ -205,10 +206,20 @@ class _RoomMushafSheetState extends State<RoomMushafSheet> with SingleTickerProv
             final title = (b['name_ar'] ?? b['title'] ?? b['name'] ?? '').toString().trim();
             if (title.isEmpty) continue;
             if (_books.any((existing) => existing['title'] == title)) continue;
+            final pdfUrl = (b['url'] ?? b['file_url'] ?? b['pdf_url'] ?? '').toString().trim();
+            final pages = (b['pages_count'] ?? '').toString().trim();
+            final size = (b['file_size'] ?? '').toString().trim();
+            final rawDesc = (b['description'] ?? b['content'] ?? '').toString().trim();
+            final fallbackDesc = pdfUrl.isNotEmpty
+                ? 'كتاب PDF متاح بالكامل${pages.isNotEmpty && pages != '0' ? ' ($pages صفحة' : ''}${size.isNotEmpty ? '${pages.isNotEmpty && pages != '0' ? ' • ' : ' ('}$size)' : (pages.isNotEmpty && pages != '0' ? ')' : '')} — اضغط على «فتح الكتاب كاملاً (PDF)» لعرض الصفحات.'
+                : 'كتاب معتمد في مكتبة إتقان — اشرح الفقرات وتابع مع الطلاب.';
             fetched.add({
               'title': title,
               'chapter': (b['author'] ?? b['category'] ?? 'مكتبة إتقان').toString(),
-              'text': (b['description'] ?? b['content'] ?? 'كتاب معتمد في مكتبة إتقان — اشرح الفقرات وتابع مع الطلاب.').toString(),
+              'text': rawDesc.isNotEmpty ? rawDesc : fallbackDesc,
+              if (pdfUrl.isNotEmpty) 'url': pdfUrl,
+              if (pages.isNotEmpty) 'pages_count': pages,
+              if (size.isNotEmpty) 'file_size': size,
             });
           }
           if (fetched.isNotEmpty) {
@@ -445,9 +456,9 @@ class _RoomMushafSheetState extends State<RoomMushafSheet> with SingleTickerProv
           text: '$txt ﴿$numInSurah﴾ ',
           recognizer: rec,
           style: TextStyle(
-            fontFamily: 'Dubai',
+            fontFamily: 'AmiriQuran',
             fontSize: _fontSize,
-            height: 2.15,
+            height: 2.3,
             color: isSelected ? const Color(0xFF005F3F) : const Color(0xFF191919),
             backgroundColor: isSelected ? const Color(0xFFD3EADB) : null,
           ),
@@ -565,9 +576,9 @@ class _RoomMushafSheetState extends State<RoomMushafSheet> with SingleTickerProv
                                 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  fontFamily: 'Dubai',
-                                  fontSize: _fontSize,
-                                  fontWeight: FontWeight.bold,
+                                  fontFamily: 'AmiriQuran',
+                                  fontSize: _fontSize + 2,
+                                  height: 2.0,
                                   color: const Color(0xFF1E2822),
                                 ),
                               ),
@@ -758,6 +769,37 @@ class _RoomMushafSheetState extends State<RoomMushafSheet> with SingleTickerProv
                         'اضغط على أي فقرة أو بيت لتظليله ومزامنته أمام الطلاب 👆',
                         style: TextStyle(fontFamily: 'Dubai', fontSize: 10.5, color: Colors.grey),
                       ),
+                    if ((selectedBook['url'] ?? '').isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF00875A),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        ),
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => BookReaderScreen(
+                                book: {
+                                  'name_ar': selectedBook['title'] ?? '',
+                                  'title': selectedBook['title'] ?? '',
+                                  'url': selectedBook['url'] ?? '',
+                                  'pages_count': int.tryParse(selectedBook['pages_count'] ?? '0') ?? 0,
+                                  'file_size': selectedBook['file_size'] ?? '',
+                                },
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
+                        label: const Text(
+                          'فتح الكتاب كاملاً (PDF)',
+                          style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

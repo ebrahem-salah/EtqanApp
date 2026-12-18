@@ -287,10 +287,20 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
     } else if (mounted) {
+      final rawErr = auth.errorMessage ?? '';
+      final isInvalidCreds = rawErr.contains('401') ||
+          rawErr.contains('غير صحيحة') ||
+          rawErr.toLowerCase().contains('invalid') ||
+          rawErr.toLowerCase().contains('unauthorized');
+      final displayErr = isInvalidCreds
+          ? (_loginByEmail
+              ? 'البريد الإلكتروني أو كلمة المرور غير صحيحة'
+              : 'رقم الجوال أو كلمة المرور غير صحيحة')
+          : (rawErr.isNotEmpty ? rawErr : 'بيانات الدخول غير صحيحة');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '❌ ${auth.errorMessage ?? "بيانات الدخول غير صحيحة"}',
+            '❌ $displayErr',
             style: const TextStyle(fontFamily: 'Dubai'),
           ),
           backgroundColor: Colors.red.shade700,

@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'secure_token_storage.dart';
 
 class BiometricService {
   BiometricService._();
@@ -61,7 +62,7 @@ class BiometricService {
     await prefs.setInt(_keyBoundUserId, userId);
     await prefs.setString(_keyBoundDeviceId, deviceId);
     await prefs.setString(_keySavedPhone, identifier);
-    await prefs.setString(_keySavedToken, token);
+    await SecureTokenStorage.saveSecret(_keySavedToken, token);
   }
 
   /// Verify that biometric login is enabled AND bound to this exact device + a valid user/token
@@ -70,7 +71,7 @@ class BiometricService {
     final enabled = prefs.getBool(_keyBiometricEnabled) ?? false;
     if (!enabled) return false;
     final userId = prefs.getInt(_keyBoundUserId);
-    final token = prefs.getString(_keySavedToken);
+    final token = await SecureTokenStorage.getSecret(_keySavedToken);
     final boundDeviceId = prefs.getString(_keyBoundDeviceId);
     final currentDeviceId = await getOrCreateDeviceId();
     return userId != null &&
@@ -97,7 +98,7 @@ class BiometricService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keySavedPhone, phone);
     if (token != null && token.isNotEmpty) {
-      await prefs.setString(_keySavedToken, token);
+      await SecureTokenStorage.saveSecret(_keySavedToken, token);
     }
     if (userId != null && userId > 0) {
       await prefs.setInt(_keyBoundUserId, userId);
@@ -114,8 +115,7 @@ class BiometricService {
 
   /// Retrieve saved auth token bound to biometrics
   Future<String?> getSavedToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_keySavedToken);
+    return SecureTokenStorage.getSecret(_keySavedToken);
   }
 
   /// Retrieve bound user ID
@@ -130,6 +130,7 @@ class BiometricService {
     await prefs.remove(_keyBiometricEnabled);
     await prefs.remove(_keySavedPhone);
     await prefs.remove(_keySavedToken);
+    await SecureTokenStorage.deleteSecret(_keySavedToken);
     await prefs.remove(_keyBoundUserId);
     await prefs.remove(_keyBoundDeviceId);
   }

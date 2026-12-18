@@ -280,10 +280,9 @@ class _ParentChildrenScreenState extends State<ParentChildrenScreen> {
       final token = res.data?['token']?.toString();
       if (token == null || token.isEmpty) return;
 
-      final prefs = await SharedPreferences.getInstance();
       final currentToken = await SecureTokenStorage.getToken();
       if (currentToken != null && currentToken.isNotEmpty) {
-        await prefs.setString('parent_backup_token', currentToken);
+        await SecureTokenStorage.saveSecret('parent_backup_token', currentToken);
       }
       await SecureTokenStorage.saveToken(token);
       if (!mounted) return;

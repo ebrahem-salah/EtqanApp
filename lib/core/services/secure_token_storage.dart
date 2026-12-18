@@ -53,4 +53,46 @@ class SecureTokenStorage {
       await prefs.remove(_tokenKey);
     } catch (_) {}
   }
+
+  static Future<void> saveSecret(String key, String value) async {
+    try {
+      await _storage.write(key: key, value: value);
+    } catch (_) {}
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.containsKey(key)) {
+        await prefs.remove(key);
+      }
+    } catch (_) {}
+  }
+
+  static Future<String?> getSecret(String key) async {
+    try {
+      final secure = await _storage.read(key: key);
+      if (secure != null && secure.isNotEmpty) {
+        return secure;
+      }
+      final prefs = await SharedPreferences.getInstance();
+      final legacy = prefs.getString(key);
+      if (legacy != null && legacy.isNotEmpty) {
+        await _storage.write(key: key, value: legacy);
+        await prefs.remove(key);
+        return legacy;
+      }
+      return null;
+    } catch (_) {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString(key);
+    }
+  }
+
+  static Future<void> deleteSecret(String key) async {
+    try {
+      await _storage.delete(key: key);
+    } catch (_) {}
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(key);
+    } catch (_) {}
+  }
 }

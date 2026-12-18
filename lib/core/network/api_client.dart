@@ -381,6 +381,13 @@ class ApiClient {
     return await dio.post('/classes/$classId/join');
   }
 
+  /// Atomic server-side paid class booking from authenticated user's wallet
+  Future<Response> bookPaidClassWithWallet(int classId, {String? slot}) async {
+    return await dio.post('/classes/$classId/book-wallet', data: {
+      if (slot != null && slot.isNotEmpty) 'slot': slot,
+    });
+  }
+
   /// Leave a class
   Future<Response> leaveClass(int classId) async {
     return await dio.post('/classes/$classId/leave');

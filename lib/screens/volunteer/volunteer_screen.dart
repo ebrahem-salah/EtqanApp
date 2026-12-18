@@ -19,6 +19,7 @@ class _VolunteerScreenState extends State<VolunteerScreen> {
 
   String _selectedCategory = 'تحفيظ وتلقين الصغار';
   bool _isSubmitting = false;
+  Map<String, int> _typeIdByName = {};
 
   List<String> _categories = [
     'تحفيظ وتلقين الصغار',
@@ -40,13 +41,25 @@ class _VolunteerScreenState extends State<VolunteerScreen> {
       if (res.statusCode == 200 && res.data != null && mounted) {
         final raw = res.data['data'] ?? res.data;
         if (raw is List && raw.isNotEmpty) {
-          final loaded = raw
-              .map((item) => item is Map ? (item['name_ar'] ?? item['name'] ?? item['title'] ?? '').toString() : item.toString())
-              .where((s) => s.trim().isNotEmpty)
-              .toList();
+          final loaded = <String>[];
+          final idMap = <String, int>{};
+          for (final item in raw) {
+            if (item is Map) {
+              final label = (item['name_ar'] ?? item['name'] ?? item['title'] ?? '').toString().trim();
+              final id = int.tryParse('${item['id'] ?? ''}');
+              if (label.isNotEmpty) {
+                loaded.add(label);
+                if (id != null) idMap[label] = id;
+              }
+            } else {
+              final label = item.toString().trim();
+              if (label.isNotEmpty) loaded.add(label);
+            }
+          }
           if (loaded.isNotEmpty) {
             setState(() {
               _categories = loaded;
+              _typeIdByName = idMap;
               if (!_categories.contains(_selectedCategory)) {
                 _selectedCategory = _categories.first;
               }
@@ -82,6 +95,7 @@ class _VolunteerScreenState extends State<VolunteerScreen> {
         'qualification': _qualificationCtrl.text,
         'hours_per_week': _hoursCtrl.text,
         'category': _selectedCategory,
+        'volunteer_type_id': _typeIdByName[_selectedCategory] ?? 1,
       });
 
       if (mounted) {

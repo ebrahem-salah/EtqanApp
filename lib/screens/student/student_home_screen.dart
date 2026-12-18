@@ -497,7 +497,7 @@ class _MoreScreenPlaceholder extends StatelessWidget {
 
               // Return to Parent Mode banner (when parent switched to child account)
               FutureBuilder<String?>(
-                future: SharedPreferences.getInstance().then((p) => p.getString('parent_backup_token')),
+                future: SecureTokenStorage.getSecret('parent_backup_token'),
                 builder: (ctx, snap) {
                   final backupToken = snap.data;
                   if (backupToken == null || backupToken.isEmpty) return const SizedBox.shrink();
@@ -506,9 +506,8 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                     child: InkWell(
                       borderRadius: BorderRadius.circular(14),
                       onTap: () async {
-                        final prefs = await SharedPreferences.getInstance();
                         await SecureTokenStorage.saveToken(backupToken);
-                        await prefs.remove('parent_backup_token');
+                        await SecureTokenStorage.deleteSecret('parent_backup_token');
                         if (!context.mounted) return;
                         await Provider.of<AuthProvider>(context, listen: false).loginWithBiometricToken(backupToken);
                         if (!context.mounted) return;
@@ -701,15 +700,17 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                             borderRadius: BorderRadius.circular(999),
                           ),
                           child: Text(
-                            user?.role == UserRole.parent
-                                ? lang.tr(user?.isFemale == true ? 'ولية أمر' : 'ولي أمر', 'Parent')
-                                : (user?.role == UserRole.institution
-                                    ? lang.tr('حساب مؤسسة', 'Institution')
-                                    : (user?.role == UserRole.sheikh
-                                        ? lang.tr(user?.isFemale == true ? 'معلمة / محفّظة' : 'شيخ / محفّظ', 'Sheikh / Teacher')
-                                        : (user?.role == UserRole.supervisor
-                                            ? lang.tr('مشرف الحلقة', 'Supervisor')
-                                            : lang.tr(user?.isFemale == true ? 'طالبة' : 'طالب', 'Student')))),
+                            user?.role == UserRole.admin
+                                ? lang.tr('أدمن / مدير المنصة', 'Admin')
+                                : (user?.role == UserRole.parent
+                                    ? lang.tr(user?.isFemale == true ? 'ولية أمر' : 'ولي أمر', 'Parent')
+                                    : (user?.role == UserRole.institution
+                                        ? lang.tr('حساب مؤسسة', 'Institution')
+                                        : (user?.role == UserRole.sheikh
+                                            ? lang.tr(user?.isFemale == true ? 'معلمة / محفّظة' : 'شيخ / محفّظ', 'Sheikh / Teacher')
+                                            : (user?.role == UserRole.supervisor
+                                                ? lang.tr('مشرف الحلقة', 'Supervisor')
+                                                : lang.tr(user?.isFemale == true ? 'طالبة' : 'طالب', 'Student'))))),
                             style: const TextStyle(
                               fontFamily: 'Dubai',
                               fontSize: 12,

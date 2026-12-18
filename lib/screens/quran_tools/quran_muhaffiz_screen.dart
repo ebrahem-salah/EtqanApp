@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
@@ -153,20 +154,23 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
 
   Future<void> _loadSurahTexts(int surahNum) async {
     try {
-      final dir = await getApplicationDocumentsDirectory();
-      final s = surahNum.toString().padLeft(3, '0');
-      final textFile = File('${dir.path}/etqan_muhaffiz/text_$s.json');
-      if (await textFile.exists()) {
-        final raw = await textFile.readAsString();
-        final decoded = jsonDecode(raw) as Map<String, dynamic>;
-        if (mounted) {
-          setState(() {
-            _surahAyahTexts = {
-              for (final e in decoded.entries) int.parse(e.key): e.value.toString(),
-            };
-          });
+      File? textFile;
+      if (!kIsWeb) {
+        final dir = await getApplicationDocumentsDirectory();
+        final s = surahNum.toString().padLeft(3, '0');
+        textFile = File('${dir.path}/etqan_muhaffiz/text_$s.json');
+        if (await textFile.exists()) {
+          final raw = await textFile.readAsString();
+          final decoded = jsonDecode(raw) as Map<String, dynamic>;
+          if (mounted) {
+            setState(() {
+              _surahAyahTexts = {
+                for (final e in decoded.entries) int.parse(e.key): e.value.toString(),
+              };
+            });
+          }
+          return;
         }
-        return;
       }
 
       final res = await _dio.get('https://api.alquran.cloud/v1/surah/$surahNum/quran-uthmani');
@@ -182,8 +186,10 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
             }
           }
         }
-        await textFile.parent.create(recursive: true);
-        await textFile.writeAsString(jsonEncode({for (final e in map.entries) '${e.key}': e.value}));
+        if (textFile != null) {
+          await textFile.parent.create(recursive: true);
+          await textFile.writeAsString(jsonEncode({for (final e in map.entries) '${e.key}': e.value}));
+        }
         if (mounted && _selectedSurah.number == surahNum) {
           setState(() => _surahAyahTexts = map);
         }
@@ -192,6 +198,7 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
   }
 
   Future<void> _refreshOfflineStatus() async {
+    if (kIsWeb) return;
     try {
       int count = 0;
       for (int a = 1; a <= _selectedSurah.ayahs; a++) {
@@ -276,6 +283,14 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
   }
 
   Future<void> _downloadFullSurah() async {
+    if (kIsWeb) {
+      AppFeedback.showError(
+        context,
+        'التحميل بدون إنترنت',
+        'التحميل للاستماع بدون إنترنت متاح في تطبيق الموبايل فقط — على المتصفح يمكنك التشغيل مباشرة.',
+      );
+      return;
+    }
     if (_isDownloadingSurah) return;
     final reciter = _selectedReciter;
     final surah = _selectedSurah;
@@ -315,8 +330,26 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
     setState(() => _isBuffering = true);
     try {
       await _player.stop();
-      final file = await _ensureAyahFile(_selectedReciter, _selectedSurah.number, _currentAyah);
-      await _player.play(DeviceFileSource(file.path));
+      if (kIsWeb) {
+        final urls = _buildCandidateUrls(_selectedReciter, _selectedSurah.number, _currentAyah);
+        Object? lastErr;
+        bool played = false;
+        for (final url in urls) {
+          try {
+            await _player.play(UrlSource(url));
+            played = true;
+            break;
+          } catch (e) {
+            lastErr = e;
+          }
+        }
+        if (!played) {
+          throw lastErr ?? Exception('تعذر تشغيل صوت الآية');
+        }
+      } else {
+        final file = await _ensureAyahFile(_selectedReciter, _selectedSurah.number, _currentAyah);
+        await _player.play(DeviceFileSource(file.path));
+      }
       if (mounted) {
         setState(() {
           _isPlaying = true;
@@ -416,9 +449,11 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
         appBar: AppBar(
           backgroundColor: const Color(0xFF00875A),
           foregroundColor: Colors.white,
+          iconTheme: const IconThemeData(color: Colors.white),
+          actionsIconTheme: const IconThemeData(color: Colors.white),
           title: const Text(
             'المُحفّظ بالتكرار (قبل الحلقة)',
-            style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 16),
+            style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 16, color: Colors.white),
           ),
           actions: [
             IconButton(
@@ -696,10 +731,10 @@ class _QuranMuhaffizScreenState extends State<QuranMuhaffizScreen> {
                           '$activeAyahText ﴿$_currentAyah﴾',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
+                            fontFamily: 'AmiriQuran',
                             color: Colors.white,
                             fontSize: 20,
-                            height: 1.7,
-                            fontWeight: FontWeight.w600,
+                            height: 2.0,
                           ),
                         ),
                       ),
