@@ -217,6 +217,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return;
     }
 
+    final email = _emailController.text.trim();
+    if (email.isEmpty || !email.contains('@')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('يرجى إدخال بريد إلكتروني صحيح (مطلوب لاستلام رمز التحقق)',
+              style: TextStyle(fontFamily: 'Dubai')),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final success = await auth.register(
       name: _nameController.text.trim(),

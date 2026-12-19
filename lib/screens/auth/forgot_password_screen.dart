@@ -38,10 +38,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   Future<void> _sendOtp() async {
     final input = _phoneOrEmailController.text.trim();
-    if (input.isEmpty) {
+    if (input.isEmpty || !input.contains('@')) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('يرجى إدخال رقم الجوال أو البريد الإلكتروني'),
+          content: Text('يرجى إدخال البريد الإلكتروني المسجّل لإرسال رمز التحقق'),
           backgroundColor: AppColors.error,
         ),
       );
@@ -247,37 +247,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   ),
                   child: Row(
                     children: [
-                      GestureDetector(
-                        onTap: () async {
-                          final selected = await CountryPickerBottomSheet.show(context);
-                          if (selected != null) {
-                            setState(() {
-                              _selectedCountryCode = selected.dialCode;
-                              _selectedCountryFlag = selected.flag;
-                            });
-                          }
-                        },
-                        child: Row(
-                          children: [
-                            Text(_selectedCountryFlag, style: const TextStyle(fontSize: 18)),
-                            const SizedBox(width: 4),
-                            Text(
-                              _selectedCountryCode,
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                            ),
-                            const Icon(Icons.keyboard_arrow_down, size: 16),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(width: 1, height: 24, color: Colors.grey.shade300),
-                      const SizedBox(width: 8),
+                      const Icon(Icons.email_outlined, color: Color(0xFF00875A), size: 20),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: TextField(
                           controller: _phoneOrEmailController,
-                          keyboardType: TextInputType.phone,
+                          keyboardType: TextInputType.emailAddress,
                           decoration: const InputDecoration(
-                            hintText: '05xxxxxxxx أو البريد الإلكتروني',
+                            hintText: 'أدخل بريدك الإلكتروني (example@mail.com)',
                             hintStyle: TextStyle(color: Colors.grey, fontSize: 13),
                             border: InputBorder.none,
                           ),
@@ -308,7 +285,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               // STEP 2: Enter OTP
               if (_currentStep == 2) ...[
                 const Text(
-                  'أدخل رمز التحقق (OTP) الذي تم إرساله لهاتفك للتأكد من هويتك.',
+                  'أدخل رمز التحقق (OTP) الذي تم إرساله إلى بريدك الإلكتروني للتأكد من هويتك.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'Dubai',

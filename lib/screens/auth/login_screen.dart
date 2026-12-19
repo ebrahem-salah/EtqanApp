@@ -311,15 +311,11 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _navigateToOtp() async {
-    final target = _loginByEmail
-        ? _emailController.text.trim()
-        : (_emailController.text.trim().isNotEmpty
-            ? _emailController.text.trim()
-            : _phoneController.text.trim());
-    if (target.isEmpty) {
+    final target = _emailController.text.trim();
+    if (target.isEmpty || !target.contains('@')) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('يرجى إدخال البريد الإلكتروني أو رقم الجوال لإرسال رمز التحقق',
+          content: Text('يرجى إدخال البريد الإلكتروني لإرسال رمز التحقق (OTP)',
               style: TextStyle(fontFamily: 'Dubai')),
           backgroundColor: AppColors.error,
         ),
