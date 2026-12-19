@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -10,6 +11,7 @@ import '../../core/utils/app_feedback.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/user_model.dart';
 import '../call/live_recitation_room.dart';
+import 'widgets/web_youtube_embed.dart';
 
 class LiveBroadcastsScreen extends StatefulWidget {
   const LiveBroadcastsScreen({super.key});
@@ -478,44 +480,52 @@ class _FullScreenLiveTvPlayer extends StatefulWidget {
 }
 
 class _FullScreenLiveTvPlayerState extends State<_FullScreenLiveTvPlayer> {
-  late YoutubePlayerController _controller;
+  YoutubePlayerController? _controller;
 
   @override
   void initState() {
     super.initState();
-    _controller = YoutubePlayerController(
-      initialVideoId: widget.youtubeId,
-      flags: const YoutubePlayerFlags(
-        autoPlay: true,
-        isLive: true,
-        mute: false,
-      ),
-    );
+    if (!kIsWeb) {
+      _controller = YoutubePlayerController(
+        initialVideoId: widget.youtubeId,
+        flags: const YoutubePlayerFlags(
+          autoPlay: true,
+          isLive: true,
+          mute: false,
+        ),
+      );
+    }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
         backgroundColor: Colors.black,
-        iconTheme: const IconThemeData(color: Colors.white),
-        title: Text(
-          widget.title,
-          style: const TextStyle(fontFamily: 'Dubai', color: Colors.white, fontSize: 15),
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF08623C),
+          foregroundColor: Colors.white,
+          iconTheme: const IconThemeData(color: Colors.white),
+          title: Text(
+            widget.title,
+            style: const TextStyle(fontFamily: 'Dubai', color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+          ),
         ),
-      ),
-      body: Center(
-        child: YoutubePlayer(
-          controller: _controller,
-          showVideoProgressIndicator: false,
-        ),
+        body: kIsWeb
+            ? WebYouTubeEmbed(videoId: widget.youtubeId)
+            : Center(
+                child: YoutubePlayer(
+                  controller: _controller!,
+                  showVideoProgressIndicator: false,
+                ),
+              ),
       ),
     );
   }

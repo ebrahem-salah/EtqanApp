@@ -4,6 +4,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/parent_children_service.dart';
 import '../../core/utils/app_feedback.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/language_provider.dart';
 import 'chat_conversation_screen.dart';
 
@@ -36,6 +37,11 @@ class _DirectChatsListScreenState extends State<DirectChatsListScreen> {
   }
 
   Future<void> _loadThreads() async {
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (!auth.isAuthenticated) {
+      if (mounted) setState(() => _isLoading = false);
+      return;
+    }
     setState(() => _isLoading = true);
     try {
       final res = await _apiClient.getDirectChatThreads();

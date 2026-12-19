@@ -294,6 +294,8 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
   }
 
   Future<void> _loadUnreadChatsCount() async {
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (!auth.isAuthenticated) return;
     try {
       final res = await _apiClient.getDirectChatThreads();
       if (res.statusCode == 200 && res.data?['data'] is List && mounted) {
@@ -917,7 +919,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                           crossAxisCount: 2,
                           crossAxisSpacing: 10,
                           mainAxisSpacing: 10,
-                          childAspectRatio: 1.45,
+                          childAspectRatio: 2.1,
                         ),
                         itemBuilder: (ctx, i) {
                           final origIdx = filtered[i].key;

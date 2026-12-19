@@ -81,6 +81,8 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   }
 
   Future<void> _loadUnreadChatsCount() async {
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (!auth.isAuthenticated) return;
     try {
       final res = await ApiClient().getDirectChatThreads();
       if (res.statusCode == 200 && res.data?['data'] is List && mounted) {
@@ -442,7 +444,9 @@ class _MoreScreenPlaceholder extends StatelessWidget {
     final bool userIsChild = user?.isChild == true;
     final lang = Provider.of<LanguageProvider>(context);
     final userName = (user != null && user.name.isNotEmpty) ? user.name : lang.tr('مستخدم إتقان', 'Etqan User');
-    final userPhone = (user?.phone != null && user!.phone!.isNotEmpty) ? user.phone! : '+966966111111';
+    final userPhone = (user?.phone != null && user!.phone!.isNotEmpty)
+        ? user.phone!
+        : (user == null ? lang.tr('وضع التصفح كزائر', 'Guest mode') : '');
     final walletBal = user?.walletBalance.toStringAsFixed(1) ?? '0.0';
 
     return Directionality(

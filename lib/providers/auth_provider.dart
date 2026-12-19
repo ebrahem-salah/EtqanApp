@@ -544,9 +544,11 @@ class AuthProvider extends ChangeNotifier {
         return false;
       }
       final googleAuth = await account.authentication;
-      final token = googleAuth.idToken;
+      final token = (googleAuth.idToken != null && googleAuth.idToken!.trim().isNotEmpty)
+          ? googleAuth.idToken
+          : googleAuth.accessToken;
       if (token == null || token.trim().isEmpty) {
-        _errorMessage = 'لم يتم استلام رمز التحقق (idToken) من Google.';
+        _errorMessage = 'لم يتم استلام رمز التحقق من Google.';
         notifyListeners();
         return false;
       }
@@ -606,9 +608,11 @@ class AuthProvider extends ChangeNotifier {
 
   /// تسجيل الخروج وحذف التوكن والجلسة
   Future<void> logout() async {
-    try {
-      await _apiClient.logout();
-    } catch (_) {}
+    if (_token != null && _token!.isNotEmpty) {
+      try {
+        await _apiClient.logout();
+      } catch (_) {}
+    }
     _currentUser = null;
     _token = null;
     await SecureTokenStorage.clearToken();

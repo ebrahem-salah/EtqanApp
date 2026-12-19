@@ -62,6 +62,18 @@ class _MyChaptersScreenState extends State<MyChaptersScreen> {
     final List<Map<String, dynamic>> userFinished = [];
     final Set<int> seenIds = {};
 
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (!auth.isAuthenticated) {
+      if (mounted) {
+        setState(() {
+          _ongoingChapters = UserChaptersService.instance.ongoingChapters;
+          _finishedChapters = UserChaptersService.instance.finishedChapters;
+          _isLoading = false;
+        });
+      }
+      return;
+    }
+
     try {
       // 1. الحلقات التي أنشأها الشيخ / المستخدم
       final resMy = await _apiClient.getMyClasses();
