@@ -1,16 +1,139 @@
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// غلاف أنيق لنسخة الويب على شاشات الكمبيوتر العريضة:
-/// يحصر التطبيق في عرض 480px متناسق مع خلفية إتقان وأزرار تحميل الموبايل بجانبه.
+/// غلاف الويب المتجاوب لمنصة إتقان:
+/// - في شاشة تسجيل الدخول: خلفية هادئة مع البطاقة المزدوجة الموحدة (Option 1 Split Card).
+/// - بعد تسجيل الدخول (أو التصفح كزائر): مساحة عمل واسعة للكمبيوتر مع شريط جانبي أنيق وزر تحميل APK مباشر + QR (Option 3 Shell).
 class WebDesktopWrapper extends StatelessWidget {
   final Widget child;
 
   const WebDesktopWrapper({super.key, required this.child});
 
-  static const String _androidDownloadUrl =
-      'https://github.com/ebrahem-salah/EtqanApp/actions/runs/49501945086';
+  static const String androidDownloadUrl =
+      'https://etqan.ebnywep.com/downloads/etqan.apk';
+  static const String appVersionLabel = 'v1.0.17';
+  static const String privacyUrl = 'https://etqan.ebnywep.com/privacy-policy';
+  static const String termsUrl = 'https://etqan.ebnywep.com/terms';
+
+  static int _authRouteDepth = 0;
+  static final ValueNotifier<bool> isAuthView = ValueNotifier<bool>(false);
+
+  static void enterAuthView() {
+    _authRouteDepth++;
+    _syncAuthView();
+  }
+
+  static void exitAuthView() {
+    if (_authRouteDepth > 0) _authRouteDepth--;
+    _syncAuthView();
+  }
+
+  static void _syncAuthView() {
+    final next = _authRouteDepth > 0;
+    if (isAuthView.value == next) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      isAuthView.value = _authRouteDepth > 0;
+    });
+  }
+
+  static Future<void> openDownload() async {
+    await launchUrl(
+      Uri.parse(androidDownloadUrl),
+      mode: LaunchMode.externalApplication,
+    );
+  }
+
+  static Future<void> openExternal(String url) async {
+    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  }
+
+  static void showQrDialog(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          title: const Text(
+            'تحميل تطبيق إتقان للأندرويد',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'Dubai',
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF08623C),
+            ),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: const Color(0xFFD5E3DA)),
+                ),
+                child: QrImageView(
+                  data: androidDownloadUrl,
+                  version: QrVersions.auto,
+                  size: 190,
+                  eyeStyle: const QrEyeStyle(
+                    eyeShape: QrEyeShape.square,
+                    color: Color(0xFF08623C),
+                  ),
+                  dataModuleStyle: const QrDataModuleStyle(
+                    dataModuleShape: QrDataModuleShape.square,
+                    color: Color(0xFF103525),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'امسح الرمز بكاميرا جوال الأندرويد للتحميل المباشر',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'Dubai',
+                  fontSize: 13,
+                  color: Color(0xFF475C51),
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                '$appVersionLabel • رابط مباشر من الموقع',
+                style: TextStyle(
+                  fontFamily: 'Dubai',
+                  fontSize: 11.5,
+                  color: Color(0xFF08623C),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          actionsAlignment: MainAxisAlignment.center,
+          actions: [
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF08623C),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              ),
+              onPressed: openDownload,
+              icon: const Icon(Icons.download_rounded, size: 18),
+              label: const Text(
+                'تحميل مباشر (APK)',
+                style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -20,219 +143,682 @@ class WebDesktopWrapper extends StatelessWidget {
     final screenWidth = mq.size.width;
     final screenHeight = mq.size.height;
 
-    if (screenWidth < 820) {
+    if (screenWidth < 860) {
       return child;
     }
 
-    final bool showSidePanel = screenWidth >= 1060;
-    final double sidePanelWidth = showSidePanel
-        ? (screenWidth * 0.34).clamp(380.0, 480.0)
-        : 0;
-    final double frameWidth = showSidePanel
-        ? (screenWidth - sidePanelWidth - 88).clamp(560.0, 800.0)
-        : (screenWidth - 56).clamp(560.0, 860.0);
-    final double frameHeight = (screenHeight - 44).clamp(480.0, 620.0);
-
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: Scaffold(
-        body: Container(
-          width: double.infinity,
-          height: double.infinity,
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topRight,
-              end: Alignment.bottomLeft,
-              colors: [
-                Color(0xFFEAF4EE),
-                Color(0xFFFCFBE8),
-                Color(0xFFF3F7F4),
-              ],
+      child: ValueListenableBuilder<bool>(
+        valueListenable: isAuthView,
+        builder: (context, inAuth, _) {
+          if (inAuth) {
+            // Option 1: خلفية هادئة فقط مع ترك LoginScreen يعرض البطاقة المزدوجة 50/50 كاملة بدون شريط مقصوص
+            return EtqanDesktopBackdrop(
+              child: child,
+            );
+          }
+
+          // Option 3 Shell: مساحة عمل واسعة ومريحة للكمبيوتر مع شريط جانبي أنيق وزر تحميل APK مباشر + QR
+          final bool showRail = screenWidth >= 1120;
+          final double railWidth = showRail ? 210 : 0;
+          final double horizontalPad = showRail ? 44 : 32;
+          final double contentWidth =
+              (screenWidth - railWidth - horizontalPad).clamp(720.0, 1180.0);
+          final double contentHeight = (screenHeight - 36).clamp(540.0, 920.0);
+
+          return EtqanDesktopBackdrop(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                child: Container(
+                  width: contentWidth + railWidth,
+                  height: contentHeight,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: const Color(0xFF08623C).withValues(alpha: 0.16),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF08623C).withValues(alpha: 0.12),
+                        blurRadius: 34,
+                        offset: const Offset(0, 12),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(22.5),
+                    child: Row(
+                      children: [
+                        if (showRail)
+                          _DesktopBrandRail(
+                            width: railWidth,
+                          ),
+                        Expanded(
+                          child: MediaQuery(
+                            data: mq.copyWith(
+                              size: Size(contentWidth, contentHeight),
+                              padding: EdgeInsets.zero,
+                              viewPadding: EdgeInsets.zero,
+                            ),
+                            child: child,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// خلفية سطح المكتب الهادئة بألوان إتقان مع نقش هندسي شفاف في الزوايا
+class EtqanDesktopBackdrop extends StatelessWidget {
+  final Widget child;
+  final bool showFooter;
+
+  const EtqanDesktopBackdrop({
+    super.key,
+    required this.child,
+    this.showFooter = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      height: double.infinity,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [
+            Color(0xFFFCFBE8),
+            Color(0xFFF3F8F4),
+            Color(0xFFE7F2EC),
+          ],
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: EtqanIslamicPatternPainter(
+                  color: const Color(0xFF08623C).withValues(alpha: 0.045),
+                  step: 84,
+                ),
+              ),
             ),
           ),
-          child: Center(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    // إطار التابلت بالعرض المتناسق
-                    Container(
-                      width: frameWidth,
-                      height: frameHeight,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(26),
-                        border: Border.all(
-                          color: const Color(0xFF08623C).withValues(alpha: 0.25),
-                          width: 4,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFF08623C).withValues(alpha: 0.14),
-                            blurRadius: 36,
-                            offset: const Offset(0, 14),
-                          ),
-                        ],
+          Positioned.fill(child: child),
+          if (showFooter)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 12,
+              child: EtqanWebFooterLinks(),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class EtqanWebFooterLinks extends StatelessWidget {
+  const EtqanWebFooterLinks({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    const style = TextStyle(
+      fontFamily: 'Dubai',
+      fontSize: 12,
+      color: Color(0xFF53665C),
+      fontWeight: FontWeight.w500,
+    );
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 10,
+      children: [
+        InkWell(
+          onTap: () => WebDesktopWrapper.openExternal(WebDesktopWrapper.privacyUrl),
+          child: const Text('سياسة الخصوصية', style: style),
+        ),
+        const Text('•', style: style),
+        InkWell(
+          onTap: () => WebDesktopWrapper.openExternal(WebDesktopWrapper.termsUrl),
+          child: const Text('الشروط والأحكام', style: style),
+        ),
+        const Text('•', style: style),
+        const Text('etqan.ebnywep.com', style: style),
+      ],
+    );
+  }
+}
+
+/// الشريط الجانبي الأخضر الأنيق للنسخة الواسعة بعد تسجيل الدخول (تمهيداً للتوسع الكامل للخيار 3)
+class _DesktopBrandRail extends StatelessWidget {
+  final double width;
+
+  const _DesktopBrandRail({required this.width});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: width,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFF0A6C43),
+            Color(0xFF08623C),
+            Color(0xFF064B2E),
+          ],
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: EtqanIslamicPatternPainter(
+                  color: Colors.white.withValues(alpha: 0.05),
+                  step: 56,
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 22),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  width: 72,
+                  height: 72,
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFFEF9),
+                    borderRadius: BorderRadius.circular(18),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.2),
+                        blurRadius: 14,
+                        offset: const Offset(0, 6),
                       ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(22),
-                        child: MediaQuery(
-                          data: mq.copyWith(
-                            size: Size(frameWidth, frameHeight),
-                            padding: EdgeInsets.zero,
-                            viewPadding: EdgeInsets.zero,
-                          ),
-                          child: child,
+                    ],
+                  ),
+                  child: Image.asset(
+                    'assets/logo/etqan_logo_original.png',
+                    fit: BoxFit.contain,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'منصة إتقان',
+                  style: TextStyle(
+                    fontFamily: 'Dubai',
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+                const Text(
+                  'حلقات القرآن والسنة',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Dubai',
+                    fontSize: 12,
+                    color: Color(0xFFC6E3D4),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Divider(color: Colors.white.withValues(alpha: 0.16), height: 1),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: QrImageView(
+                    data: WebDesktopWrapper.androidDownloadUrl,
+                    version: QrVersions.auto,
+                    size: 108,
+                    eyeStyle: const QrEyeStyle(
+                      eyeShape: QrEyeShape.square,
+                      color: Color(0xFF08623C),
+                    ),
+                    dataModuleStyle: const QrDataModuleStyle(
+                      dataModuleShape: QrDataModuleShape.square,
+                      color: Color(0xFF103525),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'امسح لتحميل الأندرويد',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Dubai',
+                    fontSize: 11,
+                    color: Color(0xFFD6ECE0),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: const Color(0xFF08623C),
+                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      elevation: 0,
+                    ),
+                    onPressed: WebDesktopWrapper.openDownload,
+                    icon: const Icon(Icons.android_rounded, size: 18),
+                    label: const Text(
+                      'تحميل APK مباشر',
+                      style: TextStyle(
+                        fontFamily: 'Dubai',
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: () => WebDesktopWrapper.showQrDialog(context),
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFFD6ECE0),
+                    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+                  ),
+                  icon: const Icon(Icons.qr_code_2_rounded, size: 16),
+                  label: const Text(
+                    'تكبير رمز QR',
+                    style: TextStyle(fontFamily: 'Dubai', fontSize: 11.5),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Divider(color: Colors.white.withValues(alpha: 0.16), height: 1),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    InkWell(
+                      onTap: () => WebDesktopWrapper.openExternal(WebDesktopWrapper.privacyUrl),
+                      child: const Text(
+                        'الخصوصية',
+                        style: TextStyle(
+                          fontFamily: 'Dubai',
+                          fontSize: 11,
+                          color: Color(0xFFC6E3D4),
                         ),
                       ),
                     ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 6),
+                      child: Text('•', style: TextStyle(color: Color(0xFFC6E3D4), fontSize: 11)),
+                    ),
+                    InkWell(
+                      onTap: () => WebDesktopWrapper.openExternal(WebDesktopWrapper.termsUrl),
+                      child: const Text(
+                        'الشروط',
+                        style: TextStyle(
+                          fontFamily: 'Dubai',
+                          fontSize: 11,
+                          color: Color(0xFFC6E3D4),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
-                    if (showSidePanel) ...[
-                      const SizedBox(width: 28),
-                      SizedBox(
-                        width: sidePanelWidth,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
+/// لوحة الهوية الخضراء داخل بطاقة تسجيل الدخول المزدوجة (Option 1)
+class EtqanSplitBrandPanel extends StatelessWidget {
+  const EtqanSplitBrandPanel({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [
+            Color(0xFF0A6C43),
+            Color(0xFF08623C),
+            Color(0xFF06482C),
+          ],
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: EtqanIslamicPatternPainter(
+                  color: Colors.white.withValues(alpha: 0.055),
+                  step: 64,
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 28),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                // الشعار المتناسق والعنوان
+                Column(
+                  children: [
+                    Container(
+                      width: 88,
+                      height: 88,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFFEF9),
+                        borderRadius: BorderRadius.circular(22),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.22),
+                            blurRadius: 20,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: Image.asset(
+                        'assets/logo/etqan_logo_original.png',
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'منصة إتقان',
+                      style: TextStyle(
+                        fontFamily: 'Dubai',
+                        fontSize: 32,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                        height: 1.15,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'حلقات القرآن والسنة والعلوم الشرعية',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: 'Dubai',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: Color(0xFFD0ECDD),
+                      ),
+                    ),
+                  ],
+                ),
+
+                // المميزات الثلاث
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Column(
+                    children: [
+                      _BrandFeatureRow('حلقات تحفيظ ومراجعة مباشرة بالصوت والفيديو'),
+                      SizedBox(height: 11),
+                      _BrandFeatureRow('مكتبة إسلامية شاملة بمصاحف وكتب PDF'),
+                      SizedBox(height: 11),
+                      _BrandFeatureRow('متابعة أولياء الأمور وتقييمات الحفظ والشهادات'),
+                    ],
+                  ),
+                ),
+
+                // بطاقة التحميل المباشر + QR Code
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.2),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            SizedBox(
-                              height: frameHeight,
-                              width: 175,
-                              child: Center(
-                                child: Image.asset(
-                                  'assets/logo/etqan_logo_original.png',
-                                  fit: BoxFit.contain,
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.white,
+                                foregroundColor: const Color(0xFF08623C),
+                                elevation: 0,
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 18),
-                            Expanded(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                              onPressed: WebDesktopWrapper.openDownload,
+                              child: const Column(
                                 children: [
-                            const Text(
-                              'منصة إتقان',
-                              style: TextStyle(
-                                fontFamily: 'Dubai',
-                                fontSize: 32,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF08623C),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            const Text(
-                              'حلقات القرآن والسنة والعلوم الشرعية',
-                              style: TextStyle(
-                                fontFamily: 'Dubai',
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF3A5247),
-                              ),
-                            ),
-                            const SizedBox(height: 18),
-                            _buildFeatureItem('حلقات تحفيظ ومراجعة مباشرة بالصوت والفيديو'),
-                            const SizedBox(height: 8),
-                            _buildFeatureItem('مكتبة إسلامية شاملة بكتب ومصاحف PDF كاملة'),
-                            const SizedBox(height: 8),
-                            _buildFeatureItem('متابعة أولياء الأمور وتقييمات الحفظ والشهادات'),
-                            const SizedBox(height: 24),
-                            const Text(
-                              'حمّل تطبيق الموبايل:',
-                              style: TextStyle(
-                                fontFamily: 'Dubai',
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF182921),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Wrap(
-                              spacing: 12,
-                              runSpacing: 10,
-                              children: [
-                                ElevatedButton.icon(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFF08623C),
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                    elevation: 2,
-                                  ),
-                                  onPressed: () {
-                                    launchUrl(
-                                      Uri.parse(_androidDownloadUrl),
-                                      mode: LaunchMode.externalApplication,
-                                    );
-                                  },
-                                  icon: const Icon(Icons.android_rounded, size: 22),
-                                  label: const Text(
-                                    'تحميل للأندرويد (APK)',
-                                    style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13.5),
-                                  ),
-                                ),
-                                OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(
-                                    backgroundColor: Colors.white,
-                                    foregroundColor: const Color(0xFF182921),
-                                    side: const BorderSide(color: Color(0xFFCBD8D1)),
-                                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                  ),
-                                  onPressed: () {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          'نسخة الآيفون (App Store) قيد التجهيز للنشر قريباً بإذن الله',
-                                          style: TextStyle(fontFamily: 'Dubai'),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(Icons.android_rounded, size: 19, color: Color(0xFF08623C)),
+                                      SizedBox(width: 6),
+                                      Flexible(
+                                        child: Text(
+                                          'تحميل مباشر للأندرويد',
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontFamily: 'Dubai',
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.bold,
+                                            color: Color(0xFF08623C),
+                                          ),
                                         ),
                                       ),
-                                    );
-                                  },
-                                  icon: const Icon(Icons.apple_rounded, size: 22),
-                                  label: const Text(
-                                    'آيفون (قريباً)',
-                                    style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13.5),
+                                    ],
                                   ),
-                                ),
-                              ],
+                                  Text(
+                                    '${WebDesktopWrapper.appVersionLabel} • APK سريع من الموقع',
+                                    style: TextStyle(
+                                      fontFamily: 'Dubai',
+                                      fontSize: 10.5,
+                                      color: Color(0xFF3E6A55),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.24),
+                                ),
+                              ),
+                              child: const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.apple_rounded, size: 15, color: Colors.white70),
+                                  SizedBox(width: 5),
+                                  Text(
+                                    'آيفون (قريباً على App Store)',
+                                    style: TextStyle(
+                                      fontFamily: 'Dubai',
+                                      fontSize: 11.5,
+                                      color: Colors.white,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
                           ],
                         ),
                       ),
+                      const SizedBox(width: 12),
+                      GestureDetector(
+                        onTap: () => WebDesktopWrapper.showQrDialog(context),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: QrImageView(
+                                data: WebDesktopWrapper.androidDownloadUrl,
+                                version: QrVersions.auto,
+                                size: 78,
+                                eyeStyle: const QrEyeStyle(
+                                  eyeShape: QrEyeShape.square,
+                                  color: Color(0xFF08623C),
+                                ),
+                                dataModuleStyle: const QrDataModuleStyle(
+                                  dataModuleShape: QrDataModuleShape.square,
+                                  color: Color(0xFF103525),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'امسح للتحميل',
+                              style: TextStyle(
+                                fontFamily: 'Dubai',
+                                fontSize: 10.5,
+                                color: Color(0xFFD9F0E3),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
-        ),
+        ],
       ),
     );
   }
+}
 
-  Widget _buildFeatureItem(String text) {
+class _BrandFeatureRow extends StatelessWidget {
+  final String text;
+  const _BrandFeatureRow(this.text);
+
+  @override
+  Widget build(BuildContext context) {
     return Row(
       children: [
-        const Icon(Icons.check_circle_rounded, color: Color(0xFF08623C), size: 18),
-        const SizedBox(width: 8),
+        Container(
+          width: 24,
+          height: 24,
+          decoration: BoxDecoration(
+            color: const Color(0xFF9CE2BC).withValues(alpha: 0.22),
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(
+            Icons.check_rounded,
+            color: Color(0xFFB5F5D1),
+            size: 15,
+          ),
+        ),
+        const SizedBox(width: 10),
         Expanded(
           child: Text(
             text,
             style: const TextStyle(
               fontFamily: 'Dubai',
               fontSize: 13.5,
-              color: Color(0xFF2D4036),
+              color: Color(0xFFEAF7F0),
+              height: 1.3,
             ),
           ),
         ),
       ],
     );
   }
+}
+
+/// رسام نقش النجمة الإسلامية الثمانية الهندسية بخطوط خفيفة للغاية
+class EtqanIslamicPatternPainter extends CustomPainter {
+  final Color color;
+  final double step;
+
+  const EtqanIslamicPatternPainter({
+    required this.color,
+    this.step = 64,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
+
+    final double radius = step * 0.34;
+    for (double y = step / 2; y < size.height + step; y += step) {
+      for (double x = step / 2; x < size.width + step; x += step) {
+        final center = Offset(x, y);
+        _drawOctagram(canvas, center, radius, paint);
+      }
+    }
+  }
+
+  void _drawOctagram(Canvas canvas, Offset c, double r, Paint paint) {
+    final path = Path();
+    for (int i = 0; i < 8; i++) {
+      final a = (i * math.pi / 4);
+      final p = Offset(c.dx + r * math.cos(a), c.dy + r * math.sin(a));
+      if (i == 0) {
+        path.moveTo(p.dx, p.dy);
+      } else {
+        path.lineTo(p.dx, p.dy);
+      }
+    }
+    path.close();
+    canvas.drawPath(path, paint);
+
+    final innerR = r * 0.68;
+    final diamond = Path()
+      ..moveTo(c.dx, c.dy - innerR)
+      ..lineTo(c.dx + innerR, c.dy)
+      ..lineTo(c.dx, c.dy + innerR)
+      ..lineTo(c.dx - innerR, c.dy)
+      ..close();
+    canvas.drawPath(diamond, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant EtqanIslamicPatternPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.step != step;
 }

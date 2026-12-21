@@ -7,6 +7,7 @@ import '../../core/constants/app_assets.dart';
 import '../../core/constants/country_codes.dart';
 import '../../core/widgets/country_picker_bottom_sheet.dart';
 import '../../core/services/biometric_service.dart';
+import '../../core/widgets/web_desktop_wrapper.dart';
 import '../../providers/auth_provider.dart';
 import '../student/student_home_screen.dart';
 import 'register_screen.dart';
@@ -37,6 +38,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
+    if (kIsWeb) WebDesktopWrapper.enterAuthView();
     // الالتقاط التلقائي لكود الدولة حسب موقع وجهاز المستخدم
     final detectedCountry = CountryCodes.detectDeviceCountry();
     _selectedCountryCode = detectedCountry.dialCode;
@@ -238,6 +240,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
+    if (kIsWeb) WebDesktopWrapper.exitAuthView();
     _phoneController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
@@ -419,6 +422,537 @@ class _LoginScreenState extends State<LoginScreen> {
     const inkColor = Color(0xFF182921);
     const mutedColor = Color(0xFF53665C);
 
+    final bool isDesktopSplit = kIsWeb && MediaQuery.sizeOf(context).width >= 900;
+
+    final formWidget = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          'تسجيل الدخول',
+          style: TextStyle(
+            fontFamily: 'Dubai',
+            fontSize: 25,
+            fontWeight: FontWeight.bold,
+            color: inkColor,
+          ),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'أدخل بياناتك للمتابعة إلى حلقاتك وسجل الحفظ',
+          style: TextStyle(fontFamily: 'Dubai', fontSize: 13, color: mutedColor),
+        ),
+        const SizedBox(height: 16),
+
+        // Segmented Switch: رقم الجوال / البريد الإلكتروني
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: const Color(0xFFEDF2EC),
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: const Color(0xFFDCE7DF)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => _loginByEmail = false),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: BoxDecoration(
+                      color: !_loginByEmail ? Colors.white : Colors.transparent,
+                      borderRadius: BorderRadius.circular(9),
+                      boxShadow: !_loginByEmail
+                          ? [BoxShadow(color: deepGreen.withValues(alpha: 0.06), blurRadius: 4)]
+                          : null,
+                    ),
+                    child: Center(
+                      child: Text(
+                        'رقم الجوال',
+                        style: TextStyle(
+                          fontFamily: 'Dubai',
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                          color: !_loginByEmail ? primaryGreen : mutedColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => _loginByEmail = true),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: BoxDecoration(
+                      color: _loginByEmail ? Colors.white : Colors.transparent,
+                      borderRadius: BorderRadius.circular(9),
+                      boxShadow: _loginByEmail
+                          ? [BoxShadow(color: deepGreen.withValues(alpha: 0.06), blurRadius: 4)]
+                          : null,
+                    ),
+                    child: Center(
+                      child: Text(
+                        'البريد الإلكتروني',
+                        style: TextStyle(
+                          fontFamily: 'Dubai',
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                          color: _loginByEmail ? primaryGreen : mutedColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        if (_loginByEmail)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('البريد الإلكتروني',
+                  style: TextStyle(fontFamily: 'Dubai', fontSize: 13, fontWeight: FontWeight.bold, color: inkColor)),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: lineBorder),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.email_outlined, color: primaryGreen, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _emailController,
+                        keyboardType: TextInputType.emailAddress,
+                        textDirection: TextDirection.ltr,
+                        style: const TextStyle(fontFamily: 'Dubai', fontSize: 14, color: inkColor),
+                        decoration: const InputDecoration(
+                          hintText: 'example@mail.com',
+                          filled: false,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          errorBorder: InputBorder.none,
+                          focusedErrorBorder: InputBorder.none,
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(vertical: 12),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          )
+        else
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('رقم الجوال',
+                  style: TextStyle(fontFamily: 'Dubai', fontSize: 13, fontWeight: FontWeight.bold, color: inkColor)),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: lineBorder),
+                ),
+                child: Row(
+                  children: [
+                    GestureDetector(
+                      onTap: () async {
+                        final selected = await CountryPickerBottomSheet.show(context);
+                        if (selected != null) {
+                          setState(() {
+                            _selectedCountryCode = selected.dialCode;
+                            _selectedCountryFlag = selected.flag;
+                          });
+                        }
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: mintBg,
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(color: const Color(0xFFD7E7DA)),
+                        ),
+                        child: Row(
+                          children: [
+                            Text(_selectedCountryFlag, style: const TextStyle(fontSize: 15)),
+                            const SizedBox(width: 4),
+                            Text(
+                              _selectedCountryCode,
+                              style: const TextStyle(
+                                color: primaryGreen,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                            const Icon(Icons.keyboard_arrow_down, size: 16, color: primaryGreen),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _phoneController,
+                        keyboardType: TextInputType.phone,
+                        textDirection: TextDirection.ltr,
+                        style: const TextStyle(fontFamily: 'Dubai', fontSize: 14, color: inkColor),
+                        decoration: const InputDecoration(
+                          hintText: '10XXXXXXXX',
+                          filled: false,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          errorBorder: InputBorder.none,
+                          focusedErrorBorder: InputBorder.none,
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(vertical: 11),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        const SizedBox(height: 14),
+
+        const Text('كلمة المرور',
+            style: TextStyle(fontFamily: 'Dubai', fontSize: 13, fontWeight: FontWeight.bold, color: inkColor)),
+        const SizedBox(height: 6),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: lineBorder),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _passwordController,
+                  obscureText: _obscurePassword,
+                  style: const TextStyle(fontFamily: 'Dubai', fontSize: 14, color: inkColor),
+                  decoration: const InputDecoration(
+                    hintText: '••••••••',
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
+              IconButton(
+                icon: Icon(
+                  _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                  color: mutedColor,
+                  size: 20,
+                ),
+                onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+
+        // Remember me + Forgot password inline
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Checkbox(
+                  value: _rememberMe,
+                  activeColor: primaryGreen,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                  visualDensity: VisualDensity.compact,
+                  onChanged: (val) => setState(() => _rememberMe = val ?? true),
+                ),
+                const Text('تذكرني',
+                    style: TextStyle(fontFamily: 'Dubai', fontSize: 13, fontWeight: FontWeight.bold, color: inkColor)),
+              ],
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const ForgotPasswordScreen()),
+                );
+              },
+              child: const Text(
+                'نسيت كلمة المرور؟',
+                style: TextStyle(
+                  fontFamily: 'Dubai',
+                  color: primaryGreen,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+
+        // Primary Login + Biometric
+        Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 46,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: primaryGreen,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                    elevation: 0,
+                  ),
+                  onPressed: auth.isLoading ? null : _handleLogin,
+                  child: auth.isLoading
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                        )
+                      : const Text(
+                          'دخول',
+                          style: TextStyle(
+                            fontFamily: 'Dubai',
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                ),
+              ),
+            ),
+            if (_canUseBiometrics) ...[
+              const SizedBox(width: 8),
+              Container(
+                height: 46,
+                width: 50,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE2F1E8),
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(color: const Color(0xFFBCD9C7)),
+                ),
+                child: IconButton(
+                  icon: const Icon(Icons.fingerprint_rounded, color: Color(0xFF075437), size: 26),
+                  tooltip: 'تسجيل الدخول بالبصمة أو الوجه',
+                  onPressed: _handleBiometricLogin,
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 9),
+
+        // Secondary OTP button
+        SizedBox(
+          height: 44,
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              backgroundColor: Colors.transparent,
+              side: const BorderSide(color: Color(0xFFC2D7C9)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+            ),
+            onPressed: _navigateToOtp,
+            icon: const Icon(Icons.chat_bubble_outline_rounded, color: primaryGreen, size: 17),
+            label: const Text(
+              'الدخول السريع برمز التحقق (OTP)',
+              style: TextStyle(
+                fontFamily: 'Dubai',
+                color: primaryGreen,
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Divider
+        const Row(
+          children: [
+            Expanded(child: Divider(color: Color(0xFFDCE5DC))),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: 10),
+              child: Text('أو من خلال', style: TextStyle(fontFamily: 'Dubai', color: mutedColor, fontSize: 12)),
+            ),
+            Expanded(child: Divider(color: Color(0xFFDCE5DC))),
+          ],
+        ),
+        const SizedBox(height: 10),
+
+        // Providers Row (Google + Apple on iOS only)
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(44),
+                  side: const BorderSide(color: lineBorder),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                ),
+                onPressed: _handleGoogleSignIn,
+                icon: SvgPicture.asset('assets/svgs/google_icon.svg', width: 18, height: 18),
+                label: Text(
+                  (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
+                      ? 'Google'
+                      : 'تسجيل الدخول عبر Google',
+                  style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13, color: inkColor),
+                ),
+              ),
+            ),
+            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) ...[
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(44),
+                    side: const BorderSide(color: lineBorder),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                  ),
+                  onPressed: _handleAppleSignIn,
+                  icon: SvgPicture.asset('assets/svgs/apple_icon.svg', width: 18, height: 18),
+                  label: const Text('Apple',
+                      style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13, color: inkColor)),
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        // Create account
+        SizedBox(
+          height: 43,
+          child: OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              backgroundColor: mintBg,
+              side: const BorderSide(color: Color(0xFFC2D7C9)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+            ),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const RegisterScreen()),
+              );
+            },
+            child: const Text(
+              'لا تمتلك حساب؟ قم بإنشاء حساب',
+              style: TextStyle(
+                fontFamily: 'Dubai',
+                color: primaryGreen,
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 9),
+
+        SizedBox(
+          height: 43,
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              backgroundColor: const Color(0xFFFFFDF5),
+              side: const BorderSide(color: Color(0xFFD4AF37), width: 1.2),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+            ),
+            onPressed: () {
+              Navigator.of(context).pushReplacement(
+                MaterialPageRoute(builder: (_) => const StudentHomeScreen()),
+              );
+            },
+            icon: const Icon(Icons.visibility_outlined, color: Color(0xFF0E683B), size: 19),
+            label: const Text(
+              'تصفح التطبيق كزائر (بدون تسجيل)',
+              style: TextStyle(
+                fontFamily: 'Dubai',
+                color: Color(0xFF0E683B),
+                fontSize: 13.5,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+
+    if (isDesktopSplit) {
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: EtqanDesktopBackdrop(
+            showFooter: true,
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 46),
+                child: Container(
+                  width: 960,
+                  constraints: const BoxConstraints(minHeight: 590, maxWidth: 960),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(28),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF08623C).withValues(alpha: 0.14),
+                        blurRadius: 42,
+                        offset: const Offset(0, 16),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(28),
+                    child: IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // النصف الأيمن: نموذج تسجيل الدخول الأبيض النظيف
+                          Expanded(
+                            child: Container(
+                              color: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 38, vertical: 30),
+                              alignment: Alignment.center,
+                              child: formWidget,
+                            ),
+                          ),
+                          // النصف الأيسر: لوحة الهوية الخضراء مع الشعار المتناسق والتحميل المباشر وQR
+                          const Expanded(
+                            child: EtqanSplitBrandPanel(),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -427,7 +961,7 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Modern Deep Green Arch Hero Header
+              // Modern Deep Green Arch Hero Header (mobile)
               Container(
                 width: double.infinity,
                 decoration: const BoxDecoration(
@@ -508,477 +1042,13 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
               ),
-
               Padding(
                 padding: const EdgeInsets.fromLTRB(22, 22, 22, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      'تسجيل الدخول',
-                      style: TextStyle(
-                        fontFamily: 'Dubai',
-                        fontSize: 25,
-                        fontWeight: FontWeight.bold,
-                        color: inkColor,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'أدخل بياناتك للمتابعة إلى حلقاتك وسجل الحفظ',
-                      style: TextStyle(fontFamily: 'Dubai', fontSize: 13, color: mutedColor),
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Segmented Switch: رقم الجوال / البريد الإلكتروني
-                    Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEDF2EC),
-                        borderRadius: BorderRadius.circular(13),
-                        border: Border.all(color: const Color(0xFFDCE7DF)),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () => setState(() => _loginByEmail = false),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(vertical: 10),
-                                decoration: BoxDecoration(
-                                  color: !_loginByEmail ? Colors.white : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(9),
-                                  boxShadow: !_loginByEmail
-                                      ? [BoxShadow(color: deepGreen.withValues(alpha: 0.06), blurRadius: 4)]
-                                      : null,
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    'رقم الجوال',
-                                    style: TextStyle(
-                                      fontFamily: 'Dubai',
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
-                                      color: !_loginByEmail ? primaryGreen : mutedColor,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () => setState(() => _loginByEmail = true),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(vertical: 10),
-                                decoration: BoxDecoration(
-                                  color: _loginByEmail ? Colors.white : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(9),
-                                  boxShadow: _loginByEmail
-                                      ? [BoxShadow(color: deepGreen.withValues(alpha: 0.06), blurRadius: 4)]
-                                      : null,
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    'البريد الإلكتروني',
-                                    style: TextStyle(
-                                      fontFamily: 'Dubai',
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
-                                      color: _loginByEmail ? primaryGreen : mutedColor,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-
-                    if (_loginByEmail)
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('البريد الإلكتروني',
-                              style: TextStyle(fontFamily: 'Dubai', fontSize: 13, fontWeight: FontWeight.bold, color: inkColor)),
-                          const SizedBox(height: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(11),
-                              border: Border.all(color: lineBorder),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.email_outlined, color: primaryGreen, size: 20),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: TextField(
-                                    controller: _emailController,
-                                    keyboardType: TextInputType.emailAddress,
-                                    textDirection: TextDirection.ltr,
-                                    decoration: const InputDecoration(
-                                      hintText: 'example@mail.com',
-                                      border: InputBorder.none,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      )
-                    else
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('رقم الجوال',
-                              style: TextStyle(fontFamily: 'Dubai', fontSize: 13, fontWeight: FontWeight.bold, color: inkColor)),
-                          const SizedBox(height: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(13),
-                              border: Border.all(color: lineBorder),
-                            ),
-                            child: Row(
-                              children: [
-                                GestureDetector(
-                                  onTap: () async {
-                                    final selected = await CountryPickerBottomSheet.show(context);
-                                    if (selected != null) {
-                                      setState(() {
-                                        _selectedCountryCode = selected.dialCode;
-                                        _selectedCountryFlag = selected.flag;
-                                      });
-                                    }
-                                  },
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                                    decoration: BoxDecoration(
-                                      color: mintBg,
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(color: const Color(0xFFD7E7DA)),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Text(_selectedCountryFlag, style: const TextStyle(fontSize: 15)),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          _selectedCountryCode,
-                                          style: const TextStyle(
-                                            color: primaryGreen,
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                        const Icon(Icons.keyboard_arrow_down, size: 16, color: primaryGreen),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: TextField(
-                                    controller: _phoneController,
-                                    keyboardType: TextInputType.phone,
-                                    decoration: const InputDecoration(
-                                      hintText: '123456789',
-                                      border: InputBorder.none,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    const SizedBox(height: 14),
-
-                    const Text('كلمة المرور',
-                        style: TextStyle(fontFamily: 'Dubai', fontSize: 13, fontWeight: FontWeight.bold, color: inkColor)),
-                    const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(11),
-                        border: Border.all(color: lineBorder),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _passwordController,
-                              obscureText: _obscurePassword,
-                              decoration: const InputDecoration(
-                                hintText: '••••••••',
-                                border: InputBorder.none,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            icon: Icon(
-                              _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                              color: mutedColor,
-                              size: 20,
-                            ),
-                            onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-
-                    // Remember me + Forgot password inline
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            Checkbox(
-                              value: _rememberMe,
-                              activeColor: primaryGreen,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                              onChanged: (val) => setState(() => _rememberMe = val ?? true),
-                            ),
-                            const Text('تذكرني',
-                                style: TextStyle(fontFamily: 'Dubai', fontSize: 13, fontWeight: FontWeight.bold, color: inkColor)),
-                          ],
-                        ),
-                        TextButton(
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => const ForgotPasswordScreen()),
-                            );
-                          },
-                          child: const Text(
-                            'نسيت كلمة المرور؟',
-                            style: TextStyle(
-                              fontFamily: 'Dubai',
-                              color: primaryGreen,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-
-                    // Primary Login + Biometric
-                    Row(
-                      children: [
-                        Expanded(
-                          child: SizedBox(
-                            height: 48,
-                            child: ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: primaryGreen,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-                                elevation: 0,
-                              ),
-                              onPressed: auth.isLoading ? null : _handleLogin,
-                              child: auth.isLoading
-                                  ? const SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                                    )
-                                  : const Text(
-                                      'دخول',
-                                      style: TextStyle(
-                                        fontFamily: 'Dubai',
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                            ),
-                          ),
-                        ),
-                        if (_canUseBiometrics) ...[
-                          const SizedBox(width: 8),
-                          Container(
-                            height: 48,
-                            width: 52,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFE2F1E8),
-                              borderRadius: BorderRadius.circular(11),
-                              border: Border.all(color: const Color(0xFFBCD9C7)),
-                            ),
-                            child: IconButton(
-                              icon: const Icon(Icons.fingerprint_rounded, color: Color(0xFF075437), size: 28),
-                              tooltip: 'تسجيل الدخول بالبصمة أو الوجه',
-                              onPressed: _handleBiometricLogin,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-
-                    // Secondary OTP button
-                    SizedBox(
-                      height: 46,
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: Colors.transparent,
-                          side: const BorderSide(color: Color(0xFFC2D7C9)),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-                        ),
-                        onPressed: _navigateToOtp,
-                        icon: const Icon(Icons.chat_bubble_outline_rounded, color: primaryGreen, size: 18),
-                        label: const Text(
-                          'الدخول السريع برمز التحقق (OTP)',
-                          style: TextStyle(
-                            fontFamily: 'Dubai',
-                            color: primaryGreen,
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Divider
-                    Row(
-                      children: [
-                        const Expanded(child: Divider(color: Color(0xFFDCE5DC))),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 10),
-                          child: Text('أو من خلال', style: TextStyle(fontFamily: 'Dubai', color: mutedColor, fontSize: 12)),
-                        ),
-                        const Expanded(child: Divider(color: Color(0xFFDCE5DC))),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Providers Row (Google + Apple)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor: Colors.white,
-                              minimumSize: const Size.fromHeight(46),
-                              side: const BorderSide(color: lineBorder),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-                            ),
-                            onPressed: _handleGoogleSignIn,
-                            icon: SvgPicture.asset('assets/svgs/google_icon.svg', width: 18, height: 18),
-                            label: const Text('Google',
-                                style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13, color: inkColor)),
-                          ),
-                        ),
-                        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) ...[
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                minimumSize: const Size.fromHeight(46),
-                                side: const BorderSide(color: lineBorder),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-                              ),
-                              onPressed: _handleAppleSignIn,
-                              icon: SvgPicture.asset('assets/svgs/apple_icon.svg', width: 18, height: 18),
-                              label: const Text('Apple',
-                                  style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13, color: inkColor)),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Create account
-                    SizedBox(
-                      height: 46,
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: mintBg,
-                          side: const BorderSide(color: Color(0xFFC2D7C9)),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-                        ),
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(builder: (_) => const RegisterScreen()),
-                          );
-                        },
-                        child: const Text(
-                          'لا تمتلك حساب؟ قم بإنشاء حساب',
-                          style: TextStyle(
-                            fontFamily: 'Dubai',
-                            color: primaryGreen,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-
-                    SizedBox(
-                      height: 46,
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: const Color(0xFFFFFDF5),
-                          side: const BorderSide(color: Color(0xFFD4AF37), width: 1.3),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-                        ),
-                        onPressed: () {
-                          Navigator.of(context).pushReplacement(
-                            MaterialPageRoute(builder: (_) => const StudentHomeScreen()),
-                          );
-                        },
-                        icon: const Icon(Icons.visibility_outlined, color: Color(0xFF0E683B), size: 20),
-                        label: const Text(
-                          'تصفح التطبيق كزائر (بدون تسجيل)',
-                          style: TextStyle(
-                            fontFamily: 'Dubai',
-                            color: Color(0xFF0E683B),
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                child: formWidget,
               ),
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildSocialCircle({required Widget icon, required VoidCallback onTap}) {
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        width: 48,
-        height: 48,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.06),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        alignment: Alignment.center,
-        child: icon,
       ),
     );
   }
