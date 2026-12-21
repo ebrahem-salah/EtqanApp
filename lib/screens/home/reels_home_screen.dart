@@ -11,6 +11,7 @@ import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/language_provider.dart';
 import '../../core/services/share_service.dart';
+import '../../core/services/moderation_service.dart';
 import '../../core/services/reels_preload_manager.dart';
 import '../../core/services/live_streams_service.dart';
 import '../competitions/competitions_screen.dart';
@@ -130,12 +131,17 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
     await UserVideosService.instance.init();
 
     try {
+      final blockedUserIds = await ModerationService.instance.getBlockedUserIds();
       final res = await _apiClient.getVideos();
       if (res.statusCode == 200 && res.data != null) {
         final List items = res.data['data'] ?? [];
         if (items.isNotEmpty) {
           final liveReels = items.where((item) {
             final u = item['user'] ?? {};
+            final ownerId = int.tryParse('${item['user_id'] ?? u['id'] ?? ''}');
+            if (ownerId != null && blockedUserIds.contains(ownerId)) {
+              return false;
+            }
             return AgeStageHelper.canUserViewSheikhOrVideo(u['gender'] ?? item['gender'], currentUser);
           }).map<Map<String, dynamic>>((item) {
             final user = item['user'] ?? {};
@@ -596,6 +602,32 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                               color: Colors.redAccent,
                               label: 'حذف',
                               onTap: () => _confirmAndDeleteReel(reel),
+                            ),
+                          ] else if (reel['isLive'] != true && reel['isLiveTv'] != true) ...[
+                            const SizedBox(height: 16),
+                            _buildActionIcon(
+                              icon: Icons.flag_outlined,
+                              color: Colors.white,
+                              label: 'إبلاغ',
+                              onTap: () {
+                                final ownerId = int.tryParse('${reel['user_id'] ?? ''}');
+                                ModerationService.instance.showReportOrBlockSheet(
+                                  context,
+                                  contentType: 'video',
+                                  contentId: '${reel['id']}',
+                                  targetUserId: ownerId,
+                                  targetUserName: reel['userName']?.toString(),
+                                  onBlocked: () {
+                                    if (!mounted || ownerId == null) return;
+                                    setState(() {
+                                      _reels.removeWhere((r) => '${r['user_id'] ?? ''}' == '$ownerId');
+                                      if (_currentIndex >= _reels.length) {
+                                        _currentIndex = _reels.isEmpty ? 0 : _reels.length - 1;
+                                      }
+                                    });
+                                  },
+                                );
+                              },
                             ),
                           ],
                         ],

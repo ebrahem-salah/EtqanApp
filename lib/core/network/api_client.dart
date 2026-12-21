@@ -732,6 +732,21 @@ class ApiClient {
     return await dio.post('/wallet/recharge-request', data: data);
   }
 
+  /// Verify Google Play / Apple In-App Purchase receipt for wallet top-up pack
+  Future<Response> verifyIapPurchase({
+    required String platform,
+    required String productId,
+    required String transactionId,
+    String receiptData = '',
+  }) async {
+    return await dio.post('/wallet/iap-verify', data: {
+      'platform': platform,
+      'product_id': productId,
+      'transaction_id': transactionId,
+      if (receiptData.isNotEmpty) 'receipt_data': receiptData,
+    });
+  }
+
   /// Get user's profit withdrawal requests & withdrawable balance
   Future<Response> getMyWithdrawals() async {
     return await dio.get('/wallet/withdrawals');
@@ -932,5 +947,25 @@ class ApiClient {
 
   Future<Response> switchChildAccount(int studentUserId) async {
     return await dio.post('/parent/children/$studentUserId/switch-token');
+  }
+
+  // ================= 17. UGC MODERATION & REPORTING =================
+
+  Future<Response> submitModerationReport({
+    required String contentType,
+    required String contentId,
+    required String reason,
+    String details = '',
+    int? targetUserId,
+    bool blocked = false,
+  }) async {
+    return await dio.post('/moderation/report', data: {
+      'content_type': contentType,
+      'content_id': contentId,
+      'reason': reason,
+      if (details.isNotEmpty) 'details': details,
+      if (targetUserId != null) 'target_user_id': targetUserId,
+      'blocked': blocked,
+    });
   }
 }

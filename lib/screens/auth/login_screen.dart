@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
@@ -875,21 +876,23 @@ class _LoginScreenState extends State<LoginScreen> {
                                 style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13, color: inkColor)),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor: Colors.white,
-                              minimumSize: const Size.fromHeight(46),
-                              side: const BorderSide(color: lineBorder),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                backgroundColor: Colors.white,
+                                minimumSize: const Size.fromHeight(46),
+                                side: const BorderSide(color: lineBorder),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                              ),
+                              onPressed: _handleAppleSignIn,
+                              icon: SvgPicture.asset('assets/svgs/apple_icon.svg', width: 18, height: 18),
+                              label: const Text('Apple',
+                                  style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13, color: inkColor)),
                             ),
-                            onPressed: _handleAppleSignIn,
-                            icon: SvgPicture.asset('assets/svgs/apple_icon.svg', width: 18, height: 18),
-                            label: const Text('Apple',
-                                style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13, color: inkColor)),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 16),

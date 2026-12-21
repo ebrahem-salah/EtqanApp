@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
@@ -93,6 +94,136 @@ class _WalletScreenState extends State<WalletScreen> {
   String _formatDate(DateTime? dt) {
     if (dt == null) return 'DD/MM/YYYY';
     return '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year}';
+  }
+
+  static const bool _iapEnabled = bool.fromEnvironment('IAP_ENABLED', defaultValue: false);
+
+  static const List<Map<String, dynamic>> _topUpPacks = [
+    {'product_id': 'etqan_wallet_35', 'amount': 35, 'label': 'باقة حلقة واحدة (35 ر.س)'},
+    {'product_id': 'etqan_wallet_100', 'amount': 100, 'label': 'باقة التميّز (100 ر.س)'},
+    {'product_id': 'etqan_wallet_200', 'amount': 200, 'label': 'باقة الحفظ المكثّف (200 ر.س)'},
+    {'product_id': 'etqan_wallet_500', 'amount': 500, 'label': 'باقة العائلة / الإتقان (500 ر.س)'},
+  ];
+
+  void _showTopUpSheet() {
+    final isApple = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+    final storeLabel = isApple ? 'Apple In-App Purchase / Apple Pay' : 'Google Play Billing';
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'شحن المحفظة',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontFamily: 'Dubai', fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF191919)),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'الدفع المعتمد عبر $storeLabel',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontFamily: 'Dubai', fontSize: 12.5, color: Colors.grey.shade600),
+              ),
+              const SizedBox(height: 16),
+              ..._topUpPacks.map((pack) => Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        _showStorePendingNotice(pack, storeLabel);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF3FBF7),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: const Color(0xFF00875A).withValues(alpha: 0.35)),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              pack['label'] as String,
+                              style: const TextStyle(fontFamily: 'Dubai', fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF191919)),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF00875A),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                '${pack['amount']} ر.س',
+                                style: const TextStyle(fontFamily: 'Dubai', fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  )),
+              const SizedBox(height: 4),
+              Text(
+                'يُضاف الرصيد فور تأكيد الدفع من المتجر ويمكنك استخدامه لحجز أي حلقة مدفوعة بأي سعر يحدده الشيخ.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontFamily: 'Dubai', fontSize: 11.5, color: Colors.grey.shade600),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showStorePendingNotice(Map<String, dynamic> pack, String storeLabel) {
+    showDialog(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text(
+            'تجهيز الدفع الرسمي عبر المتجر',
+            style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 16),
+          ),
+          content: Text(
+            'اخترت: ${pack['label']}\n'
+            'معرّف الباقة: ${pack['product_id']}\n\n'
+            'مسار التحقق الآمن على السيرفر جاهز (/api/v1/wallet/iap-verify)، وسيتفعّل الخصم المباشر فور ربط حساب $storeLabel الرسمي للمنصة.',
+            style: const TextStyle(fontFamily: 'Dubai', fontSize: 13.5, height: 1.6),
+          ),
+          actions: [
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00875A)),
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('حسناً', style: TextStyle(fontFamily: 'Dubai', color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -206,7 +337,35 @@ class _WalletScreenState extends State<WalletScreen> {
                 ),
               ),
 
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
+
+              // Primary Top-Up Button (Google Play / Apple In-App Purchase)
+              // Guarded by --dart-define=IAP_ENABLED=true so store reviewers never see a placeholder dialog (Guideline 2.1).
+              if (_iapEnabled) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24.0),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF00875A),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        elevation: 0,
+                      ),
+                      onPressed: _showTopUpSheet,
+                      icon: const Icon(Icons.add_card_rounded, size: 20),
+                      label: const Text(
+                        'شحن المحفظة (Google Play / Apple)',
+                        style: TextStyle(fontFamily: 'Dubai', fontSize: 14, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+              ] else
+                const SizedBox(height: 8),
 
               // Date Range Selector (التاريخ من / التاريخ الى)
               Padding(

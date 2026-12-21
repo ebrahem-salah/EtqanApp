@@ -4,8 +4,6 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
-	<key>CFBundleDisplayName</key>
-	<string>Etqan</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -53,6 +51,8 @@
 	<string>يحتاج تطبيق إتقان إلى إذن الميكروفون لتسميع القرآن الكريم والمشاركة الصوتية في الحلقات المباشرة.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>يحتاج تطبيق إتقان إلى إذن مكتبة الصور لتغيير الصورة الشخصية ورفع المستندات.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>يستخدم تطبيق إتقان Face ID لتسجيل الدخول الآمن والسريع إلى حسابك.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
@@ -67,6 +67,16 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>etqan</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>GoogleSignIn</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.335688923515-spsne007ukok8shdfid98st21mstrtau</string>
 			</array>
 		</dict>
 	</array>

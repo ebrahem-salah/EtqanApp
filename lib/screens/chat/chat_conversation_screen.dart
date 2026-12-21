@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
+import '../../core/services/moderation_service.dart';
 import '../../core/utils/app_feedback.dart';
 
 class ChatConversationScreen extends StatefulWidget {
@@ -241,6 +242,48 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
               ),
             ],
           ),
+          actions: [
+            if (!widget.isSupportChat)
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.more_vert_rounded, color: Color(0xFF1E2822)),
+                onSelected: (value) {
+                  final peerId = _resolvedPeerId ?? widget.peerUserId;
+                  ModerationService.instance.showReportOrBlockSheet(
+                    context,
+                    contentType: 'chat',
+                    contentId: '${peerId ?? widget.userName}',
+                    targetUserId: peerId,
+                    targetUserName: _displayPeerName ?? widget.userName,
+                    initialBlockMode: value == 'block',
+                    onBlocked: () {
+                      if (mounted) Navigator.of(context).pop();
+                    },
+                  );
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'report',
+                    child: Row(
+                      children: [
+                        Icon(Icons.flag_outlined, size: 18, color: Color(0xFF00875A)),
+                        SizedBox(width: 8),
+                        Text('إبلاغ عن إساءة', style: TextStyle(fontFamily: 'Dubai')),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'block',
+                    child: Row(
+                      children: [
+                        Icon(Icons.block_rounded, size: 18, color: Colors.red),
+                        SizedBox(width: 8),
+                        Text('حظر المستخدم', style: TextStyle(fontFamily: 'Dubai', color: Colors.red)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+          ],
         ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: Color(0xFF00875A)))

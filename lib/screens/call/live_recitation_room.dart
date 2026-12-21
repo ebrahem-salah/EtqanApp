@@ -22,6 +22,7 @@ import '../../core/utils/app_feedback.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../competitions/widgets/competition_exam_sheet.dart';
+import '../booking/circle_booking_screen.dart';
 import '../student/student_record_screen.dart';
 import '../sections/11_certificates/issue_certificate_dialog.dart';
 import 'widgets/room_mushaf_sheet.dart';
@@ -287,6 +288,37 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
         await _apiClient.joinClass(widget.classRoomId!);
       } catch (e) {
         final errTxt = AppFeedback.formatError(e);
+        final isPaymentRequired = errTxt.contains('402') ||
+            errTxt.contains('مدفوعة') ||
+            errTxt.contains('الدفع مطلوب') ||
+            errTxt.contains('سداد');
+        if (isPaymentRequired && mounted) {
+          _isDisposed = true;
+          _messagesPollTimer?.cancel();
+          double? classPrice;
+          try {
+            final details = await _apiClient.getClassDetails(widget.classRoomId!);
+            classPrice = double.tryParse('${details.data?['data']?['price'] ?? ''}');
+          } catch (_) {}
+          if (!mounted) return;
+          AppFeedback.showError(
+            context,
+            'حلقة مدفوعة',
+            'هذه الحلقة مدفوعة — يرجى سداد الرسوم من المحفظة أو الشحن عبر Google Play / Apple قبل الدخول.',
+          );
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute(
+              builder: (_) => CircleBookingScreen(
+                classId: widget.classRoomId,
+                circleTitle: widget.circleTitle,
+                sheikhName: _displaySheikhName,
+                classPrice: (classPrice != null && classPrice > 0) ? classPrice : 35.0,
+                initialPaidSession: true,
+              ),
+            ),
+          );
+          return;
+        }
         if (!errTxt.contains('منضم') && !errTxt.contains('مسجل') && !errTxt.contains('already') && mounted) {
           AppFeedback.showError(context, 'تسجيل الانضمام للحلقة', e);
         }

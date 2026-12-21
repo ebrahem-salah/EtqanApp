@@ -704,12 +704,26 @@ class _CreateSectionSessionDialogState extends State<CreateSectionSessionDialog>
                             return;
                           }
 
+                          final double? parsedPrice = _isPaid ? double.tryParse(_priceController.text.trim()) : 0.0;
+                          if (_isPaid && (parsedPrice == null || parsedPrice <= 0)) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'يرجى إدخال سعر صحيح للحلقة المدفوعة (أكبر من 0)',
+                                  style: TextStyle(fontFamily: 'Dubai'),
+                                ),
+                                backgroundColor: Colors.redAccent,
+                              ),
+                            );
+                            return;
+                          }
+
                           setState(() => _isSubmitting = true);
 
                           final finalTitle = _getFinalTitle(creatorName);
                           final sectionName = _selectedSection!;
                           final subSectionName = _selectedSubSection ?? 'عام';
-                          final priceDouble = _isPaid ? (double.tryParse(_priceController.text) ?? 35.0) : 0.0;
+                          final priceDouble = _isPaid ? parsedPrice! : 0.0;
                           final String effectiveGender = user?.isFemale == true
                               ? 'women'
                               : ((user?.role == UserRole.institution || user?.role == UserRole.supervisor)

@@ -5,12 +5,15 @@ import '../../core/services/notification_service.dart';
 import '../../core/utils/app_feedback.dart';
 import '../../providers/auth_provider.dart';
 import '../call/live_recitation_room.dart';
+import '../wallet/wallet_screen.dart';
 
 class CircleBookingScreen extends StatefulWidget {
   final int? classId;
   final String circleTitle;
   final String sheikhName;
   final String categoryName;
+  final double? classPrice;
+  final bool initialPaidSession;
 
   const CircleBookingScreen({
     super.key,
@@ -18,6 +21,8 @@ class CircleBookingScreen extends StatefulWidget {
     this.circleTitle = 'حلقة تسميع وأحكام التجويد',
     this.sheikhName = 'فضيلة الشيخ المقرئ',
     this.categoryName = 'القرآن الكريم',
+    this.classPrice,
+    this.initialPaidSession = false,
   });
 
   @override
@@ -41,6 +46,7 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
   @override
   void initState() {
     super.initState();
+    _isPaidSession = widget.initialPaidSession || (widget.classPrice != null && widget.classPrice! > 0);
     _availableDays = _generateUpcomingDays();
     _loadRealWalletBalance();
   }
@@ -139,21 +145,31 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
           ),
         );
       } else {
-        const sessionFee = 35.00;
+        final sessionFee = (widget.classPrice != null && widget.classPrice! > 0) ? widget.classPrice! : 35.00;
         if (_walletCashBalance < sessionFee) {
           if (!mounted) return;
           showDialog(
             context: context,
             builder: (ctx) => AlertDialog(
-              title: const Text('الدفع المباشر للجلسة الخاصة'),
+              title: const Text('رصيد المحفظة غير كافٍ', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold)),
               content: Text(
-                'سيتم ربط بوابة الدفع الإلكتروني الخارجية قريباً لحجز الجلسات الخاصة مباشرةً (${sessionFee.toStringAsFixed(2)} ر.س).\nرصيدك المتاح حالياً: ${_walletCashBalance.toStringAsFixed(2)} ر.س — يمكنك حالياً حجز الحلقات المجانية.',
+                'رسوم هذه الحلقة المدفوعة: ${sessionFee.toStringAsFixed(2)} ر.س\nرصيدك المتاح حالياً: ${_walletCashBalance.toStringAsFixed(2)} ر.س\n\nيمكنك شحن المحفظة الآن عبر Google Play أو Apple In-App Purchase ثم تأكيد الحجز.',
+                style: const TextStyle(fontFamily: 'Dubai'),
               ),
               actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('إلغاء', style: TextStyle(fontFamily: 'Dubai')),
+                ),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00875A)),
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('حسناً', style: TextStyle(color: Colors.white)),
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    Navigator.of(context)
+                        .push(MaterialPageRoute(builder: (_) => const WalletScreen()))
+                        .then((_) => _loadRealWalletBalance());
+                  },
+                  child: const Text('شحن المحفظة', style: TextStyle(fontFamily: 'Dubai', color: Colors.white, fontWeight: FontWeight.bold)),
                 ),
               ],
             ),
