@@ -149,7 +149,9 @@ class WebDesktopWrapper extends StatelessWidget {
 
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: ValueListenableBuilder<bool>(
+      child: Material(
+        type: MaterialType.transparency,
+        child: ValueListenableBuilder<bool>(
         valueListenable: isAuthView,
         builder: (context, inAuth, _) {
           if (inAuth) {
@@ -215,6 +217,7 @@ class WebDesktopWrapper extends StatelessWidget {
             ),
           );
         },
+        ),
       ),
     );
   }
