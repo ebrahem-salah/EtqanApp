@@ -728,6 +728,33 @@ class ApiClient {
     return await dio.delete('/certificates/$certId');
   }
 
+  // ================= 10B. OFFICIAL STORE BILLING (Google Play & Apple IAP) =================
+
+  Future<Response> getBillingProducts() async {
+    return await dio.get('/billing/products');
+  }
+
+  Future<Response> getBillingStatus() async {
+    return await dio.get('/billing/status');
+  }
+
+  Future<Response> verifyStorePurchase({
+    required String platform,
+    required String productId,
+    required String purchaseToken,
+    String transactionId = '',
+    int? classId,
+  }) async {
+    return await dio.post('/billing/verify-purchase', data: {
+      'platform': platform,
+      'product_id': productId,
+      'purchase_token': purchaseToken,
+      'receipt_data': purchaseToken,
+      if (transactionId.isNotEmpty) 'transaction_id': transactionId,
+      if (classId != null) 'class_id': classId,
+    });
+  }
+
   // ================= 10. WALLET & PAYMENTS (Official API) =================
 
   /// Get user's wallet balance and transactions from /my-wallet

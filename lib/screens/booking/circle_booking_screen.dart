@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/notification_service.dart';
+import '../../core/services/store_billing_service.dart';
 import '../../core/utils/app_feedback.dart';
 import '../../providers/auth_provider.dart';
+import '../billing/subscription_screen.dart';
 import '../call/live_recitation_room.dart';
 
 class CircleBookingScreen extends StatefulWidget {
@@ -131,7 +133,27 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
         );
       } else {
         final sessionFee = (widget.classPrice != null && widget.classPrice! > 0) ? widget.classPrice! : 35.00;
+        final tierId = StoreBillingService.instance.resolveTierForPrice(sessionFee);
+        final outcome = await StoreBillingService.instance.buyProduct(
+          productId: tierId,
+          isSubscription: false,
+          classId: widget.classId,
+        );
         if (!mounted) return;
+        if (outcome.success) {
+          AppFeedback.showSuccess(context, outcome.message);
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute(
+              builder: (_) => LiveRecitationRoom(
+                roomId: widget.classId != null ? 'room_srv_${widget.classId}' : 'room_${DateTime.now().millisecondsSinceEpoch}',
+                circleTitle: widget.circleTitle,
+                isSheikh: false,
+                classRoomId: widget.classId,
+              ),
+            ),
+          );
+          return;
+        }
         await showDialog(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -141,10 +163,19 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
               style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold),
             ),
             content: Text(
-              'رسوم هذه الحلقة المدفوعة: ${sessionFee.toStringAsFixed(2)} ر.س\n\nسيتم تفعيل الدفع والاشتراك حصرياً عبر متجر Google Play وApple App Store فور ربط حسابات المتاجر — بدون محافظ داخلية.',
+              'رسوم هذه الحلقة المدفوعة: ${sessionFee.toStringAsFixed(2)} ر.س ($tierId)\n\n${outcome.message}',
               style: const TextStyle(fontFamily: 'Dubai', height: 1.6),
             ),
             actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const SubscriptionScreen()),
+                  );
+                },
+                child: const Text('إتقان بلس الشهري', style: TextStyle(fontFamily: 'Dubai', color: Color(0xFF00875A), fontWeight: FontWeight.bold)),
+              ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00875A)),
                 onPressed: () => Navigator.of(ctx).pop(),

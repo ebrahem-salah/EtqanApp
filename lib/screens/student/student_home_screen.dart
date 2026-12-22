@@ -33,6 +33,7 @@ import '../chat/direct_chats_list_screen.dart';
 import '../supervisors/supervisors_screen.dart';
 import '../volunteer/volunteer_screen.dart';
 import '../appreciations/appreciations_screen.dart';
+import '../billing/subscription_screen.dart';
 import '../support/support_screen.dart';
 import 'student_record_screen.dart';
 import '../parent/parent_children_screen.dart';
@@ -745,6 +746,64 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                       ],
                     ),
                   ],
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
+              // Official Store Subscription Entry (Google Play / App Store — no internal wallet)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const SubscriptionScreen()),
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFD6E4DA)),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE9F4ED),
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: const Icon(Icons.workspace_premium_rounded, color: Color(0xFF08623C), size: 22),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                lang.tr('اشتراك إتقان بلس', 'Etqan Plus Subscription'),
+                                style: const TextStyle(
+                                  fontFamily: 'Dubai',
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF182921),
+                                ),
+                              ),
+                              Text(
+                                lang.tr('عبر Google Play وApp Store فقط', 'Via Google Play & App Store only'),
+                                style: const TextStyle(fontFamily: 'Dubai', fontSize: 11.5, color: Color(0xFF53665C)),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, color: Color(0xFF53665C), size: 20),
+                      ],
+                    ),
+                  ),
                 ),
               ),
 
