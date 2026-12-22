@@ -2503,26 +2503,33 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
         if (!mounted || roomID != widget.roomId) return;
         if (updateType == ZegoUpdateType.Add) {
           for (var stream in streamList) {
-            if (kIsWeb) {
-              // على المتصفح/الكمبيوتر: نشغّل الصوت مباشرة عبر Zego Web ثم نربط شاشة الفيديو إن وجدت
-              try {
-                await ZegoExpressEngine.instance.startPlayingStream(stream.streamID);
-                await ZegoExpressEngine.instance.mutePlayStreamAudio(stream.streamID, false);
-                await ZegoExpressEngine.instance.setPlayVolume(stream.streamID, 100);
-              } catch (_) {}
-            }
-            await ZegoExpressEngine.instance.createCanvasView((viewID) {
-              final canvas = ZegoCanvas(viewID, viewMode: ZegoViewMode.AspectFill);
-              ZegoExpressEngine.instance.startPlayingStream(stream.streamID, canvas: canvas);
-              ZegoExpressEngine.instance.mutePlayStreamAudio(stream.streamID, false);
-              ZegoExpressEngine.instance.setPlayVolume(stream.streamID, 100);
-            }).then((widgetView) {
-              if (mounted && widgetView != null) {
-                setState(() {
-                  _remoteStreams[stream.streamID] = widgetView;
-                });
-              }
+            int? capturedViewId;
+            final widgetView = await ZegoExpressEngine.instance.createCanvasView((viewID) {
+              capturedViewId = viewID;
             });
+            if (mounted && widgetView != null) {
+              setState(() {
+                _remoteStreams[stream.streamID] = widgetView;
+              });
+            }
+            // على الويب: يجب انتظار تركيب عنصر zego-view-ID في الـ DOM قبل استدعاء startPlayingStream
+            if (kIsWeb) {
+              await Future<void>.delayed(const Duration(milliseconds: 280));
+            }
+            if (!mounted || _isDisposed) return;
+            try {
+              final canvas = capturedViewId != null
+                  ? ZegoCanvas(capturedViewId!, viewMode: ZegoViewMode.AspectFill)
+                  : null;
+              await ZegoExpressEngine.instance.startPlayingStream(
+                stream.streamID,
+                canvas: canvas,
+              );
+              await ZegoExpressEngine.instance.mutePlayStreamAudio(stream.streamID, false);
+              await ZegoExpressEngine.instance.setPlayVolume(stream.streamID, 100);
+              await ZegoExpressEngine.instance.setAllPlayStreamVolume(100);
+              await ZegoExpressEngine.instance.muteAllPlayStreamAudio(false);
+            } catch (_) {}
           }
         } else if (updateType == ZegoUpdateType.Delete) {
           for (var stream in streamList) {
@@ -4020,11 +4027,29 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                           .where((e) => _remoteCameraOn[e.key] != false)
                           .map((e) => e.value)
                           .toList();
+                      final audioOnlyRemoteStreams = _remoteStreams.entries
+                          .where((e) => _remoteCameraOn[e.key] == false)
+                          .map((e) => e.value)
+                          .toList();
                       return Container(
                         color: const Color(0xFF1B1D21),
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
+                            // إبقاء تيارات الصوت (الكاميرا مغلقة) مركّبة في الـ DOM ليعمل الصوت على اللاب
+                            if (audioOnlyRemoteStreams.isNotEmpty)
+                              Positioned(
+                                left: 0,
+                                top: 0,
+                                width: 2,
+                                height: 2,
+                                child: Opacity(
+                                  opacity: 0.01,
+                                  child: IgnorePointer(
+                                    child: Stack(children: audioOnlyRemoteStreams),
+                                  ),
+                                ),
+                              ),
                             if (activeRemoteVideos.isNotEmpty)
                               activeRemoteVideos.length == 1
                                   ? activeRemoteVideos.first
