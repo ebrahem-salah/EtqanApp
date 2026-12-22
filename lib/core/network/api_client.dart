@@ -504,12 +504,20 @@ class ApiClient {
     int scopeJuz = 30,
     int questionCount = 10,
     int versesCount = 10,
+    bool regenerate = false,
+    double? errorRate,
+    double? hesitationRate,
+    double? questionScore,
   }) async {
     return await dio.post('/competitions/$competitionId/generate-questions', data: {
       'student_id': studentId,
       'scope_juz': scopeJuz,
       'question_count': questionCount,
       'verses_count': versesCount,
+      'regenerate': regenerate,
+      if (errorRate != null) 'error_rate': errorRate,
+      if (hesitationRate != null) 'hesitation_rate': hesitationRate,
+      if (questionScore != null) 'question_score': questionScore,
     });
   }
 
@@ -521,15 +529,40 @@ class ApiClient {
     return await dio.get('/competitions/$competitionId/student/$studentId/questions');
   }
 
+  /// Persist competition deduction rules (judges/admins only)
+  Future<Response> updateCompetitionRules({
+    required int competitionId,
+    required double errorRate,
+    required double hesitationRate,
+    required double questionScore,
+  }) async {
+    return await dio.post('/competitions/$competitionId/rules', data: {
+      'error_rate': errorRate,
+      'hesitation_rate': hesitationRate,
+      'question_score': questionScore,
+    });
+  }
+
+  /// End a competition (admin/sheikh/supervisor/institution)
+  Future<Response> endCompetition(int competitionId) async {
+    return await dio.post('/competitions/$competitionId/end');
+  }
+
   /// Submit rubric evaluation with error & hesitation deductions
   Future<Response> submitCompetitionEvaluation({
     required int competitionId,
     required int studentId,
     required List<Map<String, dynamic>> evaluations,
+    double? errorRate,
+    double? hesitationRate,
+    double? questionScore,
   }) async {
     return await dio.post('/competitions/$competitionId/submit-evaluation', data: {
       'student_id': studentId,
       'evaluations': evaluations,
+      if (errorRate != null) 'error_rate': errorRate,
+      if (hesitationRate != null) 'hesitation_rate': hesitationRate,
+      if (questionScore != null) 'question_score': questionScore,
     });
   }
 

@@ -137,6 +137,7 @@ class _CompetitionsScreenState extends State<CompetitionsScreen>
 
     List<Map<String, dynamic>> participants = [];
     bool loading = true;
+    bool fetchInFlight = false;
     String? errorMsg;
 
     await showModalBottomSheet(
@@ -146,7 +147,8 @@ class _CompetitionsScreenState extends State<CompetitionsScreen>
       builder: (bCtx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
-            if (loading) {
+            if (loading && !fetchInFlight) {
+              fetchInFlight = true;
               _apiClient.getCompetitionParticipants(compId).then((res) {
                 final List raw = res.data?['data'] is List ? res.data['data'] : [];
                 participants = raw.map<Map<String, dynamic>>((p) {
@@ -154,12 +156,19 @@ class _CompetitionsScreenState extends State<CompetitionsScreen>
                   return {
                     'student_id': int.tryParse('${p['student_id'] ?? p['id'] ?? u['id'] ?? 0}') ?? 0,
                     'name': (u['name'] ?? p['name'] ?? 'متسابق').toString(),
-                    'score': p['total_score'] ?? p['score'] ?? p['rating'] ?? 0,
-                    'rank': p['rank'],
+                    'score': p['competition_score'] ??
+                        p['total_questions_score'] ??
+                        p['total_score'] ??
+                        p['score'] ??
+                        p['rating'] ??
+                        0,
+                    'rank': p['ranking'] ?? p['rank'],
                   };
                 }).toList();
+                fetchInFlight = false;
                 if (ctx.mounted) setSheetState(() => loading = false);
               }).catchError((e) {
+                fetchInFlight = false;
                 if (ctx.mounted) {
                   setSheetState(() {
                     loading = false;
@@ -185,20 +194,58 @@ class _CompetitionsScreenState extends State<CompetitionsScreen>
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       if (canJudge)
-                        TextButton.icon(
-                          onPressed: () async {
-                            try {
-                              await _apiClient.calculateCompetitionRankings(compId);
-                              if (ctx.mounted) {
-                                AppFeedback.showSuccess(ctx, 'تم حساب الترتيب والنتائج النهائية');
-                                setSheetState(() => loading = true);
-                              }
-                            } catch (e) {
-                              if (ctx.mounted) AppFeedback.showError(ctx, 'حساب الترتيب', e);
-                            }
-                          },
-                          icon: const Icon(Icons.leaderboard_rounded, size: 18, color: Color(0xFF00875A)),
-                          label: const Text('حساب الترتيب', style: TextStyle(fontFamily: 'Dubai', fontSize: 12, fontWeight: FontWeight.bold)),
+                        Wrap(
+                          spacing: 4,
+                          children: [
+                            TextButton.icon(
+                              onPressed: () async {
+                                try {
+                                  await _apiClient.calculateCompetitionRankings(compId);
+                                  if (ctx.mounted) {
+                                    AppFeedback.showSuccess(ctx, 'تم حساب الترتيب والنتائج النهائية');
+                                    setSheetState(() => loading = true);
+                                  }
+                                } catch (e) {
+                                  if (ctx.mounted) AppFeedback.showError(ctx, 'حساب الترتيب', e);
+                                }
+                              },
+                              icon: const Icon(Icons.leaderboard_rounded, size: 18, color: Color(0xFF00875A)),
+                              label: const Text('الترتيب', style: TextStyle(fontFamily: 'Dubai', fontSize: 12, fontWeight: FontWeight.bold)),
+                            ),
+                            if (comp['status'] != 'finished')
+                              TextButton.icon(
+                                onPressed: () async {
+                                  final confirmed = await showDialog<bool>(
+                                    context: ctx,
+                                    builder: (dCtx) => AlertDialog(
+                                      title: const Text('إنهاء المسابقة', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold)),
+                                      content: Text('هل تريد إنهاء "${comp['title']}" واعتماد الترتيب النهائي؟', style: const TextStyle(fontFamily: 'Dubai')),
+                                      actions: [
+                                        TextButton(onPressed: () => Navigator.pop(dCtx, false), child: const Text('إلغاء')),
+                                        ElevatedButton(
+                                          style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                                          onPressed: () => Navigator.pop(dCtx, true),
+                                          child: const Text('إنهاء', style: TextStyle(color: Colors.white)),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (confirmed != true) return;
+                                  try {
+                                    await _apiClient.endCompetition(compId);
+                                    if (bCtx.mounted) Navigator.pop(bCtx);
+                                    if (mounted) {
+                                      AppFeedback.showSuccess(context, 'تم إنهاء المسابقة وحساب الترتيب النهائي');
+                                      await _loadCompetitions();
+                                    }
+                                  } catch (e) {
+                                    if (ctx.mounted) AppFeedback.showError(ctx, 'إنهاء المسابقة', e);
+                                  }
+                                },
+                                icon: const Icon(Icons.stop_circle_outlined, size: 18, color: Colors.red),
+                                label: const Text('إنهاء', style: TextStyle(fontFamily: 'Dubai', fontSize: 12, fontWeight: FontWeight.bold, color: Colors.red)),
+                              ),
+                          ],
                         )
                       else
                         const SizedBox(width: 40),

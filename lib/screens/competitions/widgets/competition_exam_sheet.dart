@@ -144,6 +144,7 @@ class _CompetitionExamSheetState extends State<CompetitionExamSheet> with Widget
 
   Future<void> _generateQuestions() async {
     setState(() => _isLoading = true);
+    final wasAlreadyGenerated = _questions.isNotEmpty;
     try {
       final res = await _apiClient.generateCompetitionQuestions(
         competitionId: widget.competitionId,
@@ -151,40 +152,51 @@ class _CompetitionExamSheetState extends State<CompetitionExamSheet> with Widget
         scopeJuz: _scopeJuz,
         questionCount: _questionCount,
         versesCount: _versesCount,
+        regenerate: wasAlreadyGenerated,
+        errorRate: _errorDeductionRate,
+        hesitationRate: _hesitationDeductionRate,
+        questionScore: _questionBaseScore,
       );
 
       if (res.statusCode == 200 && res.data != null && res.data['data'] != null) {
         final List list = res.data['data'];
-        setState(() {
-          _questions = list.map<Map<String, dynamic>>((q) {
-            return {
-              'id': q['id'],
-              'from_surah_name': q['from_surah_name'] ?? 'سورة',
-              'from_ayah': q['from_ayah'] ?? 1,
-              'to_ayah': q['to_ayah'] ?? 10,
-              'notes': q['notes'] ?? '',
-              'errors': 0,
-              'hesitations': 0,
-              'notes_controller': TextEditingController(text: q['notes'] ?? ''),
-            };
-          }).toList();
-          _activeQuestionIndex = 0;
-        });
+        if (mounted) {
+          setState(() {
+            for (final old in _questions) {
+              (old['notes_controller'] as TextEditingController?)?.dispose();
+            }
+            _questions = list.map<Map<String, dynamic>>((q) {
+              return {
+                'id': q['id'],
+                'from_surah_name': q['from_surah_name'] ?? 'سورة',
+                'from_ayah': q['from_ayah'] ?? 1,
+                'to_ayah': q['to_ayah'] ?? 10,
+                'notes': q['notes'] ?? '',
+                'errors': 0,
+                'hesitations': 0,
+                'notes_controller': TextEditingController(text: q['notes'] ?? ''),
+              };
+            }).toList();
+            _activeQuestionIndex = 0;
+          });
 
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('🎲 تم توليد ${_questions.length} أسئلة بنجاح موزعة بالتساوي على $_scopeJuz جزءاً دون تكرار!'),
+              backgroundColor: const Color(0xFF00875A),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('🎲 تم توليد ${_questions.length} أسئلة بنجاح موزعة بالتساوي على $_scopeJuz جزءاً دون تكرار!'),
-            backgroundColor: const Color(0xFF00875A),
+            content: Text('فشل توليد الأسئلة: ${AppFeedback.formatError(e)}'),
+            backgroundColor: Colors.red,
           ),
         );
       }
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('فشل توليد الأسئلة: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -286,19 +298,33 @@ class _CompetitionExamSheetState extends State<CompetitionExamSheet> with Widget
                 backgroundColor: const Color(0xFF00875A),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               ),
-              onPressed: () {
+              onPressed: () async {
+                Navigator.of(ctx).pop();
                 setState(() {
                   _errorDeductionRate = tempError;
                   _hesitationDeductionRate = tempHes;
                   _questionBaseScore = tempBase;
                 });
-                Navigator.of(ctx).pop();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('✅ تم تحديث لائحة درجات وخصومات المسابقة بنجاح!'),
-                    backgroundColor: Color(0xFF00875A),
-                  ),
-                );
+                try {
+                  await _apiClient.updateCompetitionRules(
+                    competitionId: widget.competitionId,
+                    errorRate: tempError,
+                    hesitationRate: tempHes,
+                    questionScore: tempBase,
+                  );
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('✅ تم حفظ وتطبيق لائحة درجات وخصومات المسابقة على السيرفر!'),
+                        backgroundColor: Color(0xFF00875A),
+                      ),
+                    );
+                  }
+                } catch (e) {
+                  if (mounted) {
+                    AppFeedback.showError(context, 'حفظ لائحة الدرجات', e);
+                  }
+                }
               },
               child: const Text('تطبيق اللائحة', style: TextStyle(color: Colors.white, fontFamily: 'Dubai')),
             ),
@@ -351,6 +377,9 @@ class _CompetitionExamSheetState extends State<CompetitionExamSheet> with Widget
         competitionId: widget.competitionId,
         studentId: widget.studentId,
         evaluations: evaluations,
+        errorRate: _errorDeductionRate,
+        hesitationRate: _hesitationDeductionRate,
+        questionScore: _questionBaseScore,
       );
 
       if (res.statusCode == 200) {
@@ -752,7 +781,7 @@ class _CompetitionExamSheetState extends State<CompetitionExamSheet> with Widget
                     ),
                   ),
                   Text(
-                    '${score.toStringAsFixed(1)} / 10',
+                    '${score.toStringAsFixed(1)} / ${_questionBaseScore.toStringAsFixed(0)}',
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
