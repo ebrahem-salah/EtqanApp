@@ -53,7 +53,7 @@ class _CompetitionExamSheetState extends State<CompetitionExamSheet> with Widget
 
   int _scopeJuz = 30; // 10, 15, or 30
   int _questionCount = 10; // 5 or 10
-  int _versesCount = 10; // 10, 15, or 30
+  int _versesCount = 8; // 8 lines (half page), 15 lines (1 page), or 30 lines (2 pages)
 
   // لائحة الدرجات والخصومات المخصصة للمسابقة (قابلة للتعديل)
   double _errorDeductionRate = 1.00; // قيمة خصم خطأ الحفظ الجلي
@@ -126,6 +126,7 @@ class _CompetitionExamSheetState extends State<CompetitionExamSheet> with Widget
               'id': q['id'],
               'from_surah_name': q['from_surah_name'] ?? 'سورة',
               'from_ayah': q['from_ayah'] ?? 1,
+              'to_surah_name': q['to_surah_name'] ?? q['from_surah_name'] ?? 'سورة',
               'to_ayah': q['to_ayah'] ?? 10,
               'notes': q['notes'] ?? '',
               'errors': _errorDeductionRate > 0 ? (err / _errorDeductionRate).round() : 0,
@@ -152,6 +153,7 @@ class _CompetitionExamSheetState extends State<CompetitionExamSheet> with Widget
         scopeJuz: _scopeJuz,
         questionCount: _questionCount,
         versesCount: _versesCount,
+        lengthMetric: 'lines',
         regenerate: wasAlreadyGenerated,
         errorRate: _errorDeductionRate,
         hesitationRate: _hesitationDeductionRate,
@@ -170,6 +172,7 @@ class _CompetitionExamSheetState extends State<CompetitionExamSheet> with Widget
                 'id': q['id'],
                 'from_surah_name': q['from_surah_name'] ?? 'سورة',
                 'from_ayah': q['from_ayah'] ?? 1,
+                'to_surah_name': q['to_surah_name'] ?? q['from_surah_name'] ?? 'سورة',
                 'to_ayah': q['to_ayah'] ?? 10,
                 'notes': q['notes'] ?? '',
                 'errors': 0,
@@ -668,12 +671,13 @@ class _CompetitionExamSheetState extends State<CompetitionExamSheet> with Widget
               ),
               const SizedBox(width: 8),
 
-              // عدد آيات السؤال
+              // مقدار السؤال الموحّد حسب مصحف المدينة (15 سطراً)
               Expanded(
                 child: DropdownButtonFormField<int>(
                   value: _versesCount,
+                  isExpanded: true,
                   decoration: InputDecoration(
-                    labelText: 'طول الموضع',
+                    labelText: 'مقدار السؤال',
                     labelStyle: const TextStyle(fontSize: 11),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
@@ -681,11 +685,11 @@ class _CompetitionExamSheetState extends State<CompetitionExamSheet> with Widget
                     fillColor: Colors.white,
                   ),
                   items: const [
-                    DropdownMenuItem(value: 10, child: Text('10 آيات', style: TextStyle(fontSize: 12))),
-                    DropdownMenuItem(value: 15, child: Text('15 آية', style: TextStyle(fontSize: 12))),
-                    DropdownMenuItem(value: 30, child: Text('30 آية', style: TextStyle(fontSize: 12))),
+                    DropdownMenuItem(value: 8, child: Text('8 أسطر (نصف صفحة)', style: TextStyle(fontSize: 11.5), overflow: TextOverflow.ellipsis)),
+                    DropdownMenuItem(value: 15, child: Text('صفحة كاملة (15 سطراً)', style: TextStyle(fontSize: 11.5), overflow: TextOverflow.ellipsis)),
+                    DropdownMenuItem(value: 30, child: Text('صفحتان (30 سطراً)', style: TextStyle(fontSize: 11.5), overflow: TextOverflow.ellipsis)),
                   ],
-                  onChanged: (v) => setState(() => _versesCount = v ?? 10),
+                  onChanged: (v) => setState(() => _versesCount = v ?? 8),
                 ),
               ),
             ],
@@ -800,9 +804,13 @@ class _CompetitionExamSheetState extends State<CompetitionExamSheet> with Widget
   Widget _buildActiveQuestionCard() {
     final q = _questions[_activeQuestionIndex];
     final surahName = q['from_surah_name'];
+    final toSurahName = q['to_surah_name'] ?? surahName;
     final fromAyah = q['from_ayah'];
     final toAyah = q['to_ayah'];
     final notes = q['notes']?.toString() ?? '';
+    final rangeLabel = toSurahName != surahName
+        ? 'من $surahName ($fromAyah) إلى $toSurahName ($toAyah)'
+        : 'سورة $surahName (الآيات $fromAyah - $toAyah)';
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -835,13 +843,17 @@ class _CompetitionExamSheetState extends State<CompetitionExamSheet> with Widget
                   style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
                 ),
               ),
-              Text(
-                'سورة $surahName (الآيات $fromAyah - $toAyah)',
-                style: const TextStyle(
-                  fontFamily: 'Dubai',
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                  color: Color(0xFF6D4C41),
+              Flexible(
+                child: Text(
+                  rangeLabel,
+                  textAlign: TextAlign.left,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Dubai',
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12.5,
+                    color: Color(0xFF6D4C41),
+                  ),
                 ),
               ),
             ],
