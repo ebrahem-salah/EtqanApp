@@ -2503,9 +2503,19 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
         if (!mounted || roomID != widget.roomId) return;
         if (updateType == ZegoUpdateType.Add) {
           for (var stream in streamList) {
+            if (kIsWeb) {
+              // على المتصفح/الكمبيوتر: نشغّل الصوت مباشرة عبر Zego Web ثم نربط شاشة الفيديو إن وجدت
+              try {
+                await ZegoExpressEngine.instance.startPlayingStream(stream.streamID);
+                await ZegoExpressEngine.instance.mutePlayStreamAudio(stream.streamID, false);
+                await ZegoExpressEngine.instance.setPlayVolume(stream.streamID, 100);
+              } catch (_) {}
+            }
             await ZegoExpressEngine.instance.createCanvasView((viewID) {
               final canvas = ZegoCanvas(viewID, viewMode: ZegoViewMode.AspectFill);
               ZegoExpressEngine.instance.startPlayingStream(stream.streamID, canvas: canvas);
+              ZegoExpressEngine.instance.mutePlayStreamAudio(stream.streamID, false);
+              ZegoExpressEngine.instance.setPlayVolume(stream.streamID, 100);
             }).then((widgetView) {
               if (mounted && widgetView != null) {
                 setState(() {
@@ -2678,6 +2688,9 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
 
       await ZegoExpressEngine.instance.enableCamera(video);
       await ZegoExpressEngine.instance.muteMicrophone(false);
+      try {
+        await ZegoExpressEngine.instance.muteAllPlayStreamAudio(false);
+      } catch (_) {}
       if (!kIsWeb) {
         await ZegoExpressEngine.instance.setAudioRouteToSpeaker(_isSpeakerOn);
       }
@@ -3950,35 +3963,54 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                     ),
                   )
                 else if (_isVoiceOnly)
-                  // مكالمة صوتية مع عرض اسم الطرف المتصل
-                  Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: 120,
-                          height: 120,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF00875A),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Center(
-                            child: Text(
-                              _currentUserName.isNotEmpty ? String.fromCharCode(_currentUserName.runes.first) : 'إ',
-                              style: const TextStyle(fontSize: 48, fontWeight: FontWeight.bold, color: Colors.white),
+                  // مكالمة صوتية مع عرض اسم الطرف المتصل + إبقاء عناصر البث حيّة في الـ DOM ليعمل الصوت على المتصفح/الكمبيوتر
+                  Stack(
+                    children: [
+                      if (_remoteStreams.isNotEmpty)
+                        Positioned(
+                          left: 0,
+                          top: 0,
+                          width: 2,
+                          height: 2,
+                          child: Opacity(
+                            opacity: 0.01,
+                            child: IgnorePointer(
+                              child: Stack(
+                                children: _remoteStreams.values.toList(),
+                              ),
                             ),
                           ),
                         ),
-                        const SizedBox(height: 16),
-                        Text(
-                          _remoteUsers.isNotEmpty
-                              ? 'متصل صوتياً مع: ${_remoteUsers.values.join("، ")}'
-                              : 'المكالمة الصوتية نشطة — في انتظار الطرف الآخر...',
-                          style: const TextStyle(color: Colors.white70, fontSize: 13, fontFamily: 'Dubai'),
-                          textAlign: TextAlign.center,
+                      Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: 120,
+                              height: 120,
+                              decoration: const BoxDecoration(
+                                color: Color(0xFF00875A),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Center(
+                                child: Text(
+                                  _currentUserName.isNotEmpty ? String.fromCharCode(_currentUserName.runes.first) : 'إ',
+                                  style: const TextStyle(fontSize: 48, fontWeight: FontWeight.bold, color: Colors.white),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              _remoteUsers.isNotEmpty
+                                  ? 'متصل صوتياً مع: ${_remoteUsers.values.join("، ")}'
+                                  : 'المكالمة الصوتية نشطة — في انتظار الطرف الآخر...',
+                              style: const TextStyle(color: Colors.white70, fontSize: 13, fontFamily: 'Dubai'),
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   )
                 else
                   // Video Stream View: Remote video primary + Local camera preview PiP
