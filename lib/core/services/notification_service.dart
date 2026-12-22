@@ -1,17 +1,28 @@
 import 'dart:async';
-import 'dart:math';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../firebase_options.dart';
 import '../network/api_client.dart';
 import 'secure_token_storage.dart';
+
+/// معالج إشعارات Firebase بالخلفية (عند إغلاق التطبيق أو قفل الموبايل)
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  try {
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  } catch (_) {}
+}
 
 /// نموذج بيانات الإشعار
 class EtqanNotification {
   final String id;
   final String title;
   final String body;
-  final String type; // circle_live, direct_chat, certificate, wallet, study_plan
+  final String type; // circle_live, direct_chat, certificate, wallet, study_plan, admin_broadcast
   final bool isRead;
   final DateTime createdAt;
 
@@ -36,13 +47,13 @@ class EtqanNotification {
   }
 }
 
-/// خدمة إدارة الإشعارات السحابية ومزامنة السيرفر والتنبيهات المحلية
+/// خدمة إدارة الإشعارات السحابية الحقيقية (Firebase Cloud Messaging: Android / iOS / Web)
+/// ومزامنة السيرفر والتنبيهات المحلية
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
   factory NotificationService() => _instance;
   NotificationService._internal();
 
-  static const String _devicePushKey = 'etqan_device_push_id_v1';
   static const String _seenIdsKey = 'etqan_seen_push_ids_v1';
 
   final ApiClient _apiClient = ApiClient();
@@ -56,83 +67,149 @@ class NotificationService {
   String? _fcmToken;
   String? get fcmToken => _fcmToken;
   bool _isLocalInitialized = false;
+  bool _firebaseReady = false;
   Timer? _pollTimer;
+  StreamSubscription<String>? _tokenRefreshSub;
 
-  /// تهيئة خدمة الإشعارات ومزامنتها مع سيرفر إتقان
+  /// تهيئة Firebase Messaging والإشعارات المحلية ومزامنة الرمز مع السيرفر
   Future<void> initialize({void Function(String?)? onSelectNotification}) async {
+    // 1. تهيئة Firebase Cloud Messaging الحقيقية (تعمل حتى لو الموبايل مغلق أو المتصفح بالخلفية)
     try {
-      final prefs = await SharedPreferences.getInstance();
-      String? savedToken = prefs.getString(_devicePushKey);
-      if (savedToken == null || savedToken.isEmpty) {
-        final rand = Random.secure();
-        final suffix = List.generate(16, (_) => rand.nextInt(16).toRadixString(16)).join();
-        savedToken = 'etqan_dev_$suffix';
-        await prefs.setString(_devicePushKey, savedToken);
+      await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+      _firebaseReady = true;
+      if (!kIsWeb) {
+        FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
       }
-      _fcmToken = savedToken;
-    } catch (_) {}
 
-    try {
-      const AndroidInitializationSettings androidSettings =
-          AndroidInitializationSettings('@mipmap/ic_launcher');
-
-      const DarwinInitializationSettings iosSettings = DarwinInitializationSettings(
-        requestAlertPermission: true,
-        requestBadgePermission: true,
-        requestSoundPermission: true,
+      final messaging = FirebaseMessaging.instance;
+      final settings = await messaging.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+        provisional: false,
       );
 
-      const InitializationSettings initSettings = InitializationSettings(
-        android: androidSettings,
-        iOS: iosSettings,
-      );
+      if (!kIsWeb) {
+        await messaging.setForegroundNotificationPresentationOptions(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+      }
 
-      await _localNotifications.initialize(
-        initSettings,
-        onDidReceiveNotificationResponse: (NotificationResponse response) {
-          if (onSelectNotification != null) {
-            onSelectNotification(response.payload);
-          }
-        },
-      );
+      if (settings.authorizationStatus == AuthorizationStatus.authorized ||
+          settings.authorizationStatus == AuthorizationStatus.provisional) {
+        _fcmToken = await messaging.getToken(
+          vapidKey: kIsWeb ? DefaultFirebaseOptions.webVapidKey : null,
+        );
+        if (!kIsWeb) {
+          await messaging.subscribeToTopic('etqan_all').catchError((_) {});
+        }
+      }
 
-      const AndroidNotificationChannel channel = AndroidNotificationChannel(
-        'etqan_high_importance_channel',
-        'حلقات وتنبيهات إتقان',
-        description: 'قناة إشعارات الحلقات القرآنية المباشرة والتنبيهات الهامة',
-        importance: Importance.max,
-        playSound: true,
-        enableVibration: true,
-      );
+      _tokenRefreshSub?.cancel();
+      _tokenRefreshSub = messaging.onTokenRefresh.listen((newToken) async {
+        _fcmToken = newToken;
+        await syncDeviceTokenWithServer();
+      });
 
-      await _localNotifications
-          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-          ?.createNotificationChannel(channel);
+      // استقبال الإشعارات أثناء فتح التطبيق
+      FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+        final notif = message.notification;
+        final title = notif?.title ?? message.data['title']?.toString() ?? 'منصة إتقان';
+        final body = notif?.body ?? message.data['body']?.toString() ?? '';
+        if (body.isNotEmpty) {
+          showInstantNotification(
+            id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+            title: title,
+            body: body,
+            payload: message.data['type']?.toString(),
+          );
+        }
+        pollServerNotifications();
+      });
 
-      _isLocalInitialized = true;
-      await requestPermissions();
+      // عند الضغط على الإشعار لفتح التطبيق من الخلفية
+      FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+        if (onSelectNotification != null) {
+          onSelectNotification(message.data['type']?.toString());
+        }
+      });
     } catch (e) {
-      debugPrint('Local notifications init error: $e');
+      debugPrint('Firebase Messaging init warning: $e');
+    }
+
+    // 2. تهيئة قنوات الإشعارات المحلية على Android / iOS
+    if (!kIsWeb) {
+      try {
+        const AndroidInitializationSettings androidSettings =
+            AndroidInitializationSettings('@mipmap/ic_launcher');
+
+        const DarwinInitializationSettings iosSettings = DarwinNotificationDetailsInitStub.settings;
+
+        const InitializationSettings initSettings = InitializationSettings(
+          android: androidSettings,
+          iOS: iosSettings,
+        );
+
+        await _localNotifications.initialize(
+          initSettings,
+          onDidReceiveNotificationResponse: (NotificationResponse response) {
+            if (onSelectNotification != null) {
+              onSelectNotification(response.payload);
+            }
+          },
+        );
+
+        const AndroidNotificationChannel channel = AndroidNotificationChannel(
+          'etqan_high_importance_channel',
+          'حلقات وتنبيهات إتقان',
+          description: 'قناة إشعارات الحلقات القرآنية المباشرة والرسائل والتنبيهات الهامة',
+          importance: Importance.max,
+          playSound: true,
+          enableVibration: true,
+        );
+
+        await _localNotifications
+            .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+            ?.createNotificationChannel(channel);
+
+        _isLocalInitialized = true;
+        await requestPermissions();
+      } catch (e) {
+        debugPrint('Local notifications init error: $e');
+      }
     }
 
     await syncDeviceTokenWithServer();
     _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+    _pollTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       pollServerNotifications();
     });
   }
 
-  /// ربط رمز إشعارات الجهاز بالسيرفر بعد تسجيل الدخول
+  /// ربط رمز إشعارات FCM الحقيقي بالسيرفر بعد تسجيل الدخول
   Future<void> syncDeviceTokenWithServer() async {
     try {
       final authToken = await SecureTokenStorage.getToken();
-      if (authToken == null || authToken.isEmpty || _fcmToken == null) return;
-      await _apiClient.registerFcmToken(_fcmToken!);
+      if (authToken == null || authToken.isEmpty) return;
+
+      if (_firebaseReady && (_fcmToken == null || _fcmToken!.isEmpty)) {
+        try {
+          _fcmToken = await FirebaseMessaging.instance.getToken(
+            vapidKey: kIsWeb ? DefaultFirebaseOptions.webVapidKey : null,
+          );
+        } catch (_) {}
+      }
+
+      if (_fcmToken != null && _fcmToken!.isNotEmpty) {
+        await _apiClient.registerFcmToken(_fcmToken!);
+      }
       await pollServerNotifications();
     } catch (_) {}
   }
 
-  /// سحب الإشعارات الجديدة غير المقروءة من السيرفر وإطلاق تنبيه محلي لها
+  /// سحب الإشعارات الجديدة من السيرفر لتحديث الجرس داخل التطبيق (وإطلاق تنبيه محلي عند غياب FCM)
   Future<void> pollServerNotifications() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -147,31 +224,47 @@ class NotificationService {
             .toList();
         _notificationsController.add(notifications);
 
-        final seen = (prefs.getStringList(_seenIdsKey) ?? []).toSet();
-        bool changed = false;
-        for (final n in notifications) {
-          if (!n.isRead && n.id.isNotEmpty && seen.add(n.id)) {
-            changed = true;
-            await showInstantNotification(
-              id: n.id.hashCode,
-              title: n.title,
-              body: n.body,
-              payload: n.type,
+        // عند توفر FCM الحقيقي لا نكرر الإشعار المحلي لنفس الرسالة إلا في حال عدم وجود رمز مسجّل
+        if (!_firebaseReady || _fcmToken == null || _fcmToken!.isEmpty) {
+          final seen = (prefs.getStringList(_seenIdsKey) ?? []).toSet();
+          bool changed = false;
+          for (final n in notifications) {
+            if (!n.isRead && n.id.isNotEmpty && seen.add(n.id)) {
+              changed = true;
+              await showInstantNotification(
+                id: n.id.hashCode,
+                title: n.title,
+                body: n.body,
+                payload: n.type,
+              );
+            }
+          }
+          if (changed) {
+            final list = seen.toList();
+            await prefs.setStringList(
+              _seenIdsKey,
+              list.length > 120 ? list.sublist(list.length - 120) : list,
             );
           }
-        }
-        if (changed) {
-          final list = seen.toList();
-          await prefs.setStringList(
-            _seenIdsKey,
-            list.length > 120 ? list.sublist(list.length - 120) : list,
-          );
         }
       }
     } catch (_) {}
   }
 
   Future<bool> requestPermissions() async {
+    if (kIsWeb) {
+      if (!_firebaseReady) return false;
+      try {
+        final s = await FirebaseMessaging.instance.requestPermission(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+        return s.authorizationStatus == AuthorizationStatus.authorized;
+      } catch (_) {
+        return false;
+      }
+    }
     try {
       final androidImpl = _localNotifications
           .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
@@ -189,7 +282,7 @@ class NotificationService {
     required String body,
     String? payload,
   }) async {
-    if (!_isLocalInitialized) return;
+    if (kIsWeb || !_isLocalInitialized) return;
     try {
       const AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
         'etqan_high_importance_channel',
@@ -281,4 +374,12 @@ class NotificationService {
       ),
     );
   }
+}
+
+class DarwinNotificationDetailsInitStub {
+  static const DarwinInitializationSettings settings = DarwinInitializationSettings(
+    requestAlertPermission: true,
+    requestBadgePermission: true,
+    requestSoundPermission: true,
+  );
 }
