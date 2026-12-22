@@ -18,7 +18,6 @@ import '../sheikhs/sheikhs_screen.dart';
 import '../my_chapters/my_chapters_screen.dart';
 import '../chapters/add_chapter_dialog.dart';
 import '../call/live_recitation_room.dart';
-import '../wallet/wallet_screen.dart';
 import '../competitions/competitions_screen.dart';
 import '../library/library_screen.dart';
 import '../radios/quran_radios_screen.dart';
@@ -447,7 +446,6 @@ class _MoreScreenPlaceholder extends StatelessWidget {
     final userPhone = (user?.phone != null && user!.phone!.isNotEmpty)
         ? user.phone!
         : (user == null ? lang.tr('وضع التصفح كزائر', 'Guest mode') : '');
-    final walletBal = user?.walletBalance.toStringAsFixed(1) ?? '0.0';
 
     return Directionality(
       textDirection: lang.isArabic ? TextDirection.rtl : TextDirection.ltr,
@@ -747,74 +745,6 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                       ],
                     ),
                   ],
-                ),
-              ),
-
-              const SizedBox(height: 10),
-
-              // Wallet Highlight Entry
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const WalletScreen()),
-                    );
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFD6E4DA)),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE9F4ED),
-                            borderRadius: BorderRadius.circular(11),
-                          ),
-                          child: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFF08623C), size: 21),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                lang.tr('محفظتي', 'My Wallet'),
-                                style: const TextStyle(
-                                  fontFamily: 'Dubai',
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF182921),
-                                ),
-                              ),
-                              Text(
-                                lang.tr('الرصيد المتاح وسجل المعاملات', 'Available balance & transactions'),
-                                style: const TextStyle(fontFamily: 'Dubai', fontSize: 11.5, color: Color(0xFF53665C)),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Text(
-                          '$walletBal ${lang.tr('ر.س', 'SAR')}',
-                          style: const TextStyle(
-                            fontFamily: 'Dubai',
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF08623C),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Icon(Icons.chevron_right_rounded, color: Color(0xFF53665C), size: 20),
-                      ],
-                    ),
-                  ),
                 ),
               ),
 

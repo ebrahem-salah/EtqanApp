@@ -309,7 +309,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
           AppFeedback.showError(
             context,
             'حلقة مدفوعة',
-            'هذه الحلقة مدفوعة — يرجى سداد الرسوم من المحفظة أو الشحن عبر Google Play / Apple قبل الدخول.',
+            'هذه الحلقة مدفوعة — يتم الاشتراك فيها عبر متجر Google Play أو Apple App Store.',
           );
           Navigator.of(context).pushReplacement(
             MaterialPageRoute(

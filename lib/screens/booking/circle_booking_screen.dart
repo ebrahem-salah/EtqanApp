@@ -5,7 +5,6 @@ import '../../core/services/notification_service.dart';
 import '../../core/utils/app_feedback.dart';
 import '../../providers/auth_provider.dart';
 import '../call/live_recitation_room.dart';
-import '../wallet/wallet_screen.dart';
 
 class CircleBookingScreen extends StatefulWidget {
   final int? classId;
@@ -36,9 +35,8 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
   String _selectedEdition = 'الشمرلي';
   bool _isVideoCall = false;
 
-  // نوع الجلسة: مجانية (0 ر.س - بدون خصم) أو مدفوعة خاصة (35 ر.س من المحفظة)
+  // نوع الجلسة: مجانية أو مدفوعة (الدفع حصرياً عبر Google Play / Apple App Store)
   bool _isPaidSession = false;
-  double _walletCashBalance = 0.0;
   bool _isSubmitting = false;
 
   late final List<Map<String, String>> _availableDays;
@@ -48,19 +46,6 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
     super.initState();
     _isPaidSession = widget.initialPaidSession || (widget.classPrice != null && widget.classPrice! > 0);
     _availableDays = _generateUpcomingDays();
-    _loadRealWalletBalance();
-  }
-
-  Future<void> _loadRealWalletBalance() async {
-    try {
-      final res = await _apiClient.getMyWallet();
-      if (res.statusCode == 200 && res.data != null) {
-        final bal = double.tryParse('${res.data['data']?['balance'] ?? ''}');
-        if (bal != null && mounted) {
-          setState(() => _walletCashBalance = bal);
-        }
-      }
-    } catch (_) {}
   }
 
   List<Map<String, String>> _generateUpcomingDays() {
@@ -127,7 +112,7 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '✅ تم تأكيد حجز الحلقة العامة بنجاح مجاناً!\nالموعد: $selectedDay $selectedTime\nرصيدك بالمحفظة لم يتأثر (${_walletCashBalance.toStringAsFixed(2)} ر.س)',
+              '✅ تم تأكيد حجز الحلقة العامة بنجاح مجاناً!\nالموعد: $selectedDay $selectedTime',
             ),
             backgroundColor: const Color(0xFF00875A),
             duration: const Duration(seconds: 4),
@@ -146,78 +131,29 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
         );
       } else {
         final sessionFee = (widget.classPrice != null && widget.classPrice! > 0) ? widget.classPrice! : 35.00;
-        if (_walletCashBalance < sessionFee) {
-          if (!mounted) return;
-          showDialog(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              title: const Text('رصيد المحفظة غير كافٍ', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold)),
-              content: Text(
-                'رسوم هذه الحلقة المدفوعة: ${sessionFee.toStringAsFixed(2)} ر.س\nرصيدك المتاح حالياً: ${_walletCashBalance.toStringAsFixed(2)} ر.س\n\nيمكنك شحن المحفظة الآن عبر Google Play أو Apple In-App Purchase ثم تأكيد الحجز.',
-                style: const TextStyle(fontFamily: 'Dubai'),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('إلغاء', style: TextStyle(fontFamily: 'Dubai')),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00875A)),
-                  onPressed: () {
-                    Navigator.of(ctx).pop();
-                    Navigator.of(context)
-                        .push(MaterialPageRoute(builder: (_) => const WalletScreen()))
-                        .then((_) => _loadRealWalletBalance());
-                  },
-                  child: const Text('شحن المحفظة', style: TextStyle(fontFamily: 'Dubai', color: Colors.white, fontWeight: FontWeight.bold)),
-                ),
-              ],
-            ),
-          );
-          return;
-        }
-
-        if (widget.classId == null) {
-          AppFeedback.showError(context, 'تأكيد الحجز', 'معرّف الحلقة غير متوفر للحجز المدفوع');
-          return;
-        }
-        final bookRes = await _apiClient.bookPaidClassWithWallet(
-          widget.classId!,
-          slot: '$selectedDay $selectedTime',
-        );
-        final serverAmount = double.tryParse(
-              '${bookRes.data?['data']?['amount_paid'] ?? sessionFee}',
-            ) ??
-            sessionFee;
-
-        await _loadRealWalletBalance();
-        await NotificationService().scheduleSessionReminder(
-          circleTitle: widget.circleTitle,
-          timeSlot: selectedTime,
-          circleId: widget.classId ?? 110,
-        );
-
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+        await showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: const Text(
+              'الاشتراك عبر المتجر الرسمي',
+              style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold),
+            ),
             content: Text(
-              '✅ تم تأكيد حجز الجلسة الخاصة بنجاح!\nتم خصم ${serverAmount.toStringAsFixed(2)} ر.س من المحفظة.\nرصيدك المتبقي: ${_walletCashBalance.toStringAsFixed(2)} ر.س',
+              'رسوم هذه الحلقة المدفوعة: ${sessionFee.toStringAsFixed(2)} ر.س\n\nسيتم تفعيل الدفع والاشتراك حصرياً عبر متجر Google Play وApple App Store فور ربط حسابات المتاجر — بدون محافظ داخلية.',
+              style: const TextStyle(fontFamily: 'Dubai', height: 1.6),
             ),
-            backgroundColor: const Color(0xFF00875A),
-            duration: const Duration(seconds: 4),
+            actions: [
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00875A)),
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('حسناً', style: TextStyle(fontFamily: 'Dubai', color: Colors.white, fontWeight: FontWeight.bold)),
+              ),
+            ],
           ),
         );
-
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (_) => LiveRecitationRoom(
-              roomId: widget.classId != null ? 'room_srv_${widget.classId}' : 'room_vip_${DateTime.now().millisecondsSinceEpoch}',
-              circleTitle: 'جلسة خاصة 1-on-1: ${widget.circleTitle}',
-              isSheikh: false,
-              classRoomId: widget.classId,
-            ),
-          ),
-        );
+        return;
       }
     } catch (e) {
       if (mounted) {
@@ -365,7 +301,7 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
                           ),
                           const SizedBox(height: 2),
                           const Text(
-                            'بدون خصم من المحفظة',
+                            'متاحة للجميع بدون رسوم',
                             style: TextStyle(fontSize: 10, color: Colors.grey),
                           ),
                         ],
@@ -408,13 +344,13 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
                           ),
                           const SizedBox(height: 6),
                           const Text(
-                            'جلسة فردية خاصة',
+                            'حلقة مدفوعة',
                             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                           ),
                           const SizedBox(height: 2),
-                          const Text(
-                            'خصم 35 ر.س من المحفظة',
-                            style: TextStyle(fontSize: 10, color: Colors.red),
+                          Text(
+                            'عبر Google Play / App Store (${((widget.classPrice != null && widget.classPrice! > 0) ? widget.classPrice! : 35.0).toStringAsFixed(0)} ر.س)',
+                            style: const TextStyle(fontSize: 9.5, color: Color(0xFFB8860B)),
                           ),
                         ],
                       ),
@@ -534,8 +470,8 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
               onPressed: _confirmBooking,
               child: Text(
                 !_isPaidSession
-                    ? '✓ تأكيد حجز الموعد مجاناً (بدون خصم من المحفظة)'
-                    : '🔒 تأكيد حجز الجلسة الخاصة (35.00 ر.س من المحفظة)',
+                    ? '✓ تأكيد حجز الموعد مجاناً'
+                    : '🔒 الاشتراك عبر Google Play / App Store (${((widget.classPrice != null && widget.classPrice! > 0) ? widget.classPrice! : 35.0).toStringAsFixed(2)} ر.س)',
                 style: const TextStyle(
                   fontFamily: 'Dubai',
                   fontSize: 14,
