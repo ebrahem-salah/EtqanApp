@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../services/deep_link_service.dart';
 
 /// غلاف الويب المتجاوب لمنصة إتقان:
 /// - في شاشة تسجيل الدخول: خلفية هادئة مع البطاقة المزدوجة الموحدة (Option 1 Split Card).
@@ -387,6 +388,55 @@ class _DesktopBrandRail extends StatelessWidget {
                 ),
                 const SizedBox(height: 20),
                 Divider(color: Colors.white.withValues(alpha: 0.16), height: 1),
+                const SizedBox(height: 16),
+                // أزرار تنقّل سريعة دائمة على الكمبيوتر حتى لا يعلق المستخدم في أي صفحة
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton.icon(
+                    onPressed: () {
+                      final nav = DeepLinkService.navigatorKey.currentState;
+                      if (nav != null && nav.canPop()) {
+                        nav.maybePop();
+                      }
+                    },
+                    style: TextButton.styleFrom(
+                      backgroundColor: Colors.white.withValues(alpha: 0.12),
+                      foregroundColor: Colors.white,
+                      alignment: Alignment.centerRight,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                    label: const Text(
+                      'رجوع',
+                      style: TextStyle(fontFamily: 'Dubai', fontSize: 13.5, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton.icon(
+                    onPressed: () {
+                      final nav = DeepLinkService.navigatorKey.currentState;
+                      if (nav != null) {
+                        nav.popUntil((route) => route.isFirst);
+                      }
+                    },
+                    style: TextButton.styleFrom(
+                      backgroundColor: Colors.white.withValues(alpha: 0.12),
+                      foregroundColor: Colors.white,
+                      alignment: Alignment.centerRight,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: const Icon(Icons.home_rounded, size: 18),
+                    label: const Text(
+                      'الصفحة الرئيسية',
+                      style: TextStyle(fontFamily: 'Dubai', fontSize: 13.5, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
                 const Spacer(),
                 Container(
                   padding: const EdgeInsets.all(10),

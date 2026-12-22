@@ -266,6 +266,7 @@ class _MyChaptersScreenState extends State<MyChaptersScreen> {
   @override
   Widget build(BuildContext context) {
     final lang = Provider.of<LanguageProvider>(context);
+    final bool canGoBack = Navigator.of(context).canPop();
     return Directionality(
       textDirection: lang.isArabic ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
@@ -279,6 +280,43 @@ class _MyChaptersScreenState extends State<MyChaptersScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (canGoBack) ...[
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.05),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: IconButton(
+                            tooltip: lang.tr('رجوع', 'Back'),
+                            icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF08623C), size: 19),
+                            onPressed: () => Navigator.of(context).maybePop(),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      Text(
+                        lang.tr('حلقاتي', 'My Circles'),
+                        style: const TextStyle(
+                          fontFamily: 'Dubai',
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF191919),
+                        ),
+                      ),
+                    ],
+                  ),
                   Container(
                     width: 44,
                     height: 44,
@@ -300,15 +338,6 @@ class _MyChaptersScreenState extends State<MyChaptersScreen> {
                           MaterialPageRoute(builder: (_) => const NotificationsScreen()),
                         );
                       },
-                    ),
-                  ),
-                  Text(
-                    lang.tr('حلقاتي', 'My Circles'),
-                    style: const TextStyle(
-                      fontFamily: 'Dubai',
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF191919),
                     ),
                   ),
                 ],
