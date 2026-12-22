@@ -281,168 +281,203 @@ class _AddVideoScreenState extends State<AddVideoScreen>
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFFCFBE8),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        centerTitle: true,
-        title: const Text(
-          'إضافة فيديو',
-          style: TextStyle(
-            color: Color(0xFF1E2822),
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            fontFamily: 'Dubai',
-          ),
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(left: 16.0),
-            child: GestureDetector(
-              onTap: () => Navigator.pop(context),
-              child: Container(
-                width: 38,
-                height: 38,
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.arrow_forward_ios_rounded,
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: const Color(0xFFFCFBE8),
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          centerTitle: true,
+          automaticallyImplyLeading: false,
+          leading: Padding(
+            padding: const EdgeInsets.all(8.0),
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.06),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: IconButton(
+                tooltip: 'رجوع',
+                icon: const Icon(Icons.arrow_back_ios_new_rounded,
                     color: Color(0xFF00875A), size: 18),
+                onPressed: () => Navigator.pop(context),
               ),
             ),
           ),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(52),
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.grey.shade200),
+          title: const Text(
+            'إضافة فيديو',
+            style: TextStyle(
+              color: Color(0xFF1E2822),
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              fontFamily: 'Dubai',
             ),
-            child: TabBar(
-              controller: _tabController,
-              indicator: BoxDecoration(
-                color: const Color(0xFF00875A),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              indicatorSize: TabBarIndicatorSize.tab,
-              labelColor: Colors.white,
-              unselectedLabelColor: Colors.grey.shade600,
-              labelStyle: const TextStyle(
-                fontFamily: 'Dubai',
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
-              ),
-              unselectedLabelStyle: const TextStyle(
-                fontFamily: 'Dubai',
-                fontWeight: FontWeight.w500,
-                fontSize: 14,
-              ),
-              tabs: const [
-                Tab(
-                  icon: Icon(Icons.link_rounded, size: 18),
-                  text: 'رابط URL',
-                  iconMargin: EdgeInsets.only(bottom: 2),
+          ),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(62),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: Container(
+                  margin: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFD6E4DA)),
+                  ),
+                  child: TabBar(
+                    controller: _tabController,
+                    dividerColor: Colors.transparent,
+                    indicator: BoxDecoration(
+                      color: const Color(0xFF00875A),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    indicatorSize: TabBarIndicatorSize.tab,
+                    labelColor: Colors.white,
+                    unselectedLabelColor: Colors.grey.shade700,
+                    labelStyle: const TextStyle(
+                      fontFamily: 'Dubai',
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13.5,
+                    ),
+                    unselectedLabelStyle: const TextStyle(
+                      fontFamily: 'Dubai',
+                      fontWeight: FontWeight.w500,
+                      fontSize: 13.5,
+                    ),
+                    tabs: const [
+                      Tab(
+                        height: 40,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.link_rounded, size: 18),
+                            SizedBox(width: 6),
+                            Text('رابط URL'),
+                          ],
+                        ),
+                      ),
+                      Tab(
+                        height: 40,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.upload_file_rounded, size: 18),
+                            SizedBox(width: 6),
+                            Text('ملف من الجهاز'),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                Tab(
-                  icon: Icon(Icons.upload_file_rounded, size: 18),
-                  text: 'ملف من الهاتف',
-                  iconMargin: EdgeInsets.only(bottom: 2),
-                ),
-              ],
+              ),
             ),
           ),
         ),
-      ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 10.0),
-          child: Column(
-            children: [
-              // ── محتوى التاب ──
-              Expanded(
-                child: TabBarView(
-                  controller: _tabController,
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 10.0),
+                child: Column(
                   children: [
-                    _buildUrlTab(),
-                    _buildFileTab(),
+                    // ── محتوى التاب ──
+                    Expanded(
+                      child: TabBarView(
+                        controller: _tabController,
+                        children: [
+                          _buildUrlTab(),
+                          _buildFileTab(),
+                        ],
+                      ),
+                    ),
+
+                    // ── حقل الوصف ──
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFFD6E4DA)),
+                      ),
+                      child: TextField(
+                        controller: _descriptionController,
+                        maxLines: 2,
+                        textAlign: TextAlign.right,
+                        textDirection: TextDirection.rtl,
+                        decoration: const InputDecoration(
+                          hintText: 'وصف الفيديو',
+                          hintStyle: TextStyle(
+                            fontFamily: 'Dubai',
+                            color: Colors.grey,
+                            fontSize: 14,
+                          ),
+                          filled: false,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          contentPadding: EdgeInsets.all(14),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // ── شريط التقدم (ضغط أو رفع) ──
+                    if (_isCompressing || _isUploading) ...[
+                      _buildProgressBar(),
+                      const SizedBox(height: 12),
+                    ],
+
+                    // ── زر الرفع ──
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF08623C),
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                        ),
+                        onPressed: (_isUploading || _isCompressing)
+                            ? null
+                            : _handleUpload,
+                        child: (_isUploading || _isCompressing)
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                    color: Colors.white, strokeWidth: 2),
+                              )
+                            : const Text(
+                                'نشر الفيديو',
+                                style: TextStyle(
+                                  fontFamily: 'Dubai',
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                   ],
                 ),
               ),
-
-              // ── حقل الوصف ──
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.grey.shade300),
-                ),
-                child: TextField(
-                  controller: _descriptionController,
-                  maxLines: 2,
-                  textAlign: TextAlign.right,
-                  textDirection: TextDirection.rtl,
-                  decoration: const InputDecoration(
-                    hintText: 'وصف الفيديو',
-                    hintStyle: TextStyle(
-                      fontFamily: 'Dubai',
-                      color: Colors.grey,
-                      fontSize: 14,
-                    ),
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.all(16),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // ── شريط التقدم (ضغط أو رفع) ──
-              if (_isCompressing || _isUploading) ...[
-                _buildProgressBar(),
-                const SizedBox(height: 12),
-              ],
-
-              // ── زر الرفع ──
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF191919),
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  onPressed: (_isUploading || _isCompressing)
-                      ? null
-                      : _handleUpload,
-                  child: (_isUploading || _isCompressing)
-                      ? const SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: CircularProgressIndicator(
-                              color: Colors.white, strokeWidth: 2),
-                        )
-                      : const Text(
-                          'إضافة فيديو',
-                          style: TextStyle(
-                            fontFamily: 'Dubai',
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
+            ),
           ),
         ),
       ),
@@ -467,7 +502,10 @@ class _AddVideoScreenState extends State<AddVideoScreen>
             decoration: InputDecoration(
               hintText: 'https://www.youtube.com/watch?v=...',
               hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
+              filled: false,
               border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               prefixIcon:

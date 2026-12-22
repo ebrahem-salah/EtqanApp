@@ -300,7 +300,10 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
   @override
   Widget build(BuildContext context) {
     final userRole = Provider.of<AuthProvider>(context).currentUser?.role ?? UserRole.student;
-    final canUploadVideo = userRole != UserRole.student;
+    final canUploadVideo = userRole == UserRole.sheikh ||
+        userRole == UserRole.supervisor ||
+        userRole == UserRole.institution ||
+        userRole == UserRole.admin;
 
     if (_isLoading) {
       return const Scaffold(
@@ -593,9 +596,10 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                           ),
                           if (reel['isLive'] != true &&
                               reel['id'] is int &&
-                              Provider.of<AuthProvider>(context, listen: false).currentUser?.id != null &&
-                              '${reel['user_id'] ?? ''}' ==
-                                  '${Provider.of<AuthProvider>(context, listen: false).currentUser?.id}') ...[
+                              (Provider.of<AuthProvider>(context, listen: false).currentUser?.role == UserRole.admin ||
+                                  (Provider.of<AuthProvider>(context, listen: false).currentUser?.id != null &&
+                                      '${reel['user_id'] ?? ''}' ==
+                                          '${Provider.of<AuthProvider>(context, listen: false).currentUser?.id}'))) ...[
                             const SizedBox(height: 16),
                             _buildActionIcon(
                               icon: Icons.delete_outline_rounded,

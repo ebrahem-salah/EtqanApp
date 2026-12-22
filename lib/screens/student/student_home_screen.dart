@@ -976,7 +976,11 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                               ),
                             ),
                           ],
-                          if (!userIsChild) ...[
+                          if (!userIsChild &&
+                              (user?.role == UserRole.sheikh ||
+                                  user?.role == UserRole.supervisor ||
+                                  user?.role == UserRole.institution ||
+                                  user?.role == UserRole.admin)) ...[
                             const Divider(height: 1, color: Color(0xFFEBF1EC)),
                             _buildModernProfileRow(
                               title: lang.tr('فيديوهاتي', 'My Videos'),
@@ -986,6 +990,8 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                                 MaterialPageRoute(builder: (_) => const MyVideosScreen()),
                               ),
                             ),
+                          ],
+                          if (!userIsChild) ...[
                             const Divider(height: 1, color: Color(0xFFEBF1EC)),
                             _buildModernProfileRow(
                               title: lang.tr('مواقيت الأذان والقبلة', 'Prayer Times & Qiblah'),

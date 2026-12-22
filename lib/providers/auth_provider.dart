@@ -82,13 +82,15 @@ class AuthProvider extends ChangeNotifier {
           name: savedName ?? 'مستخدم إتقان',
           email: savedEmail ?? (savedPhone != null ? '$savedPhone@etqan.com' : 'user@etqan.com'),
           phone: savedPhone,
-          role: savedRole == 'sheikh'
-              ? UserRole.sheikh
-              : (savedRole == 'supervisor'
-                  ? UserRole.supervisor
-                  : (savedRole == 'institution'
-                      ? UserRole.institution
-                      : (savedRole == 'parent' ? UserRole.parent : UserRole.student))),
+          role: (savedRole == 'admin' || savedRole == 'super_admin' || savedRole == 'moderator')
+              ? UserRole.admin
+              : (savedRole == 'sheikh'
+                  ? UserRole.sheikh
+                  : (savedRole == 'supervisor'
+                      ? UserRole.supervisor
+                      : (savedRole == 'institution'
+                          ? UserRole.institution
+                          : (savedRole == 'parent' ? UserRole.parent : UserRole.student)))),
           avatar: '',
           walletBalance: 0.0,
           quranHifzAmount: '3 أجزاء',
@@ -641,7 +643,15 @@ class AuthProvider extends ChangeNotifier {
     final t = (json['type'] ?? json['user_type'] ?? fallbackType ?? json['role'])
         ?.toString()
         .toLowerCase();
-    if (t == 'sheikh' || json['sheikh'] != null) {
+    final roleField = json['role']?.toString().toLowerCase();
+    if (t == 'admin' ||
+        t == 'super_admin' ||
+        t == 'moderator' ||
+        roleField == 'admin' ||
+        roleField == 'super_admin' ||
+        roleField == 'moderator') {
+      role = UserRole.admin;
+    } else if (t == 'sheikh' || json['sheikh'] != null) {
       role = UserRole.sheikh;
     } else if (t == 'supervisor' || json['supervisor'] != null) {
       role = UserRole.supervisor;

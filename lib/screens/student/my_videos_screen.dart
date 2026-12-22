@@ -228,22 +228,26 @@ class _MyVideosScreenState extends State<MyVideosScreen> {
                   ),
                 ),
                 const SizedBox(height: 24),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF00875A),
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                Center(
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF00875A),
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                    ),
+                    icon: const Icon(Icons.add, color: Colors.white, size: 19),
+                    label: const Text(
+                      'إضافة مقطع جديد',
+                      style: TextStyle(fontFamily: 'Dubai', fontSize: 14, color: Colors.white, fontWeight: FontWeight.bold),
+                    ),
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const AddVideoScreen()),
+                      ).then((_) => _loadVideos());
+                    },
                   ),
-                  icon: const Icon(Icons.add, color: Colors.white),
-                  label: const Text(
-                    'إضافة مقطع جديد',
-                    style: TextStyle(fontFamily: 'Dubai', fontSize: 14, color: Colors.white, fontWeight: FontWeight.bold),
-                  ),
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const AddVideoScreen()),
-                    ).then((_) => _loadVideos());
-                  },
                 ),
               ],
             ),
@@ -263,16 +267,19 @@ class _MyVideosScreenState extends State<MyVideosScreen> {
           color: Colors.white,
           borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
         ),
-        child: GridView.builder(
-          padding: const EdgeInsets.all(16),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 0.72,
-          ),
-          itemCount: _videos.length,
-          itemBuilder: (context, index) {
+        child: LayoutBuilder(
+          builder: (ctx, constraints) {
+            final cols = constraints.maxWidth >= 900 ? 4 : (constraints.maxWidth >= 620 ? 3 : 2);
+            return GridView.builder(
+              padding: const EdgeInsets.all(16),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: cols,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+                childAspectRatio: 0.78,
+              ),
+              itemCount: _videos.length,
+              itemBuilder: (context, index) {
             final vid = _videos[index];
             final int? vidId = vid['id'] is int ? vid['id'] as int : int.tryParse('${vid['id']}');
             final isDeleting = _deletingVideoId != null && _deletingVideoId == vidId;
@@ -351,6 +358,8 @@ class _MyVideosScreenState extends State<MyVideosScreen> {
                   ),
                 ],
               ),
+            );
+          },
             );
           },
         ),
