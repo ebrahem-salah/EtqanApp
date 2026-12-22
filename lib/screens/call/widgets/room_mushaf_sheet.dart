@@ -47,7 +47,7 @@ class _RoomMushafSheetState extends State<RoomMushafSheet> with SingleTickerProv
   // حالة المصحف + التفسير الميسر
   late int _selectedSurah;
   late bool _allowedForStudents;
-  double _fontSize = 20.0;
+  double _fontSize = 24.0;
   bool _isLoadingSurah = true;
   String? _surahError;
   List<Map<String, dynamic>> _ayahs = [];
@@ -58,39 +58,11 @@ class _RoomMushafSheetState extends State<RoomMushafSheet> with SingleTickerProv
   bool _isLoadingTafsir = false;
   final List<TapGestureRecognizer> _ayahRecognizers = [];
 
-  // حالة الكتب والشروحات وتظليل الفقرة الحالية
+  // حالة الكتب والشروحات وتظليل الفقرة الحالية (تُجلب من مكتبة السيرفر فقط بدون كتب تجريبية)
   bool _isLoadingBooks = false;
   late List<Map<String, String>> _books;
   int _selectedBookIndex = 0;
   int? _highlightedLine;
-
-  static const List<Map<String, String>> _defaultBooks = [
-    {
-      'title': 'المقدمة الجزرية في التجويد',
-      'chapter': 'باب مخارج الحروف',
-      'text': 'مَخَارِجُ الْحُرُوفِ سَبْعَةَ عَشَرْ — عَلَى الَّذِي يَخْتَارُهُ مَنِ اخْتَبَرْ\nفَأَلِفُ الْجَوْفِ وَأُخْتَاهَا وَهِيْ — حُرُوفُ مَدٍّ لِلْهَوَاءِ تَنْتَهِيْ\nثُمَّ لِأَقْصَى الْحَلْقِ هَمْزٌ هَاءُ — وَمِنْ وَسَطِهِ فَعَيْنٌ حَاءُ',
-    },
-    {
-      'title': 'تحفة الأطفال والغلمان',
-      'chapter': 'أحكام النون الساكنة والتنوين',
-      'text': 'لِلنُّونِ إِنْ تَسْكُنْ وَلِلتَّنْوِينِ — أَرْبَعُ أَحْكَامٍ فَخُذْ تَبْيِينِي\nفَالأَوَّلُ الإِظْهَارُ قَبْلَ أَحْرُفِ — لِلْحَلْقِ سِتٌّ رُتِّبَتْ فَلْتَعْرِفِ\nهَمْزٌ فَهَاءٌ ثُمَّ عَيْنٌ حَاءُ — مُهْمَلَتَانِ ثُمَّ غَيْنٌ خَاءُ',
-    },
-    {
-      'title': 'الأربعون النووية',
-      'chapter': 'الحديث الأول: الأعمال بالنيات',
-      'text': 'عَنْ أَمِيرِ الْمُؤْمِنِينَ أَبِي حَفْصٍ عُمَرَ بْنِ الْخَطَّابِ رَضِيَ اللَّهُ عَنْهُ قَالَ: سَمِعْتُ رَسُولَ اللَّهِ ﷺ يَقُولُ:\n«إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى، فَمَنْ كَانَتْ هِجْرَتُهُ إِلَى اللَّهِ وَرَسُولِهِ فَهِجْرَتُهُ إِلَى اللَّهِ وَرَسُولِهِ، وَمَنْ كَانَتْ هِجْرَتُهُ لِدُنْيَا يُصِيبُهَا أَوِ امْرَأَةٍ يَنْكِحُهَا فَهِجْرَتُهُ إِلَى مَا هَاجَرَ إِلَيْهِ».',
-    },
-    {
-      'title': 'رياض الصالحين',
-      'chapter': 'باب الإخلاص وإحضار النية',
-      'text': 'قَالَ اللَّهُ تَعَالَى: {وَمَا أُمِرُوا إِلَّا لِيَعْبُدُوا اللَّهَ مُخْلِصِينَ لَهُ الدِّينَ حُنَفَاءَ وَيُقِيمُوا الصَّلَاةَ وَيُؤْتُوا الزَّكَاةَ وَذَلِكَ دِينُ الْقَيِّمَةِ}.\nوَعَنْ أَبِي هُرَيْرَةَ رَضِيَ اللَّهُ عَنْهُ قَالَ: قَالَ رَسُولُ اللَّهِ ﷺ: «إِنَّ اللَّهَ لَا يَنْظُرُ إِلَى أَجْسَادِكُمْ وَلَا إِلَى صُوَرِكُمْ، وَلَكِنْ يَنْظُرُ إِلَى قُلُوبِكُمْ وَأَعْمَالِكُمْ».',
-    },
-    {
-      'title': 'التفسير الميسر',
-      'chapter': 'تفسير سورة الفاتحة',
-      'text': '{بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ}\nأبدأ قراءتي مستعيناً بالله، والله علم على الرب المعبود بحق دون سواه. والرحمن: ذو الرحمة العامة الشاملة لجميع الخلائق، والرحيم: بالمؤمنين.\n{الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ}\nالثناء على الله بصفاته التي كلها أوصاف كمال، وبنعمه الظاهرة والباطنة.',
-    },
-  ];
 
   @override
   void initState() {
@@ -103,7 +75,7 @@ class _RoomMushafSheetState extends State<RoomMushafSheet> with SingleTickerProv
     _selectedSurah = widget.initialSurah.clamp(1, 114);
     _allowedForStudents = widget.initialAllowedForStudents;
     _highlightedLine = widget.initialHighlightedLine;
-    _books = List<Map<String, String>>.from(_defaultBooks);
+    _books = <Map<String, String>>[];
 
     if (widget.initialBookTitle != null && widget.initialBookTitle!.isNotEmpty) {
       final idx = _books.indexWhere((b) => b['title'] == widget.initialBookTitle);
@@ -324,18 +296,49 @@ class _RoomMushafSheetState extends State<RoomMushafSheet> with SingleTickerProv
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: MediaQuery.of(context).size.height * 0.85,
+      width: double.infinity,
+      height: MediaQuery.of(context).size.height * 0.96,
       decoration: const BoxDecoration(
         color: Color(0xFFFFFDF5),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: Column(
         children: [
-          Container(
-            margin: const EdgeInsets.only(top: 10, bottom: 6),
-            width: 42,
-            height: 4,
-            decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(4)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'إغلاق',
+                  icon: const Icon(Icons.close_rounded, color: Color(0xFF1E2822), size: 22),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+                const Spacer(),
+                Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(4)),
+                ),
+                const Spacer(),
+                if (!widget.isSheikh) ...[
+                  IconButton(
+                    tooltip: 'تصغير الخط',
+                    icon: const Icon(Icons.text_decrease_rounded, size: 19, color: Color(0xFF00875A)),
+                    onPressed: () {
+                      if (_fontSize > 16) setState(() => _fontSize -= 2);
+                    },
+                  ),
+                  IconButton(
+                    tooltip: 'تكبير الخط',
+                    icon: const Icon(Icons.text_increase_rounded, size: 19, color: Color(0xFF00875A)),
+                    onPressed: () {
+                      if (_fontSize < 36) setState(() => _fontSize += 2);
+                    },
+                  ),
+                ] else
+                  const SizedBox(width: 40),
+              ],
+            ),
           ),
 
           // تبويبا المحتوى: المصحف العثماني | الكتب والشروحات
@@ -644,6 +647,39 @@ class _RoomMushafSheetState extends State<RoomMushafSheet> with SingleTickerProv
   }
 
   Widget _buildBooksTab() {
+    if (_books.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: _isLoadingBooks
+              ? const CircularProgressIndicator(color: Color(0xFF00875A))
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.menu_book_outlined, size: 52, color: Colors.grey.shade400),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'لا توجد كتب متاحة في المكتبة حالياً',
+                      style: TextStyle(fontFamily: 'Dubai', fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF4A5F55)),
+                    ),
+                    const SizedBox(height: 10),
+                    if (widget.isSheikh)
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00875A), foregroundColor: Colors.white),
+                        onPressed: _openCustomLessonDialog,
+                        icon: const Icon(Icons.post_add_rounded, size: 18),
+                        label: const Text('إضافة شرح درس', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold)),
+                      ),
+                    TextButton.icon(
+                      onPressed: _loadServerBooks,
+                      icon: const Icon(Icons.refresh_rounded, size: 18, color: Color(0xFF00875A)),
+                      label: const Text('إعادة التحميل', style: TextStyle(fontFamily: 'Dubai', color: Color(0xFF00875A))),
+                    ),
+                  ],
+                ),
+        ),
+      );
+    }
     final safeIdx = _selectedBookIndex.clamp(0, _books.length - 1);
     final selectedBook = _books[safeIdx];
     final lines = (selectedBook['text'] ?? '')

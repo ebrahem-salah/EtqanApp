@@ -1087,6 +1087,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: double.infinity),
       backgroundColor: Colors.transparent,
       builder: (_) => RoomMushafSheet(
         initialTabIndex: _syncedContentTab,

@@ -914,9 +914,11 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
                 showModalBottomSheet(
                   context: context,
                   isScrollControlled: true,
+                  constraints: const BoxConstraints(maxWidth: double.infinity),
                   backgroundColor: Colors.transparent,
                   builder: (_) => SizedBox(
-                    height: MediaQuery.of(context).size.height * 0.9,
+                    width: double.infinity,
+                    height: MediaQuery.of(context).size.height * 0.96,
                     child: RoomMushafSheet(
                       initialSurah: 1,
                       isSheikh: false,

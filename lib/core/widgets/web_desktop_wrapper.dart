@@ -347,32 +347,11 @@ class _DesktopBrandRail extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Container(
-                  width: 72,
-                  height: 72,
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFFEF9),
-                    borderRadius: BorderRadius.circular(18),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.2),
-                        blurRadius: 14,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
-                  ),
-                  child: Image.asset(
-                    'assets/logo/etqan_logo_original.png',
-                    fit: BoxFit.contain,
-                  ),
-                ),
-                const SizedBox(height: 12),
                 const Text(
                   'منصة إتقان',
                   style: TextStyle(
                     fontFamily: 'Dubai',
-                    fontSize: 20,
+                    fontSize: 22,
                     fontWeight: FontWeight.bold,
                     color: Colors.white,
                   ),
@@ -437,7 +416,19 @@ class _DesktopBrandRail extends StatelessWidget {
                     ),
                   ),
                 ),
-                const Spacer(),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 10),
+                    child: Center(
+                      child: Image.asset(
+                        'assets/logo/etqan_logo_original.png',
+                        fit: BoxFit.contain,
+                        color: Colors.white.withValues(alpha: 0.94),
+                        colorBlendMode: BlendMode.srcIn,
+                      ),
+                    ),
+                  ),
+                ),
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
