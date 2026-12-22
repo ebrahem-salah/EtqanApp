@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/user_chapters_service.dart';
@@ -239,10 +240,30 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
   ];
 
   late List<Map<String, dynamic>> _sectionsConfig = List<Map<String, dynamic>>.from(_defaultSectionsConfig);
+  bool _isListView = false;
+
+  Future<void> _loadViewMode() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getBool('etqan_categories_list_view');
+      if (saved != null && mounted) {
+        setState(() => _isListView = saved);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _setViewMode(bool listView) async {
+    setState(() => _isListView = listView);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('etqan_categories_list_view', listView);
+    } catch (_) {}
+  }
 
   @override
   void initState() {
     super.initState();
+    _loadViewMode();
     _loadServerCategories();
     _loadLiveClasses();
     _loadPlacementStatus();
@@ -876,22 +897,96 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                     ),
                     const SizedBox(height: 16),
 
-                    // 3. شبكة الأقسام الرئيسية
+                    // 3. شبكة / قائمة الأقسام الرئيسية مع زر تبديل طريقة العرض
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          lang.tr('الأقسام الرئيسية', 'Main Sections'),
-                          style: const TextStyle(
-                            fontFamily: 'Dubai',
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.bold,
-                            color: inkColor,
-                          ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              lang.tr('الأقسام الرئيسية', 'Main Sections'),
+                              style: const TextStyle(
+                                fontFamily: 'Dubai',
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.bold,
+                                color: inkColor,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '(${filtered.length})',
+                              style: const TextStyle(fontFamily: 'Dubai', fontSize: 12, color: mutedColor),
+                            ),
+                          ],
                         ),
-                        Text(
-                          '${filtered.length} ${lang.tr('قسم', 'sections')}',
-                          style: const TextStyle(fontFamily: 'Dubai', fontSize: 12, color: mutedColor),
+                        Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFD6E4DA)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              InkWell(
+                                borderRadius: BorderRadius.circular(7),
+                                onTap: () => _setViewMode(false),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: !_isListView ? primaryGreen : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(7),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.grid_view_rounded, size: 15, color: !_isListView ? Colors.white : mutedColor),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        lang.tr('مربعات', 'Grid'),
+                                        style: TextStyle(
+                                          fontFamily: 'Dubai',
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.bold,
+                                          color: !_isListView ? Colors.white : mutedColor,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 2),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(7),
+                                onTap: () => _setViewMode(true),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: _isListView ? primaryGreen : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(7),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.view_list_rounded, size: 16, color: _isListView ? Colors.white : mutedColor),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        lang.tr('سطور', 'List'),
+                                        style: TextStyle(
+                                          fontFamily: 'Dubai',
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.bold,
+                                          color: _isListView ? Colors.white : mutedColor,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -910,17 +1005,12 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                           style: TextStyle(fontFamily: 'Dubai', color: mutedColor),
                         ),
                       )
-                    else
-                      GridView.builder(
+                    else if (_isListView)
+                      ListView.separated(
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         itemCount: filtered.length,
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          crossAxisSpacing: 10,
-                          mainAxisSpacing: 10,
-                          childAspectRatio: 2.1,
-                        ),
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
                         itemBuilder: (ctx, i) {
                           final origIdx = filtered[i].key;
                           final sec = filtered[i].value;
@@ -929,75 +1019,170 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                           final iconText = (sec['icon'] ?? '📖').toString();
 
                           return InkWell(
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(14),
                             onTap: () => setState(() {
                               _selectedCategoryIndex = origIdx;
                               _openedCategoryIndex = origIdx;
                             }),
                             child: Container(
-                              padding: const EdgeInsets.all(12),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                               decoration: BoxDecoration(
                                 color: Colors.white,
-                                borderRadius: BorderRadius.circular(16),
+                                borderRadius: BorderRadius.circular(14),
                                 border: Border.all(color: const Color(0xFFD6E4DA)),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: const Color(0xFF103525).withValues(alpha: 0.04),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 3),
+                                    color: const Color(0xFF103525).withValues(alpha: 0.03),
+                                    blurRadius: 6,
+                                    offset: const Offset(0, 2),
                                   ),
                                 ],
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              child: Row(
                                 children: [
-                                  Row(
+                                  Container(
+                                    width: 38,
+                                    height: 38,
+                                    decoration: BoxDecoration(
+                                      color: mintBg,
+                                      borderRadius: BorderRadius.circular(11),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Text(iconText, style: const TextStyle(fontSize: 19)),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      lang.translateSection(title),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontFamily: 'Dubai',
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold,
+                                        color: inkColor,
+                                      ),
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF3F6F4),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      '$subsCount ${lang.tr('فروع', 'tracks')}',
+                                      style: const TextStyle(
+                                        fontFamily: 'Dubai',
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: primaryGreen,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  const Icon(Icons.chevron_left_rounded, size: 20, color: mutedColor),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      )
+                    else
+                      LayoutBuilder(
+                        builder: (ctx, constraints) {
+                          final w = constraints.maxWidth;
+                          final int cols = w >= 900 ? 4 : (w >= 620 ? 3 : 2);
+                          final double cardHeight = w >= 900 ? 104 : (w >= 620 ? 102 : 98);
+                          return GridView.builder(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: filtered.length,
+                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: cols,
+                              crossAxisSpacing: 10,
+                              mainAxisSpacing: 10,
+                              mainAxisExtent: cardHeight,
+                            ),
+                            itemBuilder: (ctx, i) {
+                              final origIdx = filtered[i].key;
+                              final sec = filtered[i].value;
+                              final subsCount = (sec['subs'] as List?)?.length ?? 0;
+                              final title = (sec['title'] ?? '').toString();
+                              final iconText = (sec['icon'] ?? '📖').toString();
+
+                              return InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () => setState(() {
+                                  _selectedCategoryIndex = origIdx;
+                                  _openedCategoryIndex = origIdx;
+                                }),
+                                child: Container(
+                                  padding: const EdgeInsets.all(11),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(color: const Color(0xFFD6E4DA)),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: const Color(0xFF103525).withValues(alpha: 0.04),
+                                        blurRadius: 8,
+                                        offset: const Offset(0, 3),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
                                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Container(
-                                        width: 38,
-                                        height: 38,
-                                        decoration: BoxDecoration(
-                                          color: mintBg,
-                                          borderRadius: BorderRadius.circular(11),
-                                        ),
-                                        alignment: Alignment.center,
-                                        child: Text(iconText, style: const TextStyle(fontSize: 19)),
-                                      ),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFFF3F6F4),
-                                          borderRadius: BorderRadius.circular(999),
-                                        ),
-                                        child: Text(
-                                          '$subsCount ${lang.tr('فروع', 'tracks')}',
-                                          style: const TextStyle(
-                                            fontFamily: 'Dubai',
-                                            fontSize: 10.5,
-                                            fontWeight: FontWeight.bold,
-                                            color: primaryGreen,
+                                      Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Container(
+                                            width: 34,
+                                            height: 34,
+                                            decoration: BoxDecoration(
+                                              color: mintBg,
+                                              borderRadius: BorderRadius.circular(10),
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: Text(iconText, style: const TextStyle(fontSize: 17)),
                                           ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFF3F6F4),
+                                              borderRadius: BorderRadius.circular(999),
+                                            ),
+                                            child: Text(
+                                              '$subsCount ${lang.tr('فروع', 'tracks')}',
+                                              style: const TextStyle(
+                                                fontFamily: 'Dubai',
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.bold,
+                                                color: primaryGreen,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      Text(
+                                        lang.translateSection(title),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontFamily: 'Dubai',
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.bold,
+                                          color: inkColor,
+                                          height: 1.2,
                                         ),
                                       ),
                                     ],
                                   ),
-                                  Text(
-                                    lang.translateSection(title),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontFamily: 'Dubai',
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.bold,
-                                      color: inkColor,
-                                      height: 1.25,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                                ),
+                              );
+                            },
                           );
                         },
                       ),
