@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
-import '../../core/constants/country_codes.dart';
 import '../../core/network/api_client.dart';
 import '../../core/utils/app_feedback.dart';
-import '../../core/widgets/country_picker_bottom_sheet.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -18,10 +16,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _newPasswordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
-  int _currentStep = 1; // 1: Input Phone/Email, 2: OTP, 3: New Password, 4: Success
+  int _currentStep = 1; // 1: Input Email, 2: OTP, 3: New Password, 4: Success
   bool _isLoading = false;
-  String _selectedCountryCode = '+966';
-  String _selectedCountryFlag = '🇸🇦';
+  final String _selectedCountryCode = '+966';
+  String? _otpError;
   bool _obscureNewPass = true;
   bool _obscureConfirmPass = true;
 
@@ -36,6 +34,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   final ApiClient _apiClient = ApiClient();
 
+  String _extractApiError(Object e, String fallback) {
+    final formatted = AppFeedback.formatError(e);
+    return formatted.replaceFirst(RegExp(r'^\[\d+\]\s*'), '').trim().isNotEmpty
+        ? formatted.replaceFirst(RegExp(r'^\[\d+\]\s*'), '').trim()
+        : fallback;
+  }
+
   Future<void> _sendOtp() async {
     final input = _phoneOrEmailController.text.trim();
     if (input.isEmpty || !input.contains('@')) {
@@ -48,7 +53,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       return;
     }
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _otpError = null;
+    });
     try {
       await _apiClient.sendOtp(
         target: input,
@@ -61,6 +69,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         setState(() {
           _isLoading = false;
           _currentStep = 2;
+          _otpError = null;
         });
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -71,27 +80,63 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _isLoading = false);
-        AppFeedback.showError(context, 'إرسال رمز الاستعادة', e);
+        final msg = _extractApiError(e, 'تعذر إرسال رمز الاستعادة حالياً');
+        setState(() {
+          _isLoading = false;
+          _otpError = msg;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(msg, style: const TextStyle(fontFamily: 'Dubai')),
+            backgroundColor: Colors.red.shade700,
+            duration: const Duration(seconds: 5),
+          ),
+        );
       }
     }
   }
 
-  void _verifyOtp() {
+  Future<void> _verifyOtp() async {
     final otp = _otpController.text.trim();
     if (otp.length < 4) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('يرجى إدخال رمز التحقق المكون من 4 أرقام على الأقل'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      setState(() => _otpError = 'يرجى إدخال رمز التحقق المرسل إلى بريدك الإلكتروني');
       return;
     }
 
     setState(() {
-      _currentStep = 3;
+      _isLoading = true;
+      _otpError = null;
     });
+
+    try {
+      await _apiClient.verifyResetOtp(
+        target: _phoneOrEmailController.text.trim(),
+        otp: otp,
+        countryCode: _selectedCountryCode,
+      );
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _otpError = null;
+          _currentStep = 3;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        final msg = _extractApiError(e, 'رمز التحقق غير صحيح أو منتهي الصلاحية');
+        setState(() {
+          _isLoading = false;
+          _otpError = msg;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(msg, style: const TextStyle(fontFamily: 'Dubai')),
+            backgroundColor: Colors.red.shade700,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _resetPassword() async {
@@ -305,16 +350,46 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   child: TextField(
                     controller: _otpController,
                     keyboardType: TextInputType.number,
+                    maxLength: 6,
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: 8),
                     decoration: const InputDecoration(
-                      hintText: '••••',
+                      counterText: '',
+                      hintText: '••••••',
                       hintStyle: TextStyle(color: Colors.grey, fontSize: 20),
                       border: InputBorder.none,
                     ),
                   ),
                 ),
-                const SizedBox(height: 24),
+                if (_otpError != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF1F1),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.red.shade300),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.error_outline_rounded, color: Colors.red.shade700, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _otpError!,
+                            style: TextStyle(
+                              fontFamily: 'Dubai',
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.red.shade800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 20),
                 SizedBox(
                   height: 50,
                   child: ElevatedButton(
@@ -322,17 +397,23 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       backgroundColor: const Color(0xFF00875A),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
                     ),
-                    onPressed: _verifyOtp,
-                    child: const Text(
-                      'تحقق ومتابعة',
-                      style: TextStyle(fontFamily: 'Dubai', fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
-                    ),
+                    onPressed: _isLoading ? null : _verifyOtp,
+                    child: _isLoading
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                          )
+                        : const Text(
+                            'تحقق ومتابعة',
+                            style: TextStyle(fontFamily: 'Dubai', fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
+                          ),
                   ),
                 ),
                 const SizedBox(height: 12),
                 Center(
                   child: TextButton(
-                    onPressed: _sendOtp,
+                    onPressed: _isLoading ? null : _sendOtp,
                     child: const Text(
                       'إعادة إرسال الرمز',
                       style: TextStyle(fontFamily: 'Dubai', color: Color(0xFF00875A)),

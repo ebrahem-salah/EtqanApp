@@ -803,6 +803,18 @@ class ApiClient {
     });
   }
 
+  Future<Response> verifyResetOtp({
+    required String target,
+    required String otp,
+    String countryCode = '+966',
+  }) async {
+    return await dio.post('/auth/forgot-password/verify-otp', data: {
+      'target': target,
+      'country_code': countryCode,
+      'otp': otp,
+    });
+  }
+
   Future<Response> resetPasswordWithOtp({
     required String target,
     required String otp,

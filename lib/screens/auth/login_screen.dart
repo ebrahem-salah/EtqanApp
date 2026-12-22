@@ -12,7 +12,6 @@ import '../../providers/auth_provider.dart';
 import '../student/student_home_screen.dart';
 import 'register_screen.dart';
 import 'forgot_password_screen.dart';
-import 'otp_verification_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   final bool skipAutoBiometric;
@@ -312,47 +311,6 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       );
     }
-  }
-
-  void _navigateToOtp() async {
-    final target = _emailController.text.trim();
-    if (target.isEmpty || !target.contains('@')) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('يرجى إدخال البريد الإلكتروني لإرسال رمز التحقق (OTP)',
-              style: TextStyle(fontFamily: 'Dubai')),
-          backgroundColor: AppColors.error,
-        ),
-      );
-      return;
-    }
-
-    final auth = Provider.of<AuthProvider>(context, listen: false);
-    final ok = await auth.sendOtp(phone: target, countryCode: _selectedCountryCode, channel: 'email');
-
-    if (!mounted) return;
-    if (!ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            auth.errorMessage ?? 'تعذر إرسال رمز التحقق إلى البريد الإلكتروني حالياً',
-            style: const TextStyle(fontFamily: 'Dubai'),
-          ),
-          backgroundColor: AppColors.error,
-        ),
-      );
-      return;
-    }
-
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => OtpVerificationScreen(
-          phone: target,
-          countryCode: _selectedCountryCode,
-          initialViaWhatsApp: false,
-        ),
-      ),
-    );
   }
 
   void _handleGoogleSignIn() async {
@@ -760,30 +718,6 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ],
           ],
-        ),
-        const SizedBox(height: 9),
-
-        // Secondary OTP button
-        SizedBox(
-          height: 44,
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              backgroundColor: Colors.transparent,
-              side: const BorderSide(color: Color(0xFFC2D7C9)),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-            ),
-            onPressed: _navigateToOtp,
-            icon: const Icon(Icons.chat_bubble_outline_rounded, color: primaryGreen, size: 17),
-            label: const Text(
-              'الدخول السريع برمز التحقق (OTP)',
-              style: TextStyle(
-                fontFamily: 'Dubai',
-                color: primaryGreen,
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
         ),
         const SizedBox(height: 12),
 
