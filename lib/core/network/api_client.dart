@@ -429,9 +429,16 @@ class ApiClient {
   }
 
   /// End class / circle with optional recording URL
-  Future<Response> endClass(int classId, {String? recordUrl}) async {
+  Future<Response> endClass(
+    int classId, {
+    String? recordUrl,
+    bool autoCloseEmpty = false,
+    int? liveCount,
+  }) async {
     return await dio.post('/classes/$classId/end', data: {
       if (recordUrl != null) 'record_url': recordUrl,
+      if (autoCloseEmpty) 'auto_close_empty': true,
+      if (liveCount != null) 'live_count': liveCount,
     });
   }
 

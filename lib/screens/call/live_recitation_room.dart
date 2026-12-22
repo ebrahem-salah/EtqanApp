@@ -93,6 +93,8 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
   final Map<String, bool> _remoteCameraOn = {};
   final Map<String, String> _remoteUsers = {};
   bool _isPublishing = false;
+  bool _hasJoinedZegoRoom = false;
+  bool _hasEndedClass = false;
   List<String> _activeCdnUrls = [];
   bool _useFrontCamera = true;
   double _soundLevel = 0.0;
@@ -125,12 +127,12 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
     return t.contains('مراجعة') || t.contains('فمي');
   }
 
-  bool get _isSoloInRoom => _remoteUsers.isEmpty && _subscribersCount <= 1;
+  bool get _isSoloInRoom => _remoteUsers.isEmpty;
 
   bool get _canCloseCircle {
     if (_isAdminOrSupervisor) return true;
     if (widget.isSheikh) return true;
-    if (_isReviewOrFamiCircle && _isSoloInRoom) return true;
+    if (_isSoloInRoom) return true;
     return false;
   }
 
@@ -677,10 +679,12 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
     await _stopMixedAudioRecording();
 
     if (widget.classRoomId != null) {
+      _hasEndedClass = true;
       try {
         await _apiClient.endClass(
           widget.classRoomId!,
           recordUrl: _uploadedRecordUrl,
+          liveCount: _remoteUsers.length,
         );
       } catch (_) {}
     }
@@ -2476,6 +2480,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
             state == ZegoRoomState.Connecting;
         setState(() {
           if (state == ZegoRoomState.Connected && errorCode == 0) {
+            _hasJoinedZegoRoom = true;
             _roomDiagnosticStatus = '✅ متصل بالبث المباشر (${widget.roomId})';
             _roomDiagnosticIsError = false;
           } else if (isTransientReconnect) {
@@ -2627,6 +2632,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
             _roomDiagnosticStatus = '❌ فشل دخول غرفة البث (كود: ${loginRes.errorCode})';
             _roomDiagnosticIsError = true;
           } else {
+            _hasJoinedZegoRoom = true;
             _roomDiagnosticStatus = '✅ متصل بغرفة البث (${widget.roomId})';
             _roomDiagnosticIsError = false;
           }
@@ -2889,6 +2895,22 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
   }
 
   Future<void> _destroyZego() async {
+    // عند مغادرة أي غرفة مفتوحة ولا يوجد فيها أي متصل آخر، أُغلقها تلقائياً على السيرفر
+    if (_hasJoinedZegoRoom &&
+        !_hasEndedClass &&
+        _remoteUsers.isEmpty &&
+        widget.classRoomId != null) {
+      _hasEndedClass = true;
+      try {
+        _apiClient
+            .endClass(
+              widget.classRoomId!,
+              autoCloseEmpty: true,
+              liveCount: 0,
+            )
+            .then((_) {}, onError: (_) {});
+      } catch (_) {}
+    }
     try {
       ZegoExpressEngine.onRoomStateUpdate = null;
       ZegoExpressEngine.onRoomStreamUpdate = null;
