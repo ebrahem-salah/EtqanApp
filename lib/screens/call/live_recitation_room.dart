@@ -91,6 +91,9 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
   int? _localViewID;
   final Map<String, Widget> _remoteStreams = {};
   final Map<String, bool> _remoteCameraOn = {};
+  final Map<String, int> _remoteViewIDs = {};
+  final Set<String> _remotePlayingStreams = {};
+  final Map<String, int> _remoteAttachSeq = {};
   final Map<String, String> _remoteUsers = {};
   bool _isPublishing = false;
   bool _hasJoinedZegoRoom = false;
@@ -2500,45 +2503,46 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
 
       // استقبال تيارات الفيديو والصوت للمشتركين عن بُعد (الشيخ والطلاب في نفس الغرفة)
       ZegoExpressEngine.onRoomStreamUpdate = (roomID, updateType, streamList, extendedData) async {
-        if (!mounted || roomID != widget.roomId) return;
+        if (!mounted || _isDisposed || roomID != widget.roomId) return;
         if (updateType == ZegoUpdateType.Add) {
           for (var stream in streamList) {
-            int? capturedViewId;
-            final widgetView = await ZegoExpressEngine.instance.createCanvasView((viewID) {
-              capturedViewId = viewID;
-            });
-            if (mounted && widgetView != null) {
+            final streamID = stream.streamID;
+            if (_remoteStreams.containsKey(streamID)) {
+              final existingViewId = _remoteViewIDs[streamID];
+              if (existingViewId != null) {
+                _attachRemoteStreamToView(streamID, existingViewId);
+              }
+              continue;
+            }
+            // على الويب وغيره: نستدعي startPlayingStream / updatePlayingCanvas داخل onViewCreated
+            // لأن ZegoExpressPlatformViewImpl لا يطلق onViewCreated إلا بعد وجود zego-view-ID فعلياً في الـ DOM
+            final widgetView = await ZegoExpressEngine.instance.createCanvasView(
+              (viewID) {
+                _attachRemoteStreamToView(streamID, viewID);
+              },
+              key: ValueKey('remote_stream_$streamID'),
+            );
+            if (mounted && !_isDisposed && widgetView != null) {
               setState(() {
-                _remoteStreams[stream.streamID] = widgetView;
+                _remoteStreams[streamID] = widgetView;
+                _remoteCameraOn.putIfAbsent(streamID, () => true);
               });
             }
-            // على الويب: يجب انتظار تركيب عنصر zego-view-ID في الـ DOM قبل استدعاء startPlayingStream
-            if (kIsWeb) {
-              await Future<void>.delayed(const Duration(milliseconds: 280));
-            }
-            if (!mounted || _isDisposed) return;
-            try {
-              final canvas = capturedViewId != null
-                  ? ZegoCanvas(capturedViewId!, viewMode: ZegoViewMode.AspectFill)
-                  : null;
-              await ZegoExpressEngine.instance.startPlayingStream(
-                stream.streamID,
-                canvas: canvas,
-              );
-              await ZegoExpressEngine.instance.mutePlayStreamAudio(stream.streamID, false);
-              await ZegoExpressEngine.instance.setPlayVolume(stream.streamID, 100);
-              await ZegoExpressEngine.instance.setAllPlayStreamVolume(100);
-              await ZegoExpressEngine.instance.muteAllPlayStreamAudio(false);
-            } catch (_) {}
           }
         } else if (updateType == ZegoUpdateType.Delete) {
           for (var stream in streamList) {
+            final streamID = stream.streamID;
+            _remoteAttachSeq[streamID] = (_remoteAttachSeq[streamID] ?? 0) + 1;
             try {
-              await ZegoExpressEngine.instance.stopPlayingStream(stream.streamID);
+              await ZegoExpressEngine.instance.stopPlayingStream(streamID);
             } catch (_) {}
             if (mounted) {
               setState(() {
-                _remoteStreams.remove(stream.streamID);
+                _remoteStreams.remove(streamID);
+                _remoteCameraOn.remove(streamID);
+                _remoteViewIDs.remove(streamID);
+                _remotePlayingStreams.remove(streamID);
+                _remoteAttachSeq.remove(streamID);
               });
             }
           }
@@ -2624,12 +2628,30 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
         if (addedChat) _scrollToBottom();
       };
 
-      // متابعة حالة كاميرا الطرف الآخر (لعدم عرض شاشة سوداء إذا كان الاتصال صوتياً فقط)
+      // متابعة حالة كاميرا الطرف الآخر (لعدم عرض شاشة سوداء إذا أغلق الكاميرا فعلياً فقط)
       ZegoExpressEngine.onRemoteCameraStateUpdate = (streamID, state) {
-        if (!mounted) return;
+        if (!mounted || _isDisposed) return;
+        final isExplicitlyOff = state == ZegoRemoteDeviceState.Disable ||
+            state == ZegoRemoteDeviceState.Mute ||
+            state == ZegoRemoteDeviceState.Unplugged ||
+            state == ZegoRemoteDeviceState.NoAuthorization;
+        final isExplicitlyOn = state == ZegoRemoteDeviceState.Open ||
+            state == ZegoRemoteDeviceState.NotSupport;
+        if (!isExplicitlyOff && !isExplicitlyOn) return;
         setState(() {
-          _remoteCameraOn[streamID] = state == ZegoRemoteDeviceState.Open;
+          _remoteCameraOn[streamID] = !isExplicitlyOff;
         });
+        if (!isExplicitlyOff) {
+          ZegoExpressEngine.instance.mutePlayStreamVideo(streamID, false).catchError((_) {});
+          final viewId = _remoteViewIDs[streamID];
+          if (viewId != null && _remotePlayingStreams.contains(streamID)) {
+            final canvas = ZegoCanvas(
+              viewId,
+              viewMode: kIsWeb ? ZegoViewMode.AspectFit : ZegoViewMode.AspectFill,
+            );
+            ZegoExpressEngine.instance.updatePlayingCanvas(streamID, canvas).catchError((_) => -1);
+          }
+        }
       };
 
       // الدخول الموثق عبر بيانات السيرفر (AppSign أو Token04)
@@ -2734,6 +2756,50 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
     } catch (e) {
       if (mounted) {
         AppFeedback.showError(context, 'بدء المكالمة', e);
+      }
+    }
+  }
+
+  Future<void> _attachRemoteStreamToView(String streamID, int viewID) async {
+    if (!mounted || _isDisposed || !_remoteStreams.containsKey(streamID)) return;
+    final seq = (_remoteAttachSeq[streamID] ?? 0) + 1;
+    _remoteAttachSeq[streamID] = seq;
+    _remoteViewIDs[streamID] = viewID;
+
+    final canvas = ZegoCanvas(
+      viewID,
+      viewMode: kIsWeb ? ZegoViewMode.AspectFit : ZegoViewMode.AspectFill,
+    );
+
+    try {
+      if (_remotePlayingStreams.contains(streamID)) {
+        try {
+          await ZegoExpressEngine.instance.updatePlayingCanvas(streamID, canvas);
+        } catch (_) {
+          if (!mounted || _isDisposed || _remoteAttachSeq[streamID] != seq) return;
+          try {
+            await ZegoExpressEngine.instance.stopPlayingStream(streamID);
+          } catch (_) {}
+          await ZegoExpressEngine.instance.startPlayingStream(streamID, canvas: canvas);
+        }
+      } else {
+        await ZegoExpressEngine.instance.startPlayingStream(streamID, canvas: canvas);
+        _remotePlayingStreams.add(streamID);
+      }
+
+      if (!mounted || _isDisposed || _remoteAttachSeq[streamID] != seq) return;
+      await ZegoExpressEngine.instance.mutePlayStreamVideo(streamID, false);
+      await ZegoExpressEngine.instance.mutePlayStreamAudio(streamID, false);
+      await ZegoExpressEngine.instance.setPlayVolume(streamID, 100);
+      await ZegoExpressEngine.instance.setAllPlayStreamVolume(100);
+      await ZegoExpressEngine.instance.muteAllPlayStreamAudio(false);
+    } catch (e) {
+      debugPrint('Zego remote attach failed ($streamID / view $viewID): $e');
+      if (mounted && !_isDisposed && _remoteAttachSeq[streamID] == seq) {
+        setState(() {
+          _roomDiagnosticStatus = '⚠️ تعذّر عرض بث الطرف الآخر — أعد المحاولة';
+          _roomDiagnosticIsError = true;
+        });
       }
     }
   }
@@ -3289,6 +3355,22 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                 _buildChatInputBar(),
               ],
             ),
+
+            // إبقاء عناصر بث الطرف الآخر حيّة في الـ DOM خارج وضع المكالمة الكاملة ليعمل الصوت وتُجهّز الكاميرا فوراً
+            if (_remoteStreams.isNotEmpty &&
+                (!_isCallActive || !_isCallStarted || _isPipMode || _isScreenSharing))
+              Positioned(
+                left: 0,
+                top: 0,
+                width: 2,
+                height: 2,
+                child: Opacity(
+                  opacity: 0.01,
+                  child: IgnorePointer(
+                    child: Stack(children: _remoteStreams.values.toList()),
+                  ),
+                ),
+              ),
 
             // 2. شاشة المكالمة الحية / المعاينة (من الصور 5، 6، 8، 14)
             if (_isCallActive && !_isPipMode)
@@ -3969,7 +4051,8 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                       ),
                     ),
                   )
-                else if (_isVoiceOnly)
+                else if (_isVoiceOnly &&
+                    !_remoteStreams.keys.any((id) => _remoteCameraOn[id] != false))
                   // مكالمة صوتية مع عرض اسم الطرف المتصل + إبقاء عناصر البث حيّة في الـ DOM ليعمل الصوت على المتصفح/الكمبيوتر
                   Stack(
                     children: [
@@ -4052,10 +4135,12 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                               ),
                             if (activeRemoteVideos.isNotEmpty)
                               activeRemoteVideos.length == 1
-                                  ? activeRemoteVideos.first
-                                  : GridView.count(
-                                      crossAxisCount: 2,
-                                      children: activeRemoteVideos,
+                                  ? Positioned.fill(child: activeRemoteVideos.first)
+                                  : Positioned.fill(
+                                      child: GridView.count(
+                                        crossAxisCount: 2,
+                                        children: activeRemoteVideos,
+                                      ),
                                     )
                             else if (_isCameraOn && _localVideoWidget != null)
                               _localVideoWidget!
