@@ -356,11 +356,11 @@ class _DesktopBrandRail extends StatelessWidget {
                   ),
                 ),
                 const Text(
-                  'حلقات القرآن والسنة',
+                  'حلقات القرآن والسنة والعلوم الشرعية',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'Dubai',
-                    fontSize: 12,
+                    fontSize: 11.5,
                     color: Color(0xFFC6E3D4),
                   ),
                 ),
