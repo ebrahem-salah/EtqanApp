@@ -554,7 +554,7 @@ class AuthProvider extends ChangeNotifier {
         notifyListeners();
         return false;
       }
-      return _signInWithSocialProvider('google', token);
+      return await _signInWithSocialProvider('google', token);
     } catch (e) {
       _errorMessage = AppFeedback.formatError(e);
       notifyListeners();

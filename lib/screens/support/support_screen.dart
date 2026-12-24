@@ -285,7 +285,7 @@ class _SupportScreenState extends State<SupportScreen> with SingleTickerProvider
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('البريد الإلكتروني المباشر:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                      Text('support@etqan.site', style: TextStyle(fontSize: 12, color: Color(0xFF00875A), fontWeight: FontWeight.bold)),
+                      Text('etqan@ebnywep.com', style: TextStyle(fontSize: 12, color: Color(0xFF00875A), fontWeight: FontWeight.bold)),
                     ],
                   ),
                 ),

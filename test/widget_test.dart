@@ -1,30 +1,77 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
-
-import 'package:etqan/main.dart';
+import 'package:etqan/core/services/store_billing_service.dart';
+import 'package:etqan/core/utils/age_stage_helper.dart';
+import 'package:etqan/models/user_model.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  group('StoreBillingService tier resolution', () {
+    test('maps circle prices to fixed Store IAP tiers', () {
+      final billing = StoreBillingService.instance;
+      expect(billing.resolveTierForPrice(20), 'session_tier_1');
+      expect(billing.resolveTierForPrice(25), 'session_tier_1');
+      expect(billing.resolveTierForPrice(35), 'session_tier_2');
+      expect(billing.resolveTierForPrice(50), 'session_tier_3');
+      expect(billing.resolveTierForPrice(85), 'session_tier_4');
+    });
+  });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  group('AgeStageHelper competition eligibility', () {
+    final maleAdult = UserModel(
+      id: 1,
+      name: 'طالب',
+      email: 'student@etqan.com',
+      role: UserRole.student,
+      gender: 'male',
+      age: 22,
+    );
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    final femaleYoung = UserModel(
+      id: 2,
+      name: 'طالبة',
+      email: 'female@etqan.com',
+      role: UserRole.student,
+      gender: 'female',
+      age: 14,
+    );
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    test('blocks male user from women-only competition', () {
+      final res = AgeStageHelper.checkCompetitionEligibility(
+        {'gender': 'female', 'min_age': 10, 'max_age': 30},
+        maleAdult,
+      );
+      expect(res.eligible, isFalse);
+      expect(res.isWomenOnly, isTrue);
+    });
+
+    test('blocks user older than max_age', () {
+      final res = AgeStageHelper.checkCompetitionEligibility(
+        {'gender': 'all', 'min_age': 8, 'max_age': 18},
+        maleAdult,
+      );
+      expect(res.eligible, isFalse);
+    });
+
+    test('allows eligible female user within age range', () {
+      final res = AgeStageHelper.checkCompetitionEligibility(
+        {'gender': 'female', 'min_age': 10, 'max_age': 18},
+        femaleYoung,
+      );
+      expect(res.eligible, isTrue);
+      expect(res.isWomenOnly, isTrue);
+    });
+  });
+
+  group('UserModel serialization', () {
+    test('preserves admin role in json round-trip', () {
+      final admin = UserModel(
+        id: 129,
+        name: 'Admin',
+        email: 'admin@etqan.com',
+        role: UserRole.admin,
+      );
+      final restored = UserModel.fromJson(admin.toJson());
+      expect(restored.role, UserRole.admin);
+      expect(restored.id, 129);
+    });
   });
 }
