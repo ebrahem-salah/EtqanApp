@@ -8,7 +8,7 @@ import 'zego_token_service.dart';
 /// إعدادات ZEGOCLOUD لمنظومة إتقان
 class ZegoCloudConfig {
   /// AppID الرسمي الخاص بك
-  static const int appID = 1386400521;
+  static const int appID = 1647816244;
 
   /// التحقق من صلاحية الإعدادات (التوكن يتم توليده ديناميكياً من السيرفر عبر ZegoTokenService)
   static bool get isConfigured => appID > 0;
@@ -102,15 +102,16 @@ class _ZegoRecitationCallPageState extends State<ZegoRecitationCallPage> {
     try {
       // 1. جلب بيانات Zego من السيرفر وتهيئة محرك Zego Express الرسمي
       final creds = await ZegoTokenService.fetchServerCredentials(roomId: widget.callID);
+      final resolvedAppId = creds.appId > 0 ? creds.appId : ZegoCloudConfig.appID;
       final profile = creds.appSign.isNotEmpty
           ? ZegoEngineProfile(
-              ZegoCloudConfig.appID,
-              ZegoScenario.Default,
+              resolvedAppId,
+              ZegoScenario.StandardVideoCall,
               appSign: creds.appSign,
             )
           : ZegoEngineProfile(
-              ZegoCloudConfig.appID,
-              ZegoScenario.Default,
+              resolvedAppId,
+              ZegoScenario.StandardVideoCall,
             );
       await ZegoExpressEngine.createEngineWithProfile(profile);
 

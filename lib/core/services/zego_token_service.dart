@@ -10,7 +10,7 @@ class ZegoTokenService {
 
   /// جلب توكن ديناميكي وإعدادات البث من سيرفر لارافيل (GET /api/v1/zego-token)
   /// دون تضمين ServerSecret أو AppSign داخل التطبيق
-  static Future<({String token, String appSign})> fetchServerCredentials({
+  static Future<({int appId, String token, String appSign})> fetchServerCredentials({
     required String roomId,
     int durationSeconds = 7200,
   }) async {
@@ -20,12 +20,13 @@ class ZegoTokenService {
     );
     final data = res.data;
     final payload = data is Map && data['data'] is Map ? data['data'] as Map : (data is Map ? data : {});
+    final appId = int.tryParse('${payload['app_id'] ?? ''}') ?? 0;
     final token = (payload['token'] ?? '').toString().trim();
     final appSign = (payload['app_sign'] ?? '').toString().trim();
     if (token.isEmpty && appSign.isEmpty) {
       throw Exception('لم يتم استلام بيانات Zego من السيرفر');
     }
-    return (token: token, appSign: appSign);
+    return (appId: appId, token: token, appSign: appSign);
   }
 
   static Future<String> fetchServerToken({

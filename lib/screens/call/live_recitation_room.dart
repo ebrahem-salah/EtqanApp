@@ -2465,14 +2465,15 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
       } catch (_) {}
 
       final zegoCreds = await ZegoTokenService.fetchServerCredentials(roomId: widget.roomId);
+      final resolvedAppId = zegoCreds.appId > 0 ? zegoCreds.appId : ZegoCloudConfig.appID;
       final profile = zegoCreds.appSign.isNotEmpty
           ? ZegoEngineProfile(
-              ZegoCloudConfig.appID,
+              resolvedAppId,
               ZegoScenario.StandardVideoCall,
               appSign: zegoCreds.appSign,
             )
           : ZegoEngineProfile(
-              ZegoCloudConfig.appID,
+              resolvedAppId,
               ZegoScenario.StandardVideoCall,
             );
       await ZegoExpressEngine.createEngineWithProfile(profile);
