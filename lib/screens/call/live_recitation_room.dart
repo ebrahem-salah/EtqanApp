@@ -905,13 +905,14 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
         break;
 
       case 'mute_all':
-        if (!widget.isSheikh) {
+        if (!widget.isSheikh && !_isAdminOrSupervisor) {
           setState(() {
             _isStudentMicApproved = false;
             _isMicMuted = true;
           });
           try {
             ZegoExpressEngine.instance.muteMicrophone(true);
+            ZegoExpressEngine.instance.mutePublishStreamAudio(true);
           } catch (_) {}
           AppFeedback.showSuccess(context, '🔇 قام الشيخ بكتم جميع الطلاب للاستماع');
         }
@@ -2467,14 +2468,33 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
       final profile = zegoCreds.appSign.isNotEmpty
           ? ZegoEngineProfile(
               ZegoCloudConfig.appID,
-              ZegoScenario.Default,
+              ZegoScenario.StandardVideoCall,
               appSign: zegoCreds.appSign,
             )
           : ZegoEngineProfile(
               ZegoCloudConfig.appID,
-              ZegoScenario.Default,
+              ZegoScenario.StandardVideoCall,
             );
       await ZegoExpressEngine.createEngineWithProfile(profile);
+
+      // تحسين جودة صوت المكالمة ومنع الصدى وكتم الضوضاء على الهواتف
+      if (!kIsWeb) {
+        try {
+          await ZegoExpressEngine.instance.enableAEC(true);
+          await ZegoExpressEngine.instance.enableANS(true);
+          await ZegoExpressEngine.instance.enableAGC(true);
+          await ZegoExpressEngine.instance.enableAudioCaptureDevice(true);
+          await ZegoExpressEngine.instance.setAudioRouteToSpeaker(_isSpeakerOn);
+        } catch (_) {}
+      }
+      try {
+        ZegoExpressEngine.onCapturedSoundLevelUpdate = (double soundLevel) {
+          if (mounted && !_isDisposed && (soundLevel - _soundLevel).abs() > 2) {
+            setState(() => _soundLevel = soundLevel);
+          }
+        };
+        await ZegoExpressEngine.instance.startSoundLevelMonitor();
+      } catch (_) {}
 
       ZegoExpressEngine.onRoomStateUpdate = (roomID, state, errorCode, extendedData) {
         if (!mounted || _isDisposed || roomID != widget.roomId) return;
@@ -2698,6 +2718,50 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
   /// بدء بث الصوت أو الفيديو عند ضغط زر المكالمة الصوتية أو المرئية
   Future<void> _startCallPublish({required bool video}) async {
     try {
+      // التحقق من إذن الميكروفون فعلياً قبل بدء البث على الهواتف حتى لا يُبث صوت صامت
+      if (!kIsWeb) {
+        var micStatus = await Permission.microphone.status;
+        if (!micStatus.isGranted) {
+          micStatus = await Permission.microphone.request();
+        }
+        if (!micStatus.isGranted) {
+          if (mounted) {
+            await showDialog<void>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                title: const Text('إذن الميكروفون مطلوب', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold)),
+                content: const Text(
+                  'لا يمكن سماع صوتك بدون السماح للتطبيق باستخدام الميكروفون. يرجى تفعيل إذن الميكروفون من إعدادات الهاتف.',
+                  style: TextStyle(fontFamily: 'Dubai', height: 1.5),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text('إلغاء', style: TextStyle(fontFamily: 'Dubai')),
+                  ),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00875A)),
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      openAppSettings();
+                    },
+                    child: const Text('فتح الإعدادات', style: TextStyle(fontFamily: 'Dubai', color: Colors.white)),
+                  ),
+                ],
+              ),
+            );
+          }
+          return;
+        }
+        if (video) {
+          final camStatus = await Permission.camera.status;
+          if (!camStatus.isGranted) {
+            await Permission.camera.request();
+          }
+        }
+      }
+
       // إيقاف المعاينة المؤقتة وإعادة إنشاء Canvas جديد لشاشة المكالمة النشطة
       if (video && !_isCallStarted) {
         try {
@@ -2716,7 +2780,15 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
       });
 
       await ZegoExpressEngine.instance.enableCamera(video);
+      if (!kIsWeb) {
+        try {
+          await ZegoExpressEngine.instance.enableAudioCaptureDevice(true);
+        } catch (_) {}
+      }
       await ZegoExpressEngine.instance.muteMicrophone(false);
+      try {
+        await ZegoExpressEngine.instance.mutePublishStreamAudio(false);
+      } catch (_) {}
       try {
         await ZegoExpressEngine.instance.muteAllPlayStreamAudio(false);
       } catch (_) {}
@@ -2740,6 +2812,11 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
         final streamId = 'stream_${widget.roomId}_$_zegoUserId';
         await ZegoExpressEngine.instance.startPublishingStream(streamId);
         _isPublishing = true;
+        if (!kIsWeb) {
+          try {
+            await ZegoExpressEngine.instance.setAudioRouteToSpeaker(_isSpeakerOn);
+          } catch (_) {}
+        }
         if (widget.isSheikh) {
           await _syncCdnRelays(streamId);
         }
@@ -2793,6 +2870,11 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
       await ZegoExpressEngine.instance.setPlayVolume(streamID, 100);
       await ZegoExpressEngine.instance.setAllPlayStreamVolume(100);
       await ZegoExpressEngine.instance.muteAllPlayStreamAudio(false);
+      if (!kIsWeb) {
+        try {
+          await ZegoExpressEngine.instance.setAudioRouteToSpeaker(_isSpeakerOn);
+        } catch (_) {}
+      }
     } catch (e) {
       debugPrint('Zego remote attach failed ($streamID / view $viewID): $e');
       if (mounted && !_isDisposed && _remoteAttachSeq[streamID] == seq) {
@@ -3004,7 +3086,11 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
       ZegoExpressEngine.onRoomUserUpdate = null;
       ZegoExpressEngine.onIMRecvBroadcastMessage = null;
       ZegoExpressEngine.onRemoteCameraStateUpdate = null;
+      ZegoExpressEngine.onCapturedSoundLevelUpdate = null;
       ZegoExpressEngine.onMixedAudioData = null;
+      try {
+        await ZegoExpressEngine.instance.stopSoundLevelMonitor();
+      } catch (_) {}
       if (_audioRecorder.isRecording) {
         final orphan = await _audioRecorder.stopRecording();
         await _audioRecorder.deleteLocalFile(orphan);
@@ -4455,9 +4541,32 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                   icon: _isMicMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
                   isActive: !_isMicMuted,
                   activeColor: const Color(0xFF00875A),
-                  onTap: () {
-                    setState(() => _isMicMuted = !_isMicMuted);
-                    ZegoExpressEngine.instance.muteMicrophone(_isMicMuted);
+                  onTap: () async {
+                    final nextMuted = !_isMicMuted;
+                    if (!nextMuted && !kIsWeb) {
+                      var micStatus = await Permission.microphone.status;
+                      if (!micStatus.isGranted) {
+                        micStatus = await Permission.microphone.request();
+                      }
+                      if (!micStatus.isGranted) {
+                        if (mounted) {
+                          AppFeedback.showError(
+                            context,
+                            'إذن الميكروفون',
+                            'يرجى تفعيل إذن الميكروفون من إعدادات الهاتف',
+                          );
+                        }
+                        return;
+                      }
+                      try {
+                        await ZegoExpressEngine.instance.enableAudioCaptureDevice(true);
+                      } catch (_) {}
+                    }
+                    if (mounted) setState(() => _isMicMuted = nextMuted);
+                    try {
+                      await ZegoExpressEngine.instance.muteMicrophone(nextMuted);
+                      await ZegoExpressEngine.instance.mutePublishStreamAudio(nextMuted);
+                    } catch (_) {}
                   },
                 ),
 
