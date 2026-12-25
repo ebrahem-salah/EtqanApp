@@ -14,7 +14,7 @@ class WebDesktopWrapper extends StatelessWidget {
 
   static const String androidDownloadUrl =
       'https://etqan.ebnywep.com/downloads/etqan.apk';
-  static const String appVersionLabel = 'v1.0.17';
+  static const String appVersionLabel = 'v1.0.18';
   static const String privacyUrl = 'https://etqan.ebnywep.com/privacy-policy';
   static const String termsUrl = 'https://etqan.ebnywep.com/terms';
 
@@ -368,13 +368,30 @@ class _DesktopBrandRail extends StatelessWidget {
                 Divider(color: Colors.white.withValues(alpha: 0.16), height: 1),
                 Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 10),
+                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
                     child: Center(
-                      child: Image.asset(
-                        'assets/logo/etqan_logo_original.png',
-                        fit: BoxFit.contain,
-                        color: Colors.white.withValues(alpha: 0.94),
-                        colorBlendMode: BlendMode.srcIn,
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFFEF9),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: const Color(0xFFD4AF37).withValues(alpha: 0.45),
+                            width: 1.2,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.18),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: Image.asset(
+                          'assets/logo/etqan_logo_original.png',
+                          fit: BoxFit.contain,
+                        ),
                       ),
                     ),
                   ),

@@ -2,8 +2,11 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_compass/flutter_compass.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants/app_colors.dart';
@@ -38,14 +41,20 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
   bool _isTodayWirdCompleted = false;
   List<Map<String, dynamic>> _recentLogs = [];
 
-  // Prayer Times by Country + User Customization
+  // Prayer Times by Country / GPS + User Customization
   bool _isLoadingPrayers = false;
-  String _prayerCityLabel = 'مكة المكرمة / السعودية';
-  String _adhanCountry = 'Saudi Arabia';
-  String _adhanCity = 'Riyadh';
+  bool _isLocatingGps = false;
+  bool _hasExactGps = false;
+  bool _autoAdhanEnabled = true;
+  bool _adhanNotifGranted = false;
+  bool _wasAlignedToQibla = false;
+  double? _smoothedHeading;
+  String _prayerCityLabel = 'القاهرة / مصر 🇪🇬';
+  String _adhanCountry = 'Egypt';
+  String _adhanCity = 'Cairo';
   double? _cityLat;
   double? _cityLng;
-  int _adhanMethod = 4; // 4: Umm Al-Qura, 5: Egyptian, 3: MWL, 2: ISNA, 1: Karachi, 13: Diyanet
+  int _adhanMethod = 5; // 4: Umm Al-Qura, 5: Egyptian, 3: MWL, 2: ISNA, 1: Karachi, 13: Diyanet
   Map<String, int> _prayerOffsets = {
     'الفجر': 0,
     'الشروق': 0,
@@ -327,8 +336,141 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
       vsync: this,
       initialIndex: widget.initialTab.clamp(0, 2),
     );
+    _tabController.addListener(() {
+      if (!_tabController.indexIsChanging && _tabController.index == 2 && !_hasExactGps && !_isLocatingGps) {
+        _requestGpsLocation(userInitiated: false);
+      }
+    });
+    _adhanPlayer.onPlayerComplete.listen((_) {
+      if (mounted) setState(() => _isPlayingAdhan = false);
+    });
     _loadStudyPlan();
-    _loadPrayerTimesByCountry();
+    _initAdhanAndLocation();
+  }
+
+  Future<void> _initAdhanAndLocation() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedGpsLat = prefs.getDouble('etqan_gps_lat');
+    final savedGpsLng = prefs.getDouble('etqan_gps_lng');
+    final autoEnabled = prefs.getBool('etqan_auto_adhan_enabled') ?? true;
+    if (savedGpsLat != null && savedGpsLng != null) {
+      _cityLat = savedGpsLat;
+      _cityLng = savedGpsLng;
+      _hasExactGps = true;
+    }
+    _autoAdhanEnabled = autoEnabled;
+    await _loadPrayerTimesByCountry();
+    if (!kIsWeb) {
+      final perms = await NotificationService().requestAdhanPermissions();
+      if (mounted) {
+        setState(() => _adhanNotifGranted = perms.notificationsGranted);
+      }
+      if (_autoAdhanEnabled && perms.notificationsGranted) {
+        await NotificationService().scheduleDailyAdhanNotifications(
+          _prayersList,
+          cityLabel: _prayerCityLabel,
+          enabled: true,
+        );
+      }
+    }
+    if (widget.initialTab == 2 || !_hasExactGps) {
+      await _requestGpsLocation(userInitiated: false);
+    }
+  }
+
+  Future<void> _requestGpsLocation({required bool userInitiated}) async {
+    if (_isLocatingGps) return;
+    if (mounted) setState(() => _isLocatingGps = true);
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        if (userInitiated && mounted) {
+          AppFeedback.showError(
+            context,
+            'خدمة الموقع (GPS)',
+            'يرجى تفعيل خدمة الموقع (GPS) في جهازك لتحديد اتجاه القبلة بدقة.',
+          );
+          if (!kIsWeb) await Geolocator.openLocationSettings();
+        }
+        return;
+      }
+
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.deniedForever) {
+        if (userInitiated && mounted) {
+          AppFeedback.showError(
+            context,
+            'إذن الموقع مرفوض',
+            'يرجى السماح للتطبيق بإذن الموقع من إعدادات الجهاز لحساب اتجاه القبلة بدقة.',
+          );
+          if (!kIsWeb) await Geolocator.openAppSettings();
+        }
+        return;
+      }
+      if (permission != LocationPermission.whileInUse && permission != LocationPermission.always) {
+        return;
+      }
+
+      Position? pos;
+      try {
+        pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 12),
+          ),
+        );
+      } catch (_) {
+        if (!kIsWeb) {
+          pos = await Geolocator.getLastKnownPosition();
+        }
+      }
+      if (pos == null) return;
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble('etqan_gps_lat', pos.latitude);
+      await prefs.setDouble('etqan_gps_lng', pos.longitude);
+      await prefs.setDouble('etqan_adhan_lat', pos.latitude);
+      await prefs.setDouble('etqan_adhan_lng', pos.longitude);
+
+      // اختيار طريقة الحساب المناسبة تلقائياً إن لم يحددها المستخدم مسبقاً
+      if (!prefs.containsKey('etqan_adhan_method')) {
+        if (pos.latitude >= 22.0 && pos.latitude <= 32.0 && pos.longitude >= 24.5 && pos.longitude <= 37.0) {
+          _adhanMethod = 5; // الهيئة المصرية العامة للمساحة
+          _adhanCountry = 'Egypt';
+          _adhanCity = 'موقعك الحالي (مصر)';
+          _prayerCityLabel = 'موقعك الدقيق GPS — مصر 🇪🇬';
+        } else if (pos.latitude >= 16.0 && pos.latitude <= 32.5 && pos.longitude >= 34.5 && pos.longitude <= 56.0) {
+          _adhanMethod = 4; // أم القرى
+          _prayerCityLabel = 'موقعك الدقيق GPS (${pos.latitude.toStringAsFixed(2)}°, ${pos.longitude.toStringAsFixed(2)}°)';
+        } else {
+          _adhanMethod = 3; // رابطة العالم الإسلامي
+          _prayerCityLabel = 'موقعك الدقيق GPS (${pos.latitude.toStringAsFixed(2)}°, ${pos.longitude.toStringAsFixed(2)}°)';
+        }
+      } else {
+        _prayerCityLabel = 'موقعك الدقيق GPS (${pos.latitude.toStringAsFixed(2)}°, ${pos.longitude.toStringAsFixed(2)}°)';
+      }
+
+      if (mounted) {
+        setState(() {
+          _cityLat = pos!.latitude;
+          _cityLng = pos.longitude;
+          _hasExactGps = true;
+        });
+      }
+      await _loadPrayerTimesByCountry();
+      if (userInitiated && mounted) {
+        AppFeedback.showSuccess(context, '📍 تم تحديد موقعك بدقة وتحديث اتجاه القبلة ومواقيت الأذان');
+      }
+    } catch (e) {
+      if (userInitiated && mounted) {
+        AppFeedback.showError(context, 'تحديد الموقع GPS', e);
+      }
+    } finally {
+      if (mounted) setState(() => _isLocatingGps = false);
+    }
   }
 
   ({String city, String country, String label}) _resolveCityCountry(String? phone) {
@@ -343,7 +485,7 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
     if (p.startsWith('+212')) return (city: 'Rabat', country: 'Morocco', label: 'الرباط / المغرب 🇲🇦');
     if (p.startsWith('+213')) return (city: 'Algiers', country: 'Algeria', label: 'الجزائر 🇩🇿');
     if (p.startsWith('+216')) return (city: 'Tunis', country: 'Tunisia', label: 'تونس 🇹🇳');
-    return (city: 'Riyadh', country: 'Saudi Arabia', label: 'الرياض / السعودية 🇸🇦');
+    return (city: 'Cairo', country: 'Egypt', label: 'القاهرة / مصر 🇪🇬');
   }
 
   String _formatMinutes12Hour(int totalMinutes) {
@@ -389,15 +531,28 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
         }
       }
 
-      final res = await Dio(BaseOptions(
+      final dioClient = Dio(BaseOptions(
         connectTimeout: const Duration(seconds: 10),
         receiveTimeout: const Duration(seconds: 10),
-      )).get(
-        'https://api.aladhan.com/v1/timingsByCity',
-        queryParameters: {'city': _adhanCity, 'country': _adhanCountry, 'method': _adhanMethod},
-      );
+      ));
+      final Response res;
+      if (_hasExactGps && _cityLat != null && _cityLng != null && savedCountry == null) {
+        res = await dioClient.get(
+          'https://api.aladhan.com/v1/timings',
+          queryParameters: {
+            'latitude': _cityLat,
+            'longitude': _cityLng,
+            'method': _adhanMethod,
+          },
+        );
+      } else {
+        res = await dioClient.get(
+          'https://api.aladhan.com/v1/timingsByCity',
+          queryParameters: {'city': _adhanCity, 'country': _adhanCountry, 'method': _adhanMethod},
+        );
+      }
       final meta = res.data?['data']?['meta'];
-      if (meta is Map) {
+      if (meta is Map && !_hasExactGps) {
         final lat = double.tryParse('${meta['latitude'] ?? ''}');
         final lng = double.tryParse('${meta['longitude'] ?? ''}');
         if (lat != null && lng != null) {
@@ -440,6 +595,7 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
           parsed.add({
             'name': item.$1,
             'time': formatted,
+            'minutes': adjustedMin,
             'passed': isPassed,
             'next': isNext,
           });
@@ -450,6 +606,13 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
           _nextPrayerRemaining = 'صلاة الفجر القادمة';
         }
         setState(() => _prayersList = parsed);
+        if (!kIsWeb && _autoAdhanEnabled) {
+          await NotificationService().scheduleDailyAdhanNotifications(
+            parsed,
+            cityLabel: _prayerCityLabel,
+            enabled: true,
+          );
+        }
       }
     } catch (_) {
     } finally {
@@ -785,6 +948,7 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
 
   @override
   void dispose() {
+    _adhanPlayer.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -1506,9 +1670,9 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
           ),
           const SizedBox(height: 16),
 
-          // Qibla Compass Card + Adhan Audio Player
+          // Qibla Compass Card + Automatic Adhan Permissions & Audio Player
           Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(20),
@@ -1518,92 +1682,340 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
               builder: (_) {
                 final double qiblaDeg = _computeQiblaDegrees(_adhanCity);
                 return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: _isPlayingAdhan ? Colors.redAccent : AppColors.primary,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    // 1. بطاقة إذن وجدولة صوت الأذان التلقائي في مواقيت الصلاة
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF3F8F5),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFFC8E6C9)),
                       ),
-                      onPressed: _toggleAdhanSound,
-                      icon: Icon(_isPlayingAdhan ? Icons.stop_rounded : Icons.volume_up_rounded),
-                      label: Text(
-                        _isPlayingAdhan ? 'إيقاف صوت الأذان' : 'تشغيل صوت الأذان الآن 🔊',
-                        style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            activeColor: AppColors.primary,
+                            title: const Text(
+                              '🔊 تشغيل صوت الأذان تلقائياً في مواقيت الصلاة',
+                              style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13.5),
+                            ),
+                            subtitle: Text(
+                              kIsWeb
+                                  ? 'التنبيه الصوتي التلقائي في الخلفية يعمل عبر تطبيق الأندرويد والآيفون'
+                                  : (_autoAdhanEnabled && _adhanNotifGranted
+                                      ? '✓ إذن الإشعارات وصوت الأذان مفعّل للصلوات الخمس يومياً'
+                                      : 'اضغط لتفعيل إذن الإشعارات والمنبه الصوتي للأذان'),
+                              style: TextStyle(
+                                fontFamily: 'Dubai',
+                                fontSize: 11.5,
+                                color: (_autoAdhanEnabled && _adhanNotifGranted)
+                                    ? const Color(0xFF00695C)
+                                    : Colors.orange.shade900,
+                              ),
+                            ),
+                            value: _autoAdhanEnabled,
+                            onChanged: (val) async {
+                              final prefs = await SharedPreferences.getInstance();
+                              if (val) {
+                                final perms = await NotificationService().requestAdhanPermissions();
+                                if (!perms.notificationsGranted) {
+                                  if (mounted) {
+                                    AppFeedback.showError(
+                                      context,
+                                      'إذن صوت الأذان',
+                                      'يرجى السماح بإذن الإشعارات من إعدادات الهاتف ليصدر صوت الأذان في وقته.',
+                                    );
+                                  }
+                                  return;
+                                }
+                                await prefs.setBool('etqan_auto_adhan_enabled', true);
+                                final count = await NotificationService().scheduleDailyAdhanNotifications(
+                                  _prayersList,
+                                  cityLabel: _prayerCityLabel,
+                                  enabled: true,
+                                );
+                                if (mounted) {
+                                  setState(() {
+                                    _autoAdhanEnabled = true;
+                                    _adhanNotifGranted = true;
+                                  });
+                                  AppFeedback.showSuccess(
+                                    context,
+                                    '🕌 تم تفعيل وجدولة صوت الأذان لـ $count صلوات يومياً بنجاح',
+                                  );
+                                }
+                              } else {
+                                await prefs.setBool('etqan_auto_adhan_enabled', false);
+                                await NotificationService().scheduleDailyAdhanNotifications(
+                                  _prayersList,
+                                  cityLabel: _prayerCityLabel,
+                                  enabled: false,
+                                );
+                                if (mounted) {
+                                  setState(() => _autoAdhanEnabled = false);
+                                }
+                              }
+                            },
+                          ),
+                          const SizedBox(height: 6),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _isPlayingAdhan ? Colors.redAccent : AppColors.primary,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              onPressed: _toggleAdhanSound,
+                              icon: Icon(_isPlayingAdhan ? Icons.stop_rounded : Icons.volume_up_rounded),
+                              label: Text(
+                                _isPlayingAdhan ? 'إيقاف صوت الأذان' : 'تجربة صوت الأذان الآن 🔊',
+                                style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 16),
+
+                    // 2. بطاقة إذن الموقع الجغرافي (GPS) لضبط زاوية القبلة الحقيقية
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: _hasExactGps ? const Color(0xFFE8F5E9) : const Color(0xFFFFF8E1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: _hasExactGps ? const Color(0xFF81C784) : const Color(0xFFFFD54F),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            _hasExactGps ? Icons.my_location_rounded : Icons.location_searching_rounded,
+                            color: _hasExactGps ? const Color(0xFF00875A) : Colors.orange.shade800,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _hasExactGps && _cityLat != null && _cityLng != null
+                                  ? 'موقعك الدقيق مفعل (${_cityLat!.toStringAsFixed(3)}°, ${_cityLng!.toStringAsFixed(3)}°)'
+                                  : 'فعّل إذن الموقع (GPS) لحساب زاوية القبلة الدقيقة لمكانك الحالي',
+                              style: TextStyle(
+                                fontFamily: 'Dubai',
+                                fontSize: 11.8,
+                                fontWeight: FontWeight.bold,
+                                color: _hasExactGps ? const Color(0xFF1B5E20) : const Color(0xFF795548),
+                              ),
+                            ),
+                          ),
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              foregroundColor: const Color(0xFF00875A),
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            ),
+                            onPressed: _isLocatingGps ? null : () => _requestGpsLocation(userInitiated: true),
+                            icon: _isLocatingGps
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF00875A)),
+                                  )
+                                : const Icon(Icons.gps_fixed_rounded, size: 16),
+                            label: Text(
+                              _hasExactGps ? 'تحديث' : 'تحديد موقعي',
+                              style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 12),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('اتجاه القبلة:', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 15)),
+                        const Text('بوصلة اتجاه القبلة:', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 15)),
                         Text(
-                          '${qiblaDeg.toStringAsFixed(0)}° (${_adhanCity})',
-                          style: const TextStyle(fontFamily: 'Dubai', fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.bold),
+                          '${qiblaDeg.toStringAsFixed(1)}° من الشمال',
+                          style: const TextStyle(fontFamily: 'Dubai', fontSize: 12.5, color: AppColors.primary, fontWeight: FontWeight.bold),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
-                    Container(
-                      width: 175,
-                      height: 175,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: AppColors.gold, width: 3),
-                        color: const Color(0xFFFAF9EE),
-                      ),
-                      child: StreamBuilder<CompassEvent>(
-                        stream: FlutterCompass.events,
-                        builder: (context, snapshot) {
-                          final double? heading = snapshot.data?.heading;
-                          final double dialAngle = heading != null ? (-heading * math.pi / 180) : 0.0;
-                          final double qiblaAngle = ((heading != null ? (qiblaDeg - heading) : qiblaDeg) * math.pi / 180);
-                          return Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              const Positioned(
-                                top: 2,
-                                child: Icon(Icons.arrow_drop_down_rounded, color: Colors.redAccent, size: 22),
-                              ),
-                              Transform.rotate(
-                                angle: dialAngle,
-                                child: const SizedBox(
-                                  width: 165,
-                                  height: 165,
+                    const SizedBox(height: 14),
+                    StreamBuilder<CompassEvent>(
+                      stream: kIsWeb ? null : FlutterCompass.events,
+                      builder: (context, snapshot) {
+                        final double? rawHeading = snapshot.data?.heading;
+                        double? trueHeading;
+                        if (rawHeading != null && !rawHeading.isNaN) {
+                          final normMag = ((rawHeading % 360) + 360) % 360;
+                          final decl = _estimateMagneticDeclination();
+                          final candidate = (normMag + decl + 360) % 360;
+                          if (_smoothedHeading == null) {
+                            _smoothedHeading = candidate;
+                          } else {
+                            // Circular low-pass filter to eliminate sensor jitter
+                            final prevRad = _smoothedHeading! * math.pi / 180;
+                            final curRad = candidate * math.pi / 180;
+                            final sinAvg = 0.72 * math.sin(prevRad) + 0.28 * math.sin(curRad);
+                            final cosAvg = 0.72 * math.cos(prevRad) + 0.28 * math.cos(curRad);
+                            _smoothedHeading = (math.atan2(sinAvg, cosAvg) * 180 / math.pi + 360) % 360;
+                          }
+                          trueHeading = _smoothedHeading;
+                        }
+
+                        final double? deltaDeg = trueHeading != null
+                            ? (((qiblaDeg - trueHeading + 540) % 360) - 180)
+                            : null;
+                        final bool isAligned = deltaDeg != null && deltaDeg.abs() <= 6.0;
+                        if (isAligned && !_wasAlignedToQibla) {
+                          _wasAlignedToQibla = true;
+                          HapticFeedback.selectionClick();
+                        } else if (!isAligned && _wasAlignedToQibla) {
+                          _wasAlignedToQibla = false;
+                        }
+
+                        final double dialAngle = trueHeading != null ? (-trueHeading * math.pi / 180) : 0.0;
+                        final double qiblaAngle = ((trueHeading != null ? (qiblaDeg - trueHeading) : qiblaDeg) * math.pi / 180);
+
+                        return Column(
+                          children: [
+                            Center(
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 220),
+                                width: 195,
+                                height: 195,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: isAligned ? const Color(0xFF00A86B) : AppColors.gold,
+                                    width: isAligned ? 4.5 : 3,
+                                  ),
+                                  color: isAligned ? const Color(0xFFE8F8F0) : const Color(0xFFFAF9EE),
+                                  boxShadow: isAligned
+                                      ? [
+                                          BoxShadow(
+                                            color: const Color(0xFF00875A).withValues(alpha: 0.28),
+                                            blurRadius: 18,
+                                            spreadRadius: 2,
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                                child: Directionality(
+                                  textDirection: TextDirection.ltr,
                                   child: Stack(
                                     alignment: Alignment.center,
                                     children: [
-                                      Positioned(top: 10, child: Text('ش', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black54))),
-                                      Positioned(bottom: 10, child: Text('ج', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black54))),
-                                      Positioned(left: 10, child: Text('غ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black54))),
-                                      Positioned(right: 10, child: Text('ق', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black54))),
+                                      // مؤشر أعلى الهاتف الثابت
+                                      Positioned(
+                                        top: 2,
+                                        child: Icon(
+                                          Icons.arrow_drop_down_rounded,
+                                          color: isAligned ? const Color(0xFF00875A) : Colors.redAccent,
+                                          size: 26,
+                                        ),
+                                      ),
+                                      // قرص الجهات الأصلية (ش = 0°، ق = 90° يمين، ج = 180°، غ = 270° يسار)
+                                      Transform.rotate(
+                                        angle: dialAngle,
+                                        child: const SizedBox(
+                                          width: 178,
+                                          height: 178,
+                                          child: Stack(
+                                            alignment: Alignment.center,
+                                            children: [
+                                              Positioned(top: 10, child: Text('ش', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.redAccent))),
+                                              Positioned(bottom: 10, child: Text('ج', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black54))),
+                                              Positioned(left: 10, child: Text('غ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black54))),
+                                              Positioned(right: 10, child: Text('ق', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black54))),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      // إبرة القبلة تشير مباشرة نحو الكعبة المشرفة
+                                      Transform.rotate(
+                                        angle: qiblaAngle,
+                                        child: SizedBox(
+                                          width: 150,
+                                          height: 150,
+                                          child: Column(
+                                            mainAxisAlignment: MainAxisAlignment.start,
+                                            children: [
+                                              const SizedBox(height: 10),
+                                              const Text('🕋', style: TextStyle(fontSize: 22)),
+                                              Icon(
+                                                Icons.north_rounded,
+                                                color: isAligned ? const Color(0xFF00875A) : const Color(0xFFB78103),
+                                                size: 38,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      Container(
+                                        width: 12,
+                                        height: 12,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: isAligned ? const Color(0xFF00875A) : AppColors.gold,
+                                        ),
+                                      ),
                                     ],
                                   ),
                                 ),
                               ),
-                              Transform.rotate(
-                                angle: qiblaAngle,
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: const [
-                                    Icon(Icons.navigation_rounded, color: AppColors.primary, size: 40),
-                                    Text('🕋', style: TextStyle(fontSize: 22)),
-                                    SizedBox(height: 18),
-                                  ],
+                            ),
+                            const SizedBox(height: 12),
+                            if (trueHeading == null)
+                              Text(
+                                kIsWeb
+                                    ? 'ℹ️ المتصفح على الكمبيوتر لا يحتوي على بوصلة مغناطيسية — افتح التطبيق على الموبايل لتوجيه البوصلة حياً (زاوية القبلة لموقعك: ${qiblaDeg.toStringAsFixed(1)}° من الشمال).'
+                                    : 'ℹ️ ضع الهاتف بشكل مستوٍ بعيداً عن المعادن وحرّكه على شكل رقم (8) لمعايرة البوصلة — زاوية القبلة لموقعك: ${qiblaDeg.toStringAsFixed(1)}°.',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontFamily: 'Dubai', fontSize: 12, color: Colors.black54),
+                              )
+                            else if (isAligned)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFE8F5E9),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Text(
+                                  '🕋 ممتاز! هاتفك متجه الآن نحو القبلة الصحيحة',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontFamily: 'Dubai',
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF00875A),
+                                  ),
+                                ),
+                              )
+                            else
+                              Text(
+                                deltaDeg! > 0
+                                    ? '↪️ أدر هاتفك إلى اليمين بمقدار ${deltaDeg.abs().toStringAsFixed(0)}° حتى تشير الكعبة للأعلى'
+                                    : '↩️ أدر هاتفك إلى اليسار بمقدار ${deltaDeg.abs().toStringAsFixed(0)}° حتى تشير الكعبة للأعلى',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontFamily: 'Dubai',
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF37474F),
                                 ),
                               ),
-                            ],
-                          );
-                        },
-                      ),
+                          ],
+                        );
+                      },
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'أدر هاتفك حتى يتطابق السهم الأخضر والكعبة مع السهم الأحمر بالأعلى — زاوية القبلة من $_adhanCity: ${qiblaDeg.toStringAsFixed(0)}°',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontFamily: 'Dubai', fontSize: 12, color: Colors.black54),
-                    ),
-                    const SizedBox(height: 16),
                   ],
                 );
               },
@@ -1621,16 +2033,35 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
       return;
     }
     try {
-      await _adhanPlayer.play(UrlSource('https://www.islamcan.com/audio/adhan/azan1.mp3'));
+      await NotificationService().requestAdhanPermissions();
+      await _adhanPlayer.play(AssetSource('audio/adhan_sound.mp3'));
       if (mounted) setState(() => _isPlayingAdhan = true);
       await NotificationService().showInstantNotification(
         id: 991,
         title: 'أذان الصلاة 🕌',
-        body: 'حان الآن موعد الأذان حسب توقيت $_adhanCity',
+        body: 'حان الآن موعد الأذان حسب توقيت $_prayerCityLabel',
       );
-    } catch (e) {
-      if (mounted) AppFeedback.showError(context, 'تشغيل الأذان', e);
+    } catch (_) {
+      try {
+        await _adhanPlayer.play(UrlSource('https://www.islamcan.com/audio/adhan/azan1.mp3'));
+        if (mounted) setState(() => _isPlayingAdhan = true);
+      } catch (e) {
+        if (mounted) AppFeedback.showError(context, 'تشغيل الأذان', e);
+      }
     }
+  }
+
+  /// تعويض الانحراف المغناطيسي التقريبي بين الشمال المغناطيسي والشمال الجغرافي الحقيقي
+  double _estimateMagneticDeclination() {
+    final lat = _cityLat ?? 30.0444;
+    final lng = _cityLng ?? 31.2357;
+    if (lat >= 15.0 && lat <= 38.0 && lng >= 24.0 && lng <= 58.0) {
+      return 4.6; // مصر والشام والجزيرة العربية (~+4.5° إلى +5° شرقاً)
+    }
+    if (lat >= 28.0 && lat <= 38.0 && lng >= -10.0 && lng < 24.0) {
+      return 1.8; // المغرب العربي
+    }
+    return 0.0;
   }
 
   double _computeQiblaDegrees(String city) {
@@ -1639,13 +2070,20 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
       'Suez': [29.9668, 32.5498],
       'Alexandria': [31.2001, 29.9187],
       'Riyadh': [24.7136, 46.6753],
-      'Mecca': [21.4225, 39.8262],
+      'Mecca': [21.422487, 39.826206],
       'Medina': [24.4672, 39.6111],
       'Jeddah': [21.5433, 39.1728],
       'Dubai': [25.2048, 55.2708],
       'Kuwait City': [29.3759, 47.9774],
       'Doha': [25.2854, 51.5310],
+      'Manama': [26.2285, 50.5860],
+      'Muscat': [23.5880, 58.3829],
       'Amman': [31.9454, 35.9284],
+      'Rabat': [34.0209, -6.8416],
+      'Algiers': [36.7538, 3.0588],
+      'Tunis': [36.8065, 10.1815],
+      'Baghdad': [33.3152, 44.3661],
+      'Sanaa': [15.3694, 44.1910],
       'Casablanca': [33.5731, -7.5898],
       'Istanbul': [41.0082, 28.9784],
       'London': [51.5072, -0.1276],
@@ -1653,11 +2091,12 @@ class _KhatmahAzkarScreenState extends State<KhatmahAzkarScreen> with SingleTick
     };
     final c = (_cityLat != null && _cityLng != null)
         ? [_cityLat!, _cityLng!]
-        : (coords[city] ?? [24.7136, 46.6753]);
+        : (coords[city] ?? [30.0444, 31.2357]);
     final lat1 = c[0] * math.pi / 180;
     final lon1 = c[1] * math.pi / 180;
-    const lat2 = 21.4225 * math.pi / 180;
-    const lon2 = 39.8262 * math.pi / 180;
+    // إحداثيات الكعبة المشرفة الدقيقة
+    const lat2 = 21.422487 * math.pi / 180;
+    const lon2 = 39.826206 * math.pi / 180;
     final dLon = lon2 - lon1;
     final y = math.sin(dLon) * math.cos(lat2);
     final x = math.cos(lat1) * math.sin(lat2) - math.sin(lat1) * math.cos(lat2) * math.cos(dLon);

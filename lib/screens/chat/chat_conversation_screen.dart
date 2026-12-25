@@ -141,6 +141,18 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
     final text = (quickText ?? _messageController.text).trim();
     if (text.isEmpty || _isSending) return;
 
+    final allowed = await ModerationService.instance.allowOutgoingChatOrAlertAdmin(
+      context,
+      text: text,
+      contentType: 'direct_chat',
+      contentId: '${_resolvedPeerId ?? widget.peerUserId ?? widget.userName}',
+      contextLabel: 'محادثة مع ${_displayPeerName ?? widget.userName}',
+    );
+    if (!allowed) {
+      if (quickText == null) _messageController.clear();
+      return;
+    }
+
     if (_resolvedPeerId == null) {
       await _loadMessages(silent: true);
     }

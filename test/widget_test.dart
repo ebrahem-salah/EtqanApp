@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:etqan/core/services/moderation_service.dart';
 import 'package:etqan/core/services/store_billing_service.dart';
 import 'package:etqan/core/utils/age_stage_helper.dart';
 import 'package:etqan/models/user_model.dart';
@@ -72,6 +73,23 @@ void main() {
       final restored = UserModel.fromJson(admin.toJson());
       expect(restored.role, UserRole.admin);
       expect(restored.id, 129);
+    });
+  });
+
+  group('ModerationService profanity filter', () {
+    test('blocks Arabic and English insults including elongated and spaced variants', () {
+      final mod = ModerationService.instance;
+      expect(mod.containsProfanity('يااا حمممااار'), isTrue);
+      expect(mod.containsProfanity('ع ر ص'), isTrue);
+      expect(mod.containsProfanity('يلعن أبوك'), isTrue);
+      expect(mod.containsProfanity('shut up bitch'), isTrue);
+    });
+
+    test('allows normal Islamic and Quranic study messages', () {
+      final mod = ModerationService.instance;
+      expect(mod.containsProfanity('بسم الله الرحمن الرحيم، السلام عليكم يا شيخ'), isFalse);
+      expect(mod.containsProfanity('حلقة مراجعة الثلاثين جزءاً وفمي بشوق'), isFalse);
+      expect(mod.containsProfanity('جزاكم الله خيراً على تصحيح التلاوة'), isFalse);
     });
   });
 }

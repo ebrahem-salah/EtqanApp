@@ -53,6 +53,8 @@
 	<string>يحتاج تطبيق إتقان إلى إذن مكتبة الصور لتغيير الصورة الشخصية ورفع المستندات.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>يستخدم تطبيق إتقان Face ID لتسجيل الدخول الآمن والسريع إلى حسابك.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>يحتاج تطبيق إتقان إلى موقعك الجغرافي لحساب اتجاه القبلة بدقة وتحديد مواقيت الصلاة والأذان لمدينتك.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

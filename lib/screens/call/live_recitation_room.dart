@@ -11,6 +11,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/deep_link_service.dart';
 import '../../core/services/exam_lock_service.dart';
+import '../../core/services/moderation_service.dart';
 import '../../core/services/zego_cloud_service.dart';
 import '../../core/services/zego_token_service.dart';
 import '../../core/services/rtmp_relay_service.dart';
@@ -31,6 +32,7 @@ class LiveRecitationRoom extends StatefulWidget {
   final String roomId;
   final String circleTitle;
   final bool isSheikh;
+  final bool isPeerOrganizer;
   final bool isRecorded;
   final bool autoStartCall;
   final int? classRoomId;
@@ -43,6 +45,7 @@ class LiveRecitationRoom extends StatefulWidget {
     required this.roomId,
     required this.circleTitle,
     this.isSheikh = false,
+    this.isPeerOrganizer = false,
     this.isRecorded = false,
     this.autoStartCall = false,
     this.classRoomId,
@@ -125,6 +128,9 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
     return role == UserRole.admin || role == UserRole.supervisor || role == UserRole.institution;
   }
 
+  /// هل يملك المستخدم صلاحية تنظيم الحلقة (الشيخ، الأدمن/المشرف، أو أول من فتح حلقة المراجعة/فمي بشوق)؟
+  bool get _canOrganizeRoom => widget.isSheikh || widget.isPeerOrganizer || _isAdminOrSupervisor;
+
   bool get _isReviewOrFamiCircle {
     final t = widget.circleTitle.toLowerCase();
     return t.contains('مراجعة') || t.contains('فمي');
@@ -133,8 +139,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
   bool get _isSoloInRoom => _remoteUsers.isEmpty;
 
   bool get _canCloseCircle {
-    if (_isAdminOrSupervisor) return true;
-    if (widget.isSheikh) return true;
+    if (_canOrganizeRoom) return true;
     if (_isSoloInRoom) return true;
     return false;
   }
@@ -887,7 +892,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
       case 'mic_permission':
         final int? targetUid = int.tryParse('${cmd['target_user_id'] ?? ''}');
         final bool approved = cmd['approved'] == true;
-        if (!widget.isSheikh && targetUid != null && targetUid == _currentUserId) {
+        if (!_canOrganizeRoom && targetUid != null && targetUid == _currentUserId) {
           setState(() {
             _isStudentMicApproved = approved;
             _isMicMuted = !approved;
@@ -895,17 +900,25 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
           });
           try {
             ZegoExpressEngine.instance.muteMicrophone(_isMicMuted);
+            ZegoExpressEngine.instance.mutePublishStreamAudio(_isMicMuted);
           } catch (_) {}
           if (approved) {
-            AppFeedback.showSuccess(context, '🎙️ أذن لك الشيخ بالتسميع الآن — المايك مفتوح');
+            AppFeedback.showSuccess(context, '🎙️ تم فتح المايك لك الآن للتلاوة');
           } else {
-            AppFeedback.showError(context, 'صلاحية الصوت', 'تم كتم المايك من قِبل الشيخ');
+            AppFeedback.showError(context, 'صلاحية الصوت', 'تم كتم المايك من قِبل منظّم/مشرف الحلقة');
           }
         }
         break;
 
+      case 'kick_user':
+        final int? targetUid = int.tryParse('${cmd['target_user_id'] ?? ''}');
+        if (!_isAdminOrSupervisor && targetUid != null && targetUid == _currentUserId) {
+          _handleForcedKickFromRoom();
+        }
+        break;
+
       case 'mute_all':
-        if (!widget.isSheikh && !_isAdminOrSupervisor) {
+        if (!_canOrganizeRoom) {
           setState(() {
             _isStudentMicApproved = false;
             _isMicMuted = true;
@@ -914,7 +927,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
             ZegoExpressEngine.instance.muteMicrophone(true);
             ZegoExpressEngine.instance.mutePublishStreamAudio(true);
           } catch (_) {}
-          AppFeedback.showSuccess(context, '🔇 قام الشيخ بكتم جميع الطلاب للاستماع');
+          AppFeedback.showSuccess(context, '🔇 قام منظّم/مشرف الحلقة بكتم الجميع للاستماع');
         }
         break;
 
@@ -932,7 +945,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
       case 'mushaf_lock':
         final bool allowed = cmd['allowed'] == true;
         final int surah = int.tryParse('${cmd['surah'] ?? _syncedMushafSurah}') ?? _syncedMushafSurah;
-        if (!widget.isSheikh) {
+        if (!_canOrganizeRoom) {
           setState(() {
             _allowStudentsMushaf = allowed;
             _syncedMushafSurah = surah.clamp(1, 114);
@@ -942,7 +955,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
           });
           if (!allowed && _isMushafSheetOpen && Navigator.of(context).canPop()) {
             Navigator.of(context).pop();
-            AppFeedback.showError(context, 'قفل المحتوى', 'أغلق الشيخ المصحف والكتب عن الطلاب الآن للتسميع غيباً');
+            AppFeedback.showError(context, 'قفل المحتوى', 'تم إغلاق المصحف والكتب الآن للتسميع غيباً');
           }
         }
         break;
@@ -1078,12 +1091,91 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
     AppFeedback.showSuccess(context, '🔇 تم إرسال أمر كتم جميع الطلاب');
   }
 
+  Future<void> _handleForcedKickFromRoom() async {
+    if (_isDisposed) return;
+    try {
+      if (_isPublishing) {
+        await ZegoExpressEngine.instance.stopPublishingStream();
+        _isPublishing = false;
+      }
+      await ZegoExpressEngine.instance.stopPreview();
+      await ZegoExpressEngine.instance.logoutRoom(widget.roomId);
+    } catch (_) {}
+    if (!mounted) return;
+    if (_isMushafSheetOpen && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
+    AppFeedback.showError(
+      context,
+      'إخراج من الحلقة',
+      'تم إخراجك من الحلقة من قِبل مشرف أو منظّم الحلقة.',
+    );
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  Future<void> _muteOrUnmuteParticipant(int targetUid, String name, {required bool mute}) async {
+    await _sendRoomCommand({
+      'cmd': 'mic_permission',
+      'target_user_id': targetUid,
+      'approved': !mute,
+    });
+    if (mounted) {
+      AppFeedback.showSuccess(
+        context,
+        mute ? '🔇 تم كتم صوت "$name"' : '🎙️ تم السماح لـ "$name" بفتح المايك',
+      );
+    }
+  }
+
+  Future<void> _confirmKickParticipant(BuildContext sheetCtx, int targetUid, String name) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dCtx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text('إخراج مشارك من الحلقة', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold)),
+          content: Text('هل تريد إخراج "$name" من هذه الحلقة الآن؟', style: const TextStyle(fontFamily: 'Dubai')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dCtx, false), child: const Text('إلغاء')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade700, foregroundColor: Colors.white),
+              onPressed: () => Navigator.pop(dCtx, true),
+              child: const Text('طرد من الحلقة', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true) return;
+    await _sendRoomCommand({
+      'cmd': 'kick_user',
+      'target_user_id': targetUid,
+      'target_name': name,
+    });
+    if (widget.classRoomId != null) {
+      try {
+        await _apiClient.kickRoomMember(classId: widget.classRoomId!, targetUserId: targetUid);
+      } catch (_) {}
+    }
+    setState(() {
+      _enrolledStudents.removeWhere((s) => s['user_id'] == targetUid || s['student_id'] == targetUid);
+      _remoteUsers.removeWhere((k, _) => k == '$targetUid' || k.endsWith('_$targetUid'));
+    });
+    if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+    if (mounted) {
+      AppFeedback.showSuccess(context, '🚪 تم إخراج "$name" من الحلقة');
+    }
+  }
+
   Future<void> _openRoomMushaf() async {
-    if (!widget.isSheikh && (!_allowStudentsMushaf || _strictExamMode)) {
+    if (!_canOrganizeRoom && (!_allowStudentsMushaf || _strictExamMode)) {
       AppFeedback.showError(
         context,
         'المحتوى مقفول 🔒',
-        'قام الشيخ بإغلاق المصحف والكتب عن الطلاب أثناء التسميع غيباً',
+        'قام مشرف الحلقة بإغلاق المصحف والكتب أثناء التسميع غيباً',
       );
       return;
     }
@@ -1100,14 +1192,14 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
         initialBookChapter: _syncedBookChapter,
         initialBookText: _syncedBookText,
         initialHighlightedLine: _syncedHighlightedLine,
-        isSheikh: widget.isSheikh,
+        isSheikh: _canOrganizeRoom,
         initialAllowedForStudents: _allowStudentsMushaf,
         onSurahChanged: (surahNum) {
           setState(() {
             _syncedContentTab = 0;
             _syncedMushafSurah = surahNum;
           });
-          if (widget.isSheikh) {
+          if (_canOrganizeRoom) {
             _sendRoomCommand({
               'cmd': 'mushaf_lock',
               'allowed': _allowStudentsMushaf,
@@ -1124,7 +1216,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
             _syncedBookText = text;
             _syncedHighlightedLine = hl;
           });
-          if (widget.isSheikh) {
+          if (_canOrganizeRoom) {
             _sendRoomCommand({
               'cmd': 'library_sync',
               'allowed': _allowStudentsMushaf,
@@ -1517,7 +1609,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                     ],
                   ),
                   const Divider(),
-                  if (widget.isSheikh) ...[
+                  if (_canOrganizeRoom) ...[
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: Wrap(
@@ -1532,7 +1624,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                               color: _allowStudentsMushaf ? const Color(0xFF00875A) : Colors.deepOrange,
                             ),
                             label: Text(
-                              _allowStudentsMushaf ? 'المصحف مفتوح للطلاب' : 'المصحف مقفول عن الطلاب',
+                              _allowStudentsMushaf ? 'المصحف مفتوح للمشاركين' : 'المصحف مقفول عن المشاركين',
                               style: const TextStyle(fontFamily: 'Dubai', fontSize: 11, fontWeight: FontWeight.bold),
                             ),
                             onPressed: () {
@@ -1541,40 +1633,53 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                             },
                           ),
                           ActionChip(
-                            avatar: Icon(
-                              Icons.security_rounded,
-                              size: 16,
-                              color: _strictExamMode ? Colors.red : Colors.grey.shade700,
-                            ),
-                            label: Text(
-                              _strictExamMode ? 'وضع المراقبة: مُفعّل' : 'تفعيل المراقبة المشددة',
-                              style: const TextStyle(fontFamily: 'Dubai', fontSize: 11, fontWeight: FontWeight.bold),
+                            avatar: const Icon(Icons.menu_book_outlined, size: 16, color: Color(0xFF00875A)),
+                            label: const Text(
+                              'عرض المصحف 📖',
+                              style: TextStyle(fontFamily: 'Dubai', fontSize: 11, fontWeight: FontWeight.bold),
                             ),
                             onPressed: () {
-                              _toggleStrictMode();
-                              setSheetState(() {});
+                              Navigator.pop(bCtx);
+                              _openRoomMushaf();
                             },
                           ),
+                          if (widget.isSheikh)
+                            ActionChip(
+                              avatar: Icon(
+                                Icons.security_rounded,
+                                size: 16,
+                                color: _strictExamMode ? Colors.red : Colors.grey.shade700,
+                              ),
+                              label: Text(
+                                _strictExamMode ? 'وضع المراقبة: مُفعّل' : 'تفعيل المراقبة المشددة',
+                                style: const TextStyle(fontFamily: 'Dubai', fontSize: 11, fontWeight: FontWeight.bold),
+                              ),
+                              onPressed: () {
+                                _toggleStrictMode();
+                                setSheetState(() {});
+                              },
+                            ),
                           ActionChip(
                             avatar: const Icon(Icons.volume_off_rounded, size: 16, color: Colors.black87),
                             label: const Text(
-                              'كتم جميع الطلاب',
+                              'كتم الجميع 🔇',
                               style: TextStyle(fontFamily: 'Dubai', fontSize: 11, fontWeight: FontWeight.bold),
                             ),
                             onPressed: _muteAllStudents,
                           ),
-                          ActionChip(
-                            avatar: const Icon(Icons.skip_next_rounded, size: 16, color: Colors.white),
-                            backgroundColor: const Color(0xFF00875A),
-                            label: const Text(
-                              'الطالب التالي 🎙️',
-                              style: TextStyle(fontFamily: 'Dubai', fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
+                          if (widget.isSheikh)
+                            ActionChip(
+                              avatar: const Icon(Icons.skip_next_rounded, size: 16, color: Colors.white),
+                              backgroundColor: const Color(0xFF00875A),
+                              label: const Text(
+                                'الطالب التالي 🎙️',
+                                style: TextStyle(fontFamily: 'Dubai', fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
+                              ),
+                              onPressed: () {
+                                _callNextStudentInQueue();
+                                setSheetState(() {});
+                              },
                             ),
-                            onPressed: () {
-                              _callNextStudentInQueue();
-                              setSheetState(() {});
-                            },
-                          ),
                         ],
                       ),
                     ),
@@ -1596,6 +1701,8 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                         itemBuilder: (_, idx) {
                           final student = participants[idx];
                           final int? sid = student['student_id'] as int?;
+                          final int? targetUid = (student['user_id'] as int?) ?? sid;
+                          final bool isSelfRow = targetUid != null && targetUid == _currentUserId;
                           final String name = (student['name'] ?? 'طالب').toString();
                           final bool isOnline = student['isOnline'] == true;
                           final bool handRaised = student['handRaised'] == true;
@@ -1618,10 +1725,10 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                             ),
                             child: Row(
                               children: [
-                                if (widget.isSheikh)
-                                  Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (widget.isSheikh) ...[
                                       ElevatedButton(
                                         style: ElevatedButton.styleFrom(
                                           backgroundColor: isCurrentlyEvaluating
@@ -1742,7 +1849,92 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                                         ),
                                       ],
                                     ],
-                                  ),
+                                    if (!isSelfRow && targetUid != null) ...[
+                                      const SizedBox(height: 4),
+                                      Wrap(
+                                        spacing: 4,
+                                        runSpacing: 4,
+                                        children: [
+                                          if (_canOrganizeRoom) ...[
+                                            InkWell(
+                                              onTap: () => _muteOrUnmuteParticipant(targetUid, name, mute: true),
+                                              borderRadius: BorderRadius.circular(8),
+                                              child: Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.blueGrey.shade50,
+                                                  borderRadius: BorderRadius.circular(8),
+                                                  border: Border.all(color: Colors.blueGrey.shade300),
+                                                ),
+                                                child: const Text(
+                                                  'كتم 🔇',
+                                                  style: TextStyle(fontFamily: 'Dubai', fontSize: 10, fontWeight: FontWeight.bold),
+                                                ),
+                                              ),
+                                            ),
+                                            InkWell(
+                                              onTap: () => _muteOrUnmuteParticipant(targetUid, name, mute: false),
+                                              borderRadius: BorderRadius.circular(8),
+                                              child: Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                                decoration: BoxDecoration(
+                                                  color: const Color(0xFFE8F5E9),
+                                                  borderRadius: BorderRadius.circular(8),
+                                                  border: Border.all(color: const Color(0xFF81C784)),
+                                                ),
+                                                child: const Text(
+                                                  'مايك 🎙️',
+                                                  style: TextStyle(fontFamily: 'Dubai', fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF00875A)),
+                                                ),
+                                              ),
+                                            ),
+                                            InkWell(
+                                              onTap: () => _confirmKickParticipant(bCtx, targetUid, name),
+                                              borderRadius: BorderRadius.circular(8),
+                                              child: Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.red.shade50,
+                                                  borderRadius: BorderRadius.circular(8),
+                                                  border: Border.all(color: Colors.red.shade300),
+                                                ),
+                                                child: Text(
+                                                  'طرد 🚪',
+                                                  style: TextStyle(fontFamily: 'Dubai', fontSize: 10, fontWeight: FontWeight.bold, color: Colors.red.shade800),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                          InkWell(
+                                            onTap: () {
+                                              Navigator.pop(bCtx);
+                                              ModerationService.instance.showReportOrBlockSheet(
+                                                context,
+                                                contentType: 'live_room',
+                                                contentId: '${widget.classRoomId ?? widget.roomId}',
+                                                targetUserId: targetUid,
+                                                targetUserName: name,
+                                              );
+                                            },
+                                            borderRadius: BorderRadius.circular(8),
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFFFF3E0),
+                                                borderRadius: BorderRadius.circular(8),
+                                                border: Border.all(color: Colors.deepOrange.shade200),
+                                              ),
+                                              child: Text(
+                                                'إبلاغ 🚩',
+                                                style: TextStyle(fontFamily: 'Dubai', fontSize: 10, fontWeight: FontWeight.bold, color: Colors.deepOrange.shade800),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ],
+                                ),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: GestureDetector(
@@ -2071,7 +2263,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
   }
 
   void _endSessionPrompt() {
-    if (!_isAdminOrSupervisor && !widget.isSheikh) {
+    if (!_canOrganizeRoom) {
       if (!_isSoloInRoom) {
         AppFeedback.showError(context, 'إغلاق الحلقة', 'لا يمكن إغلاق الحلقة لوجود مشتركين آخرين فيها');
         return;
@@ -2629,6 +2821,9 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
             } catch (_) {}
             continue;
           }
+          if (ModerationService.instance.containsProfanity(rawMsg)) {
+            continue;
+          }
           final alreadyExists = _messages.any(
             (m) => m['sender'] == senderName && m['message'] == rawMsg,
           );
@@ -3113,10 +3308,22 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
     return '$m:$s';
   }
 
-  // إرسال رسالة في الشات (عبر السيرفر + ZEGOCLOUD فوراً)
+  // إرسال رسالة في الشات (عبر السيرفر + ZEGOCLOUD فوراً بعد الفحص الرقابي)
   Future<void> _sendMessage() async {
     final text = _messageController.text.trim();
     if (text.isEmpty) return;
+
+    final allowed = await ModerationService.instance.allowOutgoingChatOrAlertAdmin(
+      context,
+      text: text,
+      contentType: 'room_chat',
+      contentId: '${widget.classRoomId ?? widget.roomId}',
+      contextLabel: 'شات حلقة: ${widget.circleTitle}',
+    );
+    if (!allowed) {
+      _messageController.clear();
+      return;
+    }
 
     final now = TimeOfDay.now();
     final timeStr = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
@@ -4484,30 +4691,41 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                       child: Text(_currentUserName, style: const TextStyle(color: Colors.white, fontSize: 11)),
                     ),
                   ),
-                  if (widget.isSheikh)
-                    Positioned(
-                      bottom: 10,
-                      right: 14,
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF00875A),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          minimumSize: Size.zero,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                        ),
-                        onPressed: _showParticipantsAndEvaluateSheet,
-                        icon: const Icon(Icons.fact_check_outlined, size: 16, color: Colors.white),
-                        label: Text(
-                          'تقييم طالب (${_studentEvaluations.length})',
-                          style: const TextStyle(
-                            fontFamily: 'Dubai',
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
+                  Positioned(
+                    bottom: 10,
+                    right: 14,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _canOrganizeRoom
+                            ? const Color(0xFF00875A)
+                            : Colors.black87,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        minimumSize: Size.zero,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      ),
+                      onPressed: _showParticipantsAndEvaluateSheet,
+                      icon: Icon(
+                        widget.isSheikh
+                            ? Icons.fact_check_outlined
+                            : (_canOrganizeRoom ? Icons.admin_panel_settings_outlined : Icons.groups_rounded),
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                      label: Text(
+                        widget.isSheikh
+                            ? 'تقييم طالب (${_studentEvaluations.length})'
+                            : (_canOrganizeRoom
+                                ? 'تنظيم الحلقة (${1 + _remoteUsers.length})'
+                                : 'المشاركون / إبلاغ (${1 + _remoteUsers.length})'),
+                        style: const TextStyle(
+                          fontFamily: 'Dubai',
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
                         ),
                       ),
                     ),
+                  ),
                 ],
               ],
             ),
@@ -4633,11 +4851,11 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                   },
                 ),
 
-                // 4. Quran / Mushaf Uthmani (114 سورة - يتحكم الشيخ في فتحه وقفله للطالب)
-                if (widget.isSheikh || (_allowStudentsMushaf && !_strictExamMode))
+                // 4. Quran / Mushaf Uthmani (114 سورة - يتحكم الشيخ أو منظم حلقة المراجعة في فتحه ومشاركته)
+                if (_canOrganizeRoom || (_allowStudentsMushaf && !_strictExamMode))
                   _buildCallBottomAction(
                     icon: Icons.menu_book_rounded,
-                    isActive: widget.isSheikh && _allowStudentsMushaf,
+                    isActive: _canOrganizeRoom && _allowStudentsMushaf,
                     activeColor: const Color(0xFF00875A),
                     onTap: _openRoomMushaf,
                   )
@@ -4649,7 +4867,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                   ),
 
                 // 5. Hand Raise ✋ (للطالب لطلب الدور للتسميع)
-                if (!widget.isSheikh)
+                if (!_canOrganizeRoom)
                   _buildCallBottomAction(
                     icon: Icons.back_hand_rounded,
                     isActive: _isHandRaised,

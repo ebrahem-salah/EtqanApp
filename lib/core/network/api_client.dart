@@ -482,6 +482,23 @@ class ApiClient {
     return await dio.get('/competitions');
   }
 
+  /// Create a new competition (Admin or Institution)
+  Future<Response> createCompetition(Map<String, dynamic> data) async {
+    return await dio.post('/competitions', data: data);
+  }
+
+  /// Update competition access & Store payment mode (Admin / Institution / Manager)
+  Future<Response> updateCompetitionAccess({
+    required int competitionId,
+    required String accessType,
+    double? price,
+  }) async {
+    return await dio.post('/competitions/$competitionId/access', data: {
+      'access_type': accessType,
+      if (price != null) 'price': price,
+    });
+  }
+
   /// Get competition participants and leaderboard
   Future<Response> getCompetitionParticipants(int competitionId) async {
     return await dio.get('/competitions/$competitionId/participants');
@@ -1037,6 +1054,8 @@ class ApiClient {
     required String contentId,
     required String reason,
     String details = '',
+    String? flaggedText,
+    String sourceType = 'user_report',
     int? targetUserId,
     bool blocked = false,
   }) async {
@@ -1044,9 +1063,21 @@ class ApiClient {
       'content_type': contentType,
       'content_id': contentId,
       'reason': reason,
+      'source_type': sourceType,
       if (details.isNotEmpty) 'details': details,
+      if (flaggedText != null && flaggedText.isNotEmpty) 'flagged_text': flaggedText,
       if (targetUserId != null) 'target_user_id': targetUserId,
       'blocked': blocked,
+    });
+  }
+
+  /// Kick disruptive participant from a live room (Sheikh / Admin / Supervisor / Room Creator)
+  Future<Response> kickRoomMember({
+    required int classId,
+    required int targetUserId,
+  }) async {
+    return await dio.post('/classes/$classId/kick-member', data: {
+      'target_user_id': targetUserId,
     });
   }
 }

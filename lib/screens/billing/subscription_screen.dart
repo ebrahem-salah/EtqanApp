@@ -18,6 +18,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   bool _androidReady = false;
   bool _iosReady = false;
   List<StoreProductPlan> _products = [];
+  Map<String, String> _localizedPrices = {};
 
   @override
   void initState() {
@@ -28,7 +29,12 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   Future<void> _loadOverview() async {
     setState(() => _isLoading = true);
     try {
-      final data = await _billing.fetchBillingOverview();
+      final results = await Future.wait([
+        _billing.fetchBillingOverview(),
+        _billing.queryLocalizedPrices(),
+      ]);
+      final data = results[0];
+      final localPrices = Map<String, String>.from(results[1]);
       final rawProducts = data['products'] is List ? data['products'] as List : [];
       if (mounted) {
         setState(() {
@@ -36,6 +42,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
           _expiresAt = data['active_subscription']?['expires_at']?.toString();
           _androidReady = data['android_ready'] == true;
           _iosReady = data['ios_ready'] == true;
+          _localizedPrices = localPrices;
           _products = rawProducts
               .whereType<Map>()
               .map((m) => StoreProductPlan.fromJson(Map<String, dynamic>.from(m)))
@@ -122,7 +129,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           Text(
                             _isSubscribed && _expiresAt != null
                                 ? 'صالح حتى: ${_expiresAt!.split('T').first}'
-                                : '${(monthly?.priceSar ?? 79).toStringAsFixed(0)} ر.س / شهرياً — عبر Google Play أو App Store',
+                                : '${_localizedPrices[StoreBillingService.monthlyPlanId] ?? '${(monthly?.priceSar ?? 79).toStringAsFixed(0)} ر.س'} / شهرياً — بعملة بلدك عبر Google Play أو App Store',
                             style: const TextStyle(fontFamily: 'Dubai', fontSize: 13.5, color: Colors.white70),
                             textAlign: TextAlign.center,
                           ),
@@ -147,8 +154,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           SizedBox(height: 10),
                           _BenefitRow('دخول جميع حلقات الحفظ الجماعية المدفوعة'),
                           _BenefitRow('الوصول إلى الدورات العلمية والمحتوى المتقدم'),
+                          _BenefitRow('المشاركة المجانية في المسابقات المخصصة لمشتركي إتقان بلس'),
                           _BenefitRow('يعمل بنفس الحساب على الأندرويد والآيفون والويب'),
-                          _BenefitRow('دفع آمن مباشرة عبر Google Play / App Store بدون محافظ'),
+                          _BenefitRow('دفع آمن بعملة بلدك عبر Google Play / App Store بدون محافظ'),
                         ],
                       ),
                     ),

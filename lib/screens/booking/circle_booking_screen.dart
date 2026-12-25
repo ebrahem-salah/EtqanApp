@@ -40,6 +40,7 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
   // نوع الجلسة: مجانية أو مدفوعة (الدفع حصرياً عبر Google Play / Apple App Store)
   bool _isPaidSession = false;
   bool _isSubmitting = false;
+  Map<String, String> _localizedPrices = {};
 
   late final List<Map<String, String>> _availableDays;
 
@@ -48,6 +49,20 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
     super.initState();
     _isPaidSession = widget.initialPaidSession || (widget.classPrice != null && widget.classPrice! > 0);
     _availableDays = _generateUpcomingDays();
+    _loadStorePrices();
+  }
+
+  Future<void> _loadStorePrices() async {
+    final prices = await StoreBillingService.instance.queryLocalizedPrices();
+    if (mounted && prices.isNotEmpty) {
+      setState(() => _localizedPrices = prices);
+    }
+  }
+
+  String _formattedFeeLabel() {
+    final fee = (widget.classPrice != null && widget.classPrice! > 0) ? widget.classPrice! : 35.0;
+    final tierId = StoreBillingService.instance.resolveTierForPrice(fee);
+    return _localizedPrices[tierId] ?? '${fee.toStringAsFixed(0)} ر.س';
   }
 
   List<Map<String, String>> _generateUpcomingDays() {
@@ -380,7 +395,7 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'عبر Google Play / App Store (${((widget.classPrice != null && widget.classPrice! > 0) ? widget.classPrice! : 35.0).toStringAsFixed(0)} ر.س)',
+                            'عبر Google Play / App Store (${_formattedFeeLabel()})',
                             style: const TextStyle(fontSize: 9.5, color: Color(0xFFB8860B)),
                           ),
                         ],
@@ -502,7 +517,7 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
               child: Text(
                 !_isPaidSession
                     ? '✓ تأكيد حجز الموعد مجاناً'
-                    : '🔒 الاشتراك عبر Google Play / App Store (${((widget.classPrice != null && widget.classPrice! > 0) ? widget.classPrice! : 35.0).toStringAsFixed(2)} ر.س)',
+                    : '🔒 الاشتراك عبر Google Play / App Store (${_formattedFeeLabel()})',
                 style: const TextStyle(
                   fontFamily: 'Dubai',
                   fontSize: 14,

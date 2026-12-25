@@ -9,13 +9,128 @@ class ModerationService {
   static const String _blockedUsersKey = 'etqan_blocked_user_ids';
 
   static const List<String> reportReasons = [
+    'ألفاظ مسيئة أو شتائم في الشات',
+    'إزعاج أو تشويش داخل الحلقة',
     'محتوى غير لائق أو مسيء',
-    'إساءة لفظية أو تنمّر',
-    'إعلانات مزعجة أو احتيال',
     'مخالفة شرعية أو علمية',
+    'إعلانات مزعجة أو احتيال',
     'انتحال شخصية أو حساب وهمي',
     'سبب آخر',
   ];
+
+  static const Set<String> _exactBadTokens = {
+    'احا', 'احاا', 'شرموط', 'شرموطه', 'شراميط', 'منيوك', 'منيوكه', 'متناك', 'متناكه',
+    'عرص', 'معرص', 'معرصين', 'خول', 'خولات', 'قحبه', 'قحاب', 'زاني', 'زانيه',
+    'عاهر', 'عاهره', 'داعر', 'داعره', 'قواد', 'ديوث', 'سافل', 'سافله', 'منحط', 'منحطه',
+    'واطي', 'واطيه', 'زباله', 'قذر', 'قذره', 'نجس', 'كلب', 'ياكلب', 'حيوان', 'ياحيوان',
+    'حمار', 'ياحمار', 'غبي', 'ياغبي', 'تافه', 'حقير', 'ياحقير', 'ملعون', 'لعين',
+    'كس', 'كسمك', 'كسم', 'طيز', 'طيزك', 'زب', 'زبي', 'زبك', 'نيك', 'انيك', 'انيكك',
+    'بضان', 'مبضون', 'فاجر', 'فاجره', 'خنيث', 'مخنث', 'لوطي', 'سحاق',
+    'fuck', 'fucking', 'fucker', 'motherfucker', 'shit', 'bitch', 'asshole', 'bastard',
+    'dick', 'pussy', 'whore', 'slut', 'cunt', 'idiot', 'stupid', 'moron',
+  };
+
+  static const List<String> _badPhrases = [
+    'ابن الكلب', 'ابن القحبه', 'ابن الشرموطه', 'ابن الوسخه', 'ابن المتناكه', 'ابن الحرام',
+    'بنت الكلب', 'بنت الشرموطه', 'بنت الوسخه', 'يلعن ابوك', 'يلعن امك', 'يلعن دينك',
+    'ودينك', 'يلعن اهلك', 'كس امك', 'كس اختك', 'امك شرموطه', 'يا وسخ', 'يا وسخه',
+    'يا كلب', 'يا حمار', 'يا حيوان', 'يا حقير', 'يا واطي', 'يا سافل', 'يا عرص', 'يا خول',
+    'غور في داهيه', 'جتكم القرف', 'تفو عليك', 'تفوو عليك', 'fuck you', 'shut up bitch',
+  ];
+
+  static String normalizeForModeration(String input) {
+    var s = input.toLowerCase();
+    // Strip Arabic diacritics & tatweel
+    s = s.replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '');
+    s = s
+        .replaceAll('أ', 'ا')
+        .replaceAll('إ', 'ا')
+        .replaceAll('آ', 'ا')
+        .replaceAll('ٱ', 'ا')
+        .replaceAll('ة', 'ه')
+        .replaceAll('ى', 'ي');
+    // Replace non-letters/digits with spaces
+    s = s.replaceAll(RegExp(r'[^\u0600-\u06FFa-z0-9\s]'), ' ');
+    // Collapse 3+ repeated characters
+    s = s.replaceAllMapped(RegExp(r'(.)\1{2,}'), (m) => m.group(1) ?? '');
+    s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return s;
+  }
+
+  /// Returns the matched profanity term if abusive language is detected, or null if clean.
+  String? findProfanityMatch(String text) {
+    final norm = normalizeForModeration(text);
+    if (norm.isEmpty) return null;
+
+    for (final phrase in _badPhrases) {
+      final np = normalizeForModeration(phrase);
+      if (np.isNotEmpty && RegExp('(^|\\s)${RegExp.escape(np)}(\\s|\$)').hasMatch(norm)) {
+        return phrase;
+      }
+    }
+
+    final tokens = norm.split(' ');
+    for (final tok in tokens) {
+      if (tok.isEmpty) continue;
+      if (_exactBadTokens.contains(tok)) return tok;
+      for (final prefix in const ['يا', 'ال', 'وال']) {
+        if (tok.length > prefix.length + 2 && tok.startsWith(prefix)) {
+          final stripped = tok.substring(prefix.length);
+          if (_exactBadTokens.contains(stripped)) return stripped;
+        }
+      }
+    }
+
+    // Spaced single-letter obfuscation (e.g. "ع ر ص" or "ك س م ك")
+    if (tokens.length >= 3 && tokens.every((t) => t.length == 1)) {
+      final joined = tokens.join();
+      if (_exactBadTokens.contains(joined)) return joined;
+    }
+    return null;
+  }
+
+  bool containsProfanity(String text) => findProfanityMatch(text) != null;
+
+  /// Checks outgoing chat text: if profanity is found, blocks sending immediately,
+  /// silently alerts Administration on the server, and shows a stern warning.
+  Future<bool> allowOutgoingChatOrAlertAdmin(
+    BuildContext context, {
+    required String text,
+    required String contentType,
+    required String contentId,
+    String contextLabel = '',
+  }) async {
+    final matched = findProfanityMatch(text);
+    if (matched == null) return true;
+
+    // Fire automatic moderation incident + Admin push alert safely in background
+    Future<void>(() async {
+      try {
+        await ApiClient().submitModerationReport(
+          contentType: contentType,
+          contentId: contentId,
+          sourceType: 'auto_chat_filter',
+          reason: 'رصد تلقائي لألفاظ مخالفة في الشات',
+          details: contextLabel.isNotEmpty ? 'المكان: $contextLabel' : '',
+          flaggedText: text,
+        );
+      } catch (_) {}
+    });
+
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+            '⚠️ تم حجب الرسالة لاحتوائها على ألفاظ تخالف آداب منصة إتقان، وتم إرسال تنبيه تلقائي للإدارة.',
+            style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold),
+          ),
+          backgroundColor: Colors.red.shade800,
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    }
+    return false;
+  }
 
   Future<Set<int>> getBlockedUserIds() async {
     try {

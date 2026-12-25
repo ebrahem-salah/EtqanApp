@@ -68,12 +68,29 @@ class StoreBillingService {
   String get currentPlatformName =>
       defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android';
 
-  /// Picks the closest fixed Store product tier for a given circle price.
+  /// Picks the closest fixed Store product tier for a given circle/competition price.
   String resolveTierForPrice(double priceSar) {
     if (priceSar <= 25) return 'session_tier_1';
     if (priceSar <= 35) return 'session_tier_2';
     if (priceSar <= 50) return 'session_tier_3';
     return 'session_tier_4';
+  }
+
+  /// Queries localized Store prices (e.g. EGP / SAR / USD) on Android & iOS when products are live.
+  Future<Map<String, String>> queryLocalizedPrices() async {
+    if (!isNativeStoreSupported) return {};
+    try {
+      final available = await InAppPurchase.instance.isAvailable();
+      if (!available) return {};
+      final ids = <String>{monthlyPlanId, ...circleTierIds};
+      final response = await InAppPurchase.instance.queryProductDetails(ids);
+      return {
+        for (final p in response.productDetails)
+          if (p.price.trim().isNotEmpty) p.id: p.price.trim(),
+      };
+    } catch (_) {
+      return {};
+    }
   }
 
   Future<Map<String, dynamic>> fetchBillingOverview() async {
