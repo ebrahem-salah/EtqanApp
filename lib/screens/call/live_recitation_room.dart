@@ -26,6 +26,7 @@ import '../competitions/widgets/competition_exam_sheet.dart';
 import '../booking/circle_booking_screen.dart';
 import '../student/student_record_screen.dart';
 import '../sections/11_certificates/issue_certificate_dialog.dart';
+import '../sheikh_dashboard/sheikh_stream_channels_sheet.dart';
 import 'widgets/room_mushaf_sheet.dart';
 
 class LiveRecitationRoom extends StatefulWidget {
@@ -102,6 +103,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
   bool _hasJoinedZegoRoom = false;
   bool _hasEndedClass = false;
   List<String> _activeCdnUrls = [];
+  bool _notifiedLiveOnce = false;
   bool _useFrontCamera = true;
   double _soundLevel = 0.0;
   final TextEditingController _messageController = TextEditingController();
@@ -3251,6 +3253,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
         }
         if (widget.isSheikh) {
           await _syncCdnRelays(streamId);
+          _notifyFollowersLiveOnce();
         }
       }
       if (mounted) {
@@ -3318,9 +3321,14 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
     }
   }
 
+  void _notifyFollowersLiveOnce() {
+    if (_notifiedLiveOnce || widget.classRoomId == null) return;
+    _notifiedLiveOnce = true;
+    _apiClient.notifyClassLive(widget.classRoomId!).then((_) {}, onError: (_) {});
+  }
+
   Future<void> _syncCdnRelays(String streamId) async {
-    final config = await RtmpRelayService.load();
-    final targetUrls = config.resolvedTargetUrls;
+    final targetUrls = await RtmpRelayService.loadAllEnabledUrls();
     // Remove old CDN targets not in new list
     for (final oldUrl in List<String>.from(_activeCdnUrls)) {
       if (!targetUrls.contains(oldUrl)) {
@@ -3357,111 +3365,15 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
   }
 
   Future<void> _showRtmpRelaySheet() async {
-    final loaded = await RtmpRelayService.load();
     if (!mounted) return;
-    bool enabled = loaded.enabled;
-    final ytCtrl = TextEditingController(text: loaded.youtubeKeyOrUrl);
-    final fbCtrl = TextEditingController(text: loaded.facebookKeyOrUrl);
-    final customCtrl = TextEditingController(text: loaded.customRtmpUrl);
-
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setSheetState) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            20,
-            20,
-            MediaQuery.of(ctx).viewInsets.bottom + 20,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Row(
-                  children: [
-                    Icon(Icons.cast_connected_rounded, color: Color(0xFF00875A)),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'البث المتزامن (YouTube / Facebook / RTMP)',
-                        style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 16),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  activeColor: const Color(0xFF00875A),
-                  title: const Text('تفعيل البث الخارجي المتزامن', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 14)),
-                  subtitle: const Text('يتم دفع البث من Zego مباشرة إلى المنصات المحددة أدناه', style: TextStyle(fontFamily: 'Dubai', fontSize: 11)),
-                  value: enabled,
-                  onChanged: (v) => setSheetState(() => enabled = v),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: ytCtrl,
-                  decoration: InputDecoration(
-                    labelText: 'مفتاح بث يوتيوب (YouTube Stream Key أو رابط RTMP)',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: fbCtrl,
-                  decoration: InputDecoration(
-                    labelText: 'مفتاح بث فيسبوك (Facebook Stream Key أو رابط RTMPS)',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: customCtrl,
-                  decoration: InputDecoration(
-                    labelText: 'رابط RTMP إضافي (اختياري)',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF00875A),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: () async {
-                    final next = RtmpRelayConfig(
-                      enabled: enabled,
-                      youtubeKeyOrUrl: ytCtrl.text,
-                      facebookKeyOrUrl: fbCtrl.text,
-                      customRtmpUrl: customCtrl.text,
-                    );
-                    await RtmpRelayService.save(next);
-                    if (_isPublishing) {
-                      final streamId = 'stream_${widget.roomId}_$_zegoUserId';
-                      await _syncCdnRelays(streamId);
-                    }
-                    if (ctx.mounted) Navigator.pop(ctx);
-                    if (mounted) {
-                      AppFeedback.showSuccess(
-                        this.context,
-                        enabled ? 'تم حفظ وتفعيل إعدادات البث المتزامن' : 'تم إيقاف البث الخارجي المتزامن',
-                      );
-                    }
-                  },
-                  child: const Text('حفظ وتطبيق', style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.white)),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    await SheikhStreamChannelsSheet.show(
+      context,
+      onChanged: () async {
+        if (_isPublishing) {
+          final streamId = 'stream_${widget.roomId}_$_zegoUserId';
+          await _syncCdnRelays(streamId);
+        }
+      },
     );
   }
 

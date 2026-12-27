@@ -7,6 +7,7 @@ import '../../providers/auth_provider.dart';
 import '../call/live_recitation_room.dart';
 import '../notifications/notifications_screen.dart';
 import '../sections/11_certificates/certificates_hub_screen.dart';
+import 'sheikh_stream_channels_sheet.dart';
 
 class SheikhDashboardScreen extends StatefulWidget {
   const SheikhDashboardScreen({super.key});
@@ -19,6 +20,8 @@ class _SheikhDashboardScreenState extends State<SheikhDashboardScreen> {
   final ApiClient _apiClient = ApiClient();
   bool _isLoading = true;
   List<Map<String, dynamic>> _mySessions = [];
+  Map<String, dynamic>? _earningsSummary;
+  int _activeChannelsCount = 0;
 
   @override
   void initState() {
@@ -50,6 +53,22 @@ class _SheikhDashboardScreenState extends State<SheikhDashboardScreen> {
           setState(() => _mySessions = parsed);
         }
       }
+      // جلب ملخص مستحقات الحلقات المدفوعة (للعرض فقط — التسوية عبر الإدارة) + عدد قنوات البث
+      try {
+        final earnRes = await _apiClient.getSheikhEarnings();
+        if (earnRes.statusCode == 200 && earnRes.data?['data'] is Map && mounted) {
+          setState(() => _earningsSummary = Map<String, dynamic>.from(earnRes.data['data'] as Map));
+        }
+      } catch (_) {}
+      try {
+        final chRes = await _apiClient.getSheikhStreamChannels();
+        if (chRes.statusCode == 200 && chRes.data?['data'] is List && mounted) {
+          final list = chRes.data['data'] as List;
+          setState(() {
+            _activeChannelsCount = list.where((e) => e is Map && e['is_enabled'] != false).length;
+          });
+        }
+      } catch (_) {}
     } catch (e) {
       if (mounted) {
         AppFeedback.showError(context, 'جلب حلقات الشيخ', e);
@@ -176,26 +195,143 @@ class _SheikhDashboardScreenState extends State<SheikhDashboardScreen> {
                 ],
               ),
               const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                height: 46,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFD4AF37),
-                    foregroundColor: const Color(0xFF191919),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              // Read-only Sheikh Earnings Summary Card (Store-compliant; settled offline by Admin)
+              if (_earningsSummary != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFD6E4DA)),
                   ),
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const CertificatesHubScreen()),
-                    );
-                  },
-                  icon: const Icon(Icons.workspace_premium_rounded, size: 19),
-                  label: const Text(
-                    'إصدار الشهادات 🎖️',
-                    style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            '💰 مستحقات الحلقات المدفوعة (USD)',
+                            style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF064B2E)),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFE8F5E9),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              'حصتك: ${(_earningsSummary!['sheikh_share_pct'] ?? 70)}% من الصافي',
+                              style: const TextStyle(fontFamily: 'Dubai', fontSize: 10.5, fontWeight: FontWeight.bold, color: Color(0xFF00875A)),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFFF8E1),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    '\$${(double.tryParse('${_earningsSummary!['pending_usd'] ?? 0}') ?? 0).toStringAsFixed(2)}',
+                                    style: TextStyle(fontFamily: 'Dubai', fontSize: 18, fontWeight: FontWeight.bold, color: Colors.orange.shade900),
+                                  ),
+                                  const Text('قيد التسوية', style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.black54)),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE8F5E9),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    '\$${(double.tryParse('${_earningsSummary!['settled_usd'] ?? 0}') ?? 0).toStringAsFixed(2)}',
+                                    style: const TextStyle(fontFamily: 'Dubai', fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF00875A)),
+                                  ),
+                                  const Text('تم صرفه من الإدارة', style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.black54)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'تُحتسب الحلقات الخاصة تلقائياً بعد عمولة المتجر (${_earningsSummary!['store_commission_pct'] ?? 15}%)، وتتم التسوية والصرف عبر إدارة المنصة.',
+                        style: TextStyle(fontFamily: 'Dubai', fontSize: 10.5, color: Colors.grey.shade600),
+                      ),
+                    ],
                   ),
                 ),
+                const SizedBox(height: 12),
+              ],
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 46,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFD4AF37),
+                          foregroundColor: const Color(0xFF191919),
+                          minimumSize: const Size(0, 46),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const CertificatesHubScreen()),
+                          );
+                        },
+                        icon: const Icon(Icons.workspace_premium_rounded, size: 18),
+                        label: const Text(
+                          'إصدار الشهادات 🎖️',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 12.5),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: SizedBox(
+                      height: 46,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF00875A),
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(0, 46),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                        onPressed: () {
+                          SheikhStreamChannelsSheet.show(
+                            context,
+                            onChanged: _loadSheikhSessions,
+                          );
+                        },
+                        icon: const Icon(Icons.cast_connected_rounded, size: 18),
+                        label: Text(
+                          _activeChannelsCount > 0 ? 'قنوات البث ($_activeChannelsCount) 📡' : 'قنوات البث 📡',
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 12.5),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 18),
 

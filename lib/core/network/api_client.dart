@@ -791,6 +791,63 @@ class ApiClient {
     });
   }
 
+  // ================= 10C. SHEIKH EARNINGS & MULTI-CHANNEL LIVE STREAMING =================
+
+  /// Read-only Sheikh earnings ledger & summary (settled by Admin; Store-compliant)
+  Future<Response> getSheikhEarnings() async {
+    return await dio.get('/sheikh/earnings');
+  }
+
+  /// List Sheikh's saved multi-platform RTMP live streaming channels
+  Future<Response> getSheikhStreamChannels() async {
+    return await dio.get('/sheikh/stream-channels');
+  }
+
+  /// Add a new external RTMP broadcast channel (YouTube / Facebook / TikTok / Twitch / X / Instagram / Custom)
+  Future<Response> addSheikhStreamChannel({
+    required String platform,
+    required String label,
+    String? rtmpUrl,
+    String? streamKey,
+    bool isEnabled = true,
+  }) async {
+    return await dio.post('/sheikh/stream-channels', data: {
+      'platform': platform,
+      'label': label,
+      if (rtmpUrl != null && rtmpUrl.trim().isNotEmpty) 'rtmp_url': rtmpUrl.trim(),
+      if (streamKey != null && streamKey.trim().isNotEmpty) 'stream_key': streamKey.trim(),
+      'is_enabled': isEnabled,
+    });
+  }
+
+  /// Update / toggle an existing Sheikh stream channel
+  Future<Response> updateSheikhStreamChannel(
+    int channelId, {
+    String? platform,
+    String? label,
+    String? rtmpUrl,
+    String? streamKey,
+    bool? isEnabled,
+  }) async {
+    return await dio.put('/sheikh/stream-channels/$channelId', data: {
+      if (platform != null) 'platform': platform,
+      if (label != null) 'label': label,
+      if (rtmpUrl != null) 'rtmp_url': rtmpUrl,
+      if (streamKey != null) 'stream_key': streamKey,
+      if (isEnabled != null) 'is_enabled': isEnabled,
+    });
+  }
+
+  /// Delete a Sheikh stream channel
+  Future<Response> deleteSheikhStreamChannel(int channelId) async {
+    return await dio.delete('/sheikh/stream-channels/$channelId');
+  }
+
+  /// Notify Sheikh's followers & enrolled students when live broadcast starts in Etqan
+  Future<Response> notifyClassLive(int classId) async {
+    return await dio.post('/classes/$classId/notify-live');
+  }
+
   // ================= 10. WALLET & PAYMENTS (Official API) =================
 
   /// Get user's wallet balance and transactions from /my-wallet

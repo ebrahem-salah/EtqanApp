@@ -53,6 +53,20 @@ class StoreBillingService {
     'session_tier_2', // $5
     'session_tier_3', // $10
   ];
+  static const List<String> supportTierIds = [
+    'support_tier_1', // $5
+    'support_tier_2', // $10
+    'support_tier_3', // $25
+    'support_tier_4', // $50
+    'support_tier_5', // $100
+  ];
+  static const Map<String, double> defaultSupportPricesUsd = {
+    'support_tier_1': 5.0,
+    'support_tier_2': 10.0,
+    'support_tier_3': 25.0,
+    'support_tier_4': 50.0,
+    'support_tier_5': 100.0,
+  };
 
   final ApiClient _apiClient = ApiClient();
   StreamSubscription<List<PurchaseDetails>>? _subscription;
@@ -80,7 +94,7 @@ class StoreBillingService {
     try {
       final available = await InAppPurchase.instance.isAvailable();
       if (!available) return {};
-      final ids = <String>{monthlyPlanId, ...circleTierIds};
+      final ids = <String>{monthlyPlanId, ...circleTierIds, ...supportTierIds};
       final response = await InAppPurchase.instance.queryProductDetails(ids);
       return {
         for (final p in response.productDetails)

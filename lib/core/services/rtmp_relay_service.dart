@@ -1,4 +1,93 @@
 import 'package:shared_preferences/shared_preferences.dart';
+import '../network/api_client.dart';
+
+class SheikhStreamChannel {
+  final int id;
+  final String platform; // youtube | facebook | tiktok | twitch | x | instagram | custom
+  final String label;
+  final String rtmpUrl;
+  final String streamKey;
+  final String resolvedRtmpUrl;
+  final bool isEnabled;
+
+  const SheikhStreamChannel({
+    required this.id,
+    required this.platform,
+    required this.label,
+    this.rtmpUrl = '',
+    this.streamKey = '',
+    this.resolvedRtmpUrl = '',
+    this.isEnabled = true,
+  });
+
+  factory SheikhStreamChannel.fromJson(Map<String, dynamic> json) {
+    final platform = (json['platform'] ?? 'custom').toString();
+    final rtmp = (json['rtmp_url'] ?? '').toString();
+    final key = (json['stream_key'] ?? '').toString();
+    final resolved = (json['resolved_rtmp_url'] ?? '').toString().trim();
+    return SheikhStreamChannel(
+      id: int.tryParse('${json['id'] ?? 0}') ?? 0,
+      platform: platform,
+      label: (json['label'] ?? platformLabel(platform)).toString(),
+      rtmpUrl: rtmp,
+      streamKey: key,
+      resolvedRtmpUrl: resolved.isNotEmpty ? resolved : resolveUrl(platform, rtmp, key),
+      isEnabled: json['is_enabled'] != false,
+    );
+  }
+
+  static String platformLabel(String platform) {
+    switch (platform) {
+      case 'youtube':
+        return 'يوتيوب (YouTube)';
+      case 'facebook':
+        return 'فيسبوك (Facebook)';
+      case 'tiktok':
+        return 'تيك توك (TikTok)';
+      case 'twitch':
+        return 'تويتش (Twitch)';
+      case 'x':
+        return 'إكس / تويتر (X)';
+      case 'instagram':
+        return 'إنستغرام (Instagram)';
+      default:
+        return 'قناة RTMP مخصصة';
+    }
+  }
+
+  static String resolveUrl(String platform, String rtmpUrl, String streamKey) {
+    final url = rtmpUrl.trim();
+    final key = streamKey.trim();
+
+    if (url.isNotEmpty && (url.startsWith('rtmp://') || url.startsWith('rtmps://'))) {
+      if (key.isNotEmpty && !url.contains(key)) {
+        final base = url.endsWith('/') ? url.substring(0, url.length - 1) : url;
+        final suffix = key.startsWith('/') ? key.substring(1) : key;
+        return '$base/$suffix';
+      }
+      return url;
+    }
+
+    if (key.isNotEmpty && (key.startsWith('rtmp://') || key.startsWith('rtmps://'))) {
+      return key;
+    }
+
+    if (key.isEmpty) return '';
+
+    switch (platform) {
+      case 'youtube':
+        return 'rtmp://a.rtmp.youtube.com/live2/$key';
+      case 'facebook':
+        return 'rtmps://live-api-s.facebook.com:443/rtmp/$key';
+      case 'twitch':
+        return 'rtmp://live.twitch.tv/app/$key';
+      case 'instagram':
+        return 'rtmps://live-upload.instagram.com:443/rtmp/$key';
+      default:
+        return '';
+    }
+  }
+}
 
 class RtmpRelayConfig {
   final bool enabled;
@@ -17,35 +106,20 @@ class RtmpRelayConfig {
     if (!enabled) return const [];
     final urls = <String>[];
 
-    final yt = youtubeKeyOrUrl.trim();
-    if (yt.isNotEmpty) {
-      urls.add(
-        yt.startsWith('rtmp://') || yt.startsWith('rtmps://')
-            ? yt
-            : 'rtmp://a.rtmp.youtube.com/live2/$yt',
-      );
-    }
+    final yt = SheikhStreamChannel.resolveUrl('youtube', '', youtubeKeyOrUrl);
+    if (yt.isNotEmpty) urls.add(yt);
 
-    final fb = facebookKeyOrUrl.trim();
-    if (fb.isNotEmpty) {
-      urls.add(
-        fb.startsWith('rtmp://') || fb.startsWith('rtmps://')
-            ? fb
-            : 'rtmps://live-api-s.facebook.com:443/rtmp/$fb',
-      );
-    }
+    final fb = SheikhStreamChannel.resolveUrl('facebook', '', facebookKeyOrUrl);
+    if (fb.isNotEmpty) urls.add(fb);
 
-    final custom = customRtmpUrl.trim();
-    if (custom.isNotEmpty &&
-        (custom.startsWith('rtmp://') || custom.startsWith('rtmps://'))) {
-      urls.add(custom);
-    }
+    final custom = SheikhStreamChannel.resolveUrl('custom', customRtmpUrl, '');
+    if (custom.isNotEmpty) urls.add(custom);
 
     return urls;
   }
 }
 
-/// حفظ وإدارة مفاتيح البث المتزامن (YouTube / Facebook / Custom RTMP) للشيخ
+/// إدارة قنوات البث المتزامن للشيخ (محفوظة على السيرفر لكل الأجهزة + توافق مع التخزين المحلي)
 class RtmpRelayService {
   RtmpRelayService._();
 
@@ -70,5 +144,35 @@ class RtmpRelayService {
     await prefs.setString(_kYoutube, config.youtubeKeyOrUrl.trim());
     await prefs.setString(_kFacebook, config.facebookKeyOrUrl.trim());
     await prefs.setString(_kCustom, config.customRtmpUrl.trim());
+  }
+
+  /// Fetch all server-saved Sheikh channels (multi-platform, synced across devices)
+  static Future<List<SheikhStreamChannel>> fetchServerChannels() async {
+    try {
+      final res = await ApiClient().getSheikhStreamChannels();
+      if (res.statusCode == 200 && res.data is Map && res.data['data'] is List) {
+        return (res.data['data'] as List)
+            .whereType<Map>()
+            .map((m) => SheikhStreamChannel.fromJson(Map<String, dynamic>.from(m)))
+            .toList();
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  /// Load ALL enabled target RTMP URLs (server channels first, merged with any legacy local config)
+  static Future<List<String>> loadAllEnabledUrls() async {
+    final urls = <String>{};
+    final serverChannels = await fetchServerChannels();
+    for (final ch in serverChannels) {
+      if (ch.isEnabled && ch.resolvedRtmpUrl.isNotEmpty) {
+        urls.add(ch.resolvedRtmpUrl);
+      }
+    }
+    if (urls.isEmpty) {
+      final local = await load();
+      urls.addAll(local.resolvedTargetUrls);
+    }
+    return urls.toList();
   }
 }

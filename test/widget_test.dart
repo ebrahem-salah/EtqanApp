@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:etqan/core/services/moderation_service.dart';
+import 'package:etqan/core/services/rtmp_relay_service.dart';
 import 'package:etqan/core/services/store_billing_service.dart';
 import 'package:etqan/core/utils/age_stage_helper.dart';
 import 'package:etqan/models/user_model.dart';
@@ -13,6 +14,42 @@ void main() {
       expect(billing.resolveTierForPrice(5), 'session_tier_2');
       expect(billing.resolveTierForPrice(10), 'session_tier_3');
       expect(billing.resolveTierForPrice(15), 'session_tier_3');
+    });
+
+    test('exposes all 5 Support Etqan IAP tiers (\$5 / \$10 / \$25 / \$50 / \$100)', () {
+      expect(StoreBillingService.supportTierIds, [
+        'support_tier_1',
+        'support_tier_2',
+        'support_tier_3',
+        'support_tier_4',
+        'support_tier_5',
+      ]);
+      expect(StoreBillingService.defaultSupportPricesUsd['support_tier_1'], 5.0);
+      expect(StoreBillingService.defaultSupportPricesUsd['support_tier_2'], 10.0);
+      expect(StoreBillingService.defaultSupportPricesUsd['support_tier_3'], 25.0);
+      expect(StoreBillingService.defaultSupportPricesUsd['support_tier_4'], 50.0);
+      expect(StoreBillingService.defaultSupportPricesUsd['support_tier_5'], 100.0);
+    });
+  });
+
+  group('SheikhStreamChannel multi-platform RTMP resolution', () {
+    test('resolves YouTube, Facebook, Twitch, and TikTok RTMP endpoints properly', () {
+      expect(
+        SheikhStreamChannel.resolveUrl('youtube', '', 'yt-key-123'),
+        'rtmp://a.rtmp.youtube.com/live2/yt-key-123',
+      );
+      expect(
+        SheikhStreamChannel.resolveUrl('facebook', '', 'fb-key-456'),
+        'rtmps://live-api-s.facebook.com:443/rtmp/fb-key-456',
+      );
+      expect(
+        SheikhStreamChannel.resolveUrl('twitch', '', 'tw-key-789'),
+        'rtmp://live.twitch.tv/app/tw-key-789',
+      );
+      expect(
+        SheikhStreamChannel.resolveUrl('tiktok', 'rtmp://push.tiktok.com/live', 'tk-key-000'),
+        'rtmp://push.tiktok.com/live/tk-key-000',
+      );
     });
   });
 

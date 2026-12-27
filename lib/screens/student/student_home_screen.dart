@@ -34,6 +34,7 @@ import '../supervisors/supervisors_screen.dart';
 import '../volunteer/volunteer_screen.dart';
 import '../appreciations/appreciations_screen.dart';
 import '../billing/subscription_screen.dart';
+import '../billing/support_etqan_screen.dart';
 import '../support/support_screen.dart';
 import 'student_record_screen.dart';
 import '../parent/parent_children_screen.dart';
@@ -801,6 +802,67 @@ class _MoreScreenPlaceholder extends StatelessWidget {
                           ),
                         ),
                         const Icon(Icons.chevron_right_rounded, color: Color(0xFF53665C), size: 20),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
+              // Optional Store-Compliant Tip / Support Development Entry ($5 / $10 / $25 / $50 / $100)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const SupportEtqanScreen()),
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF3FAF5),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFB8DFC6)),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF00875A),
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: const Icon(Icons.volunteer_activism_rounded, color: Colors.white, size: 22),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                lang.tr('ادعم منصة إتقان 💚', 'Support Etqan Platform'),
+                                style: const TextStyle(
+                                  fontFamily: 'Dubai',
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF064B2E),
+                                ),
+                              ),
+                              Text(
+                                lang.tr(
+                                  'مساهمة اختيارية لتطوير المنصة (\$5 - \$100)',
+                                  'Optional support via Google Play / App Store',
+                                ),
+                                style: const TextStyle(fontFamily: 'Dubai', fontSize: 11.5, color: Color(0xFF3E6A55)),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, color: Color(0xFF08623C), size: 20),
                       ],
                     ),
                   ),
