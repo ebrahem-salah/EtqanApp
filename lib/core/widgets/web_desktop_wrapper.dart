@@ -14,7 +14,7 @@ class WebDesktopWrapper extends StatelessWidget {
 
   static const String androidDownloadUrl =
       'https://etqan.ebnywep.com/downloads/etqan.apk';
-  static const String appVersionLabel = 'v1.0.24';
+  static const String appVersionLabel = 'v1.0.25';
   static const String privacyUrl = 'https://etqan.ebnywep.com/privacy-policy';
   static const String termsUrl = 'https://etqan.ebnywep.com/terms';
 

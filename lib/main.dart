@@ -47,25 +47,45 @@ void main() async {
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.error_outline_rounded, color: Colors.redAccent, size: 52),
-              const SizedBox(height: 12),
-              const Text(
-                'حدث خطأ غير متوقع في عرض هذه الصفحة',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontFamily: 'Dubai', fontSize: 16, fontWeight: FontWeight.bold),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
+            child: Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: const Color(0xFFD6E4DA)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.06),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
               ),
-              const SizedBox(height: 8),
-              Text(
-                details.exceptionAsString(),
-                textAlign: TextAlign.center,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontFamily: 'Dubai', fontSize: 12, color: Colors.black54),
+              child: const Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircleAvatar(
+                    radius: 28,
+                    backgroundColor: Color(0xFFFEF3C7),
+                    child: Icon(Icons.refresh_rounded, color: Color(0xFFD97706), size: 30),
+                  ),
+                  SizedBox(height: 14),
+                  Text(
+                    'حدث عطل مؤقت في عرض هذه الصفحة',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontFamily: 'Dubai', fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF182921)),
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    'تم إبلاغ فريق الدعم الفني تلقائياً، يرجى الرجوع والمحاولة مرة أخرى.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontFamily: 'Dubai', fontSize: 13, color: Color(0xFF53665C), height: 1.4),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

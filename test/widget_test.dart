@@ -1,8 +1,10 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:etqan/core/services/moderation_service.dart';
 import 'package:etqan/core/services/rtmp_relay_service.dart';
 import 'package:etqan/core/services/store_billing_service.dart';
 import 'package:etqan/core/utils/age_stage_helper.dart';
+import 'package:etqan/core/utils/app_feedback.dart';
 import 'package:etqan/models/user_model.dart';
 
 void main() {
@@ -128,6 +130,42 @@ void main() {
       expect(mod.containsProfanity('بسم الله الرحمن الرحيم، السلام عليكم يا شيخ'), isFalse);
       expect(mod.containsProfanity('حلقة مراجعة الثلاثين جزءاً وفمي بشوق'), isFalse);
       expect(mod.containsProfanity('جزاكم الله خيراً على تصحيح التلاوة'), isFalse);
+    });
+  });
+
+  group('AppFeedback user-friendly error sanitizer', () {
+    test('hides technical SQL/500/Dio details from users and returns friendly Arabic', () {
+      final server500 = DioException(
+        requestOptions: RequestOptions(path: '/api/v1/test'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/api/v1/test'),
+          statusCode: 500,
+          data: {'message': 'SQLSTATE[42S22]: Unknown column foo in /var/www/Etqan/app.php'},
+        ),
+        type: DioExceptionType.badResponse,
+      );
+      final msg500 = AppFeedback.formatUserFriendlyError(server500);
+      expect(msg500.contains('SQLSTATE'), isFalse);
+      expect(msg500.contains('500'), isFalse);
+      expect(msg500.contains('عطل مؤقت'), isTrue);
+
+      final netErr = DioException(
+        requestOptions: RequestOptions(path: '/api/v1/test'),
+        type: DioExceptionType.connectionError,
+      );
+      expect(AppFeedback.isNetworkError(netErr), isTrue);
+      expect(AppFeedback.formatUserFriendlyError(netErr).contains('الإنترنت'), isTrue);
+
+      final cleanArabic = DioException(
+        requestOptions: RequestOptions(path: '/api/v1/classes/1/join'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/api/v1/classes/1/join'),
+          statusCode: 403,
+          data: {'message': 'عذراً، تم رفض طلب انضمامك لهذه الحلقة.'},
+        ),
+        type: DioExceptionType.badResponse,
+      );
+      expect(AppFeedback.formatUserFriendlyError(cleanArabic), 'عذراً، تم رفض طلب انضمامك لهذه الحلقة.');
     });
   });
 }
