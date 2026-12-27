@@ -27,11 +27,10 @@ jobs:
           distribution: 'zulu'
           java-version: '17'
 
-      # 3. إعداد فلاتر 3.27.4 المستقرة
+      # 3. إعداد أحدث نسخة مستقرة من Flutter (تدعم Play Billing 8.x و Android API 36)
       - name: Setup Flutter SDK
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.27.4'
           channel: 'stable'
           cache: true
 
