@@ -63,7 +63,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
   // RTC & Controls State
   bool _isEngineReady = false;
   bool _isMicMuted = false;
-  bool _isCameraOn = true;
+  bool _isCameraOn = false; // الصوت فقط هو الافتراضي لتقليل التكلفة وحماية الخصوصية
   bool _isSpeakerOn = true;
   bool _isHandRaised = false;
   bool _isStudentMicApproved = false;
@@ -73,7 +73,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
   bool _isCallStarted = false; // هل تم الضغط على زر Start البنفسجي
   bool _isScreenSharing = false; // وضع مشاركة الشاشة من الصورة 8
   bool _isPipMode = false; // وضع النافذة العائمة Picture-in-Picture من الصورة 9
-  bool _isVoiceOnly = false; // مكالمة صوتية فقط من الصورة 14
+  bool _isVoiceOnly = true; // مكالمة صوتية فقط افتراضياً (ويمكن فتح الكاميرا يدوياً بدقة 360p)
 
   // Timer & Duration
   Timer? _callTimer;
@@ -2908,6 +2908,15 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
             );
       await ZegoExpressEngine.createEngineWithProfile(profile);
 
+      // قفل دقة الفيديو على 360p (15fps / 500kbps) لمنع شريحة 1080p وحماية فاتورة ZEGOCLOUD
+      try {
+        final vCfg = ZegoVideoConfig.preset(ZegoVideoConfigPreset.Preset360P)
+          ..fps = 15
+          ..bitrate = 500;
+        await ZegoExpressEngine.instance.setVideoConfig(vCfg);
+        await ZegoExpressEngine.instance.enableCamera(false);
+      } catch (_) {}
+
       // تحسين جودة صوت المكالمة ومنع الصدى وكتم الضوضاء على الهواتف
       if (!kIsWeb) {
         try {
@@ -3213,6 +3222,14 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
         _isCallStarted = true;
       });
 
+      if (video) {
+        try {
+          final vCfg = ZegoVideoConfig.preset(ZegoVideoConfigPreset.Preset360P)
+            ..fps = 15
+            ..bitrate = 500;
+          await ZegoExpressEngine.instance.setVideoConfig(vCfg);
+        } catch (_) {}
+      }
       await ZegoExpressEngine.instance.enableCamera(video);
       if (!kIsWeb) {
         try {
@@ -4423,10 +4440,11 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                       elevation: 4,
                     ),
                     onPressed: () {
-                      _startCallPublish(video: true);
+                      // بدء الحلقة بالصوت فقط افتراضياً (ويمكن تفعيل الكاميرا 360p من شريط التحكم)
+                      _startCallPublish(video: false);
                     },
                     child: const Text(
-                      'بدء',
+                      'بدء صوتي 🎙️',
                       style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
                     ),
                   ),

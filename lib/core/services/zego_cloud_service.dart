@@ -115,6 +115,14 @@ class _ZegoRecitationCallPageState extends State<ZegoRecitationCallPage> {
             );
       await ZegoExpressEngine.createEngineWithProfile(profile);
 
+      // قفل دقة الفيديو على 360p (15fps / 500kbps) لمنع شريحة 1080p وحماية فاتورة ZEGOCLOUD
+      try {
+        final vCfg = ZegoVideoConfig.preset(ZegoVideoConfigPreset.Preset360P)
+          ..fps = 15
+          ..bitrate = 500;
+        await ZegoExpressEngine.instance.setVideoConfig(vCfg);
+      } catch (_) {}
+
       // 2. ربط مستمعي الأحداث (Event Handlers)
       ZegoExpressEngine.onRoomStateUpdate = (roomID, state, errorCode, extendedData) {
         if (!mounted) return;
