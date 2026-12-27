@@ -169,10 +169,19 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
 
   // صلاحيات الغرفة والمصحف والكاميرا والكتب ومنع الغش (بيد الشيخ / المشرف / الأدمن)
   bool _allowStudentsMushaf = false;
-  bool _allowStudentsCamera = true;
+  bool _allowStudentsCamera = false; // مقفولة افتراضياً عن كل الطلاب حتى يأذن الشيخ أو المشرف أو الأدمن
   bool _isCameraLockedByHost = false;
+  bool _isCameraAllowedByHost = false;
   final Set<int> _cameraLockedUserIds = {};
+  final Set<int> _cameraAllowedUserIds = {};
   bool _manualMushafOverride = false;
+
+  /// هل يملك المستخدم الحالي صلاحية فتح الكاميرا الآن؟
+  bool get _canOpenCameraNow {
+    if (_canOrganizeRoom) return true;
+    if (_isCameraLockedByHost) return false;
+    return _allowStudentsCamera || _isCameraAllowedByHost;
+  }
   int _syncedMushafSurah = 19;
   int _syncedContentTab = 0; // 0: المصحف, 1: الكتب والشروحات
   String? _syncedBookTitle;
@@ -971,10 +980,13 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
           setState(() {
             _allowStudentsCamera = camAllowed;
             if (!camAllowed) {
+              _isCameraAllowedByHost = false;
               _isCameraOn = false;
               _isVoiceOnly = true;
               _localVideoWidget = null;
               _localViewID = null;
+            } else {
+              _isCameraLockedByHost = false;
             }
           });
           if (!camAllowed) {
@@ -992,9 +1004,11 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
       case 'camera_user':
         final int? targetCamUid = int.tryParse('${cmd['target_user_id'] ?? ''}');
         final bool locked = cmd['locked'] == true;
+        final bool allowed = cmd['allowed'] == true || !locked;
         if (!_canOrganizeRoom && targetCamUid != null && targetCamUid == _currentUserId) {
           setState(() {
             _isCameraLockedByHost = locked;
+            _isCameraAllowedByHost = !locked && allowed;
             if (locked) {
               _isCameraOn = false;
               _isVoiceOnly = true;
@@ -1009,7 +1023,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
             } catch (_) {}
             AppFeedback.showError(context, 'صلاحية الكاميرا', '📷 قام مشرف/شيخ الحلقة بقفل الكاميرا لديك');
           } else {
-            AppFeedback.showSuccess(context, '📷 سمح لك مشرف/شيخ الحلقة بفتح الكاميرا');
+            AppFeedback.showSuccess(context, '📷 أذن لك مشرف/شيخ الحلقة بفتح الكاميرا الآن');
           }
         }
         break;
@@ -1179,6 +1193,11 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
     final nextAllow = forceAllow ?? !_allowStudentsCamera;
     setState(() {
       _allowStudentsCamera = nextAllow;
+      if (!nextAllow) {
+        _cameraAllowedUserIds.clear();
+      } else {
+        _cameraLockedUserIds.clear();
+      }
     });
     _sendRoomCommand({'cmd': 'camera_lock', 'allowed': nextAllow});
     AppFeedback.showSuccess(
@@ -1192,19 +1211,22 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
     setState(() {
       if (lock) {
         _cameraLockedUserIds.add(targetUid);
+        _cameraAllowedUserIds.remove(targetUid);
       } else {
         _cameraLockedUserIds.remove(targetUid);
+        _cameraAllowedUserIds.add(targetUid);
       }
     });
     await _sendRoomCommand({
       'cmd': 'camera_user',
       'target_user_id': targetUid,
       'locked': lock,
+      'allowed': !lock,
     });
     if (mounted) {
       AppFeedback.showSuccess(
         context,
-        lock ? '📷🚫 تم قفل الكاميرا عن "$name"' : '📷 تم السماح لـ "$name" بفتح الكاميرا',
+        lock ? '📷🚫 تم قفل الكاميرا عن "$name"' : '📷 تم منح الإذن لـ "$name" بفتح الكاميرا',
       );
     }
   }
@@ -2230,33 +2252,40 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                                             ),
                                             InkWell(
                                               onTap: () async {
-                                                final isLocked = _cameraLockedUserIds.contains(targetUid);
-                                                await _setParticipantCameraLock(targetUid, name, lock: !isLocked);
+                                                final canUseCam = !_cameraLockedUserIds.contains(targetUid) &&
+                                                    (_allowStudentsCamera || _cameraAllowedUserIds.contains(targetUid));
+                                                await _setParticipantCameraLock(targetUid, name, lock: canUseCam);
                                                 if (ctx.mounted) setSheetState(() {});
                                               },
                                               borderRadius: BorderRadius.circular(8),
                                               child: Container(
                                                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                                                 decoration: BoxDecoration(
-                                                  color: _cameraLockedUserIds.contains(targetUid)
-                                                      ? const Color(0xFFE8F5E9)
-                                                      : Colors.purple.shade50,
+                                                  color: (!_cameraLockedUserIds.contains(targetUid) &&
+                                                          (_allowStudentsCamera || _cameraAllowedUserIds.contains(targetUid)))
+                                                      ? Colors.purple.shade50
+                                                      : const Color(0xFFE8F5E9),
                                                   borderRadius: BorderRadius.circular(8),
                                                   border: Border.all(
-                                                    color: _cameraLockedUserIds.contains(targetUid)
-                                                        ? const Color(0xFF81C784)
-                                                        : Colors.purple.shade300,
+                                                    color: (!_cameraLockedUserIds.contains(targetUid) &&
+                                                            (_allowStudentsCamera || _cameraAllowedUserIds.contains(targetUid)))
+                                                        ? Colors.purple.shade300
+                                                        : const Color(0xFF81C784),
                                                   ),
                                                 ),
                                                 child: Text(
-                                                  _cameraLockedUserIds.contains(targetUid) ? 'فتح كاميرا 📷' : 'قفل كاميرا 📷🚫',
+                                                  (!_cameraLockedUserIds.contains(targetUid) &&
+                                                          (_allowStudentsCamera || _cameraAllowedUserIds.contains(targetUid)))
+                                                      ? 'قفل كاميرا 📷🚫'
+                                                      : 'إذن كاميرا 📷',
                                                   style: TextStyle(
                                                     fontFamily: 'Dubai',
                                                     fontSize: 10,
                                                     fontWeight: FontWeight.bold,
-                                                    color: _cameraLockedUserIds.contains(targetUid)
-                                                        ? const Color(0xFF00875A)
-                                                        : Colors.purple.shade800,
+                                                    color: (!_cameraLockedUserIds.contains(targetUid) &&
+                                                            (_allowStudentsCamera || _cameraAllowedUserIds.contains(targetUid)))
+                                                        ? Colors.purple.shade800
+                                                        : const Color(0xFF00875A),
                                                   ),
                                                 ),
                                               ),
@@ -3183,9 +3212,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
             if (_strictExamMode) {
               _sendRoomCommand({'cmd': 'strict_mode', 'enabled': true});
             }
-            if (!_allowStudentsCamera) {
-              _sendRoomCommand({'cmd': 'camera_lock', 'allowed': false});
-            }
+            _sendRoomCommand({'cmd': 'camera_lock', 'allowed': _allowStudentsCamera});
           });
         }
       };
@@ -3298,13 +3325,13 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
 
   /// بدء بث الصوت أو الفيديو عند ضغط زر المكالمة الصوتية أو المرئية
   Future<void> _startCallPublish({required bool video}) async {
-    if (video && !_canOrganizeRoom && (!_allowStudentsCamera || _isCameraLockedByHost)) {
+    if (video && !_canOpenCameraNow) {
       video = false;
       if (mounted) {
         AppFeedback.showError(
           context,
           'الكاميرا مغلقة',
-          '📷 الكاميرا مغلقة حالياً من قِبل مشرف/شيخ الحلقة — سيتم الدخول بالصوت فقط.',
+          '📷 الكاميرا مغلقة افتراضياً — بانتظار إذن الشيخ أو المشرف لفتحها.',
         );
       }
     }
@@ -5109,11 +5136,11 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                   isActive: _isCameraOn && !_isVoiceOnly,
                   activeColor: const Color(0xFF00875A),
                   onTap: () async {
-                    if (!_isCameraOn && !_canOrganizeRoom && (!_allowStudentsCamera || _isCameraLockedByHost)) {
+                    if (!_isCameraOn && !_canOpenCameraNow) {
                       AppFeedback.showError(
                         context,
                         'الكاميرا مغلقة',
-                        '📷 الكاميرا مغلقة حالياً من قِبل مشرف/شيخ الحلقة.',
+                        '📷 الكاميرا مغلقة افتراضياً — لا يمكن فتحها إلا بإذن الشيخ أو المشرف.',
                       );
                       return;
                     }
