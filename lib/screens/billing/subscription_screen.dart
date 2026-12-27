@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../core/services/store_billing_service.dart';
 import '../../core/utils/app_feedback.dart';
+import '../../providers/auth_provider.dart';
 
 class SubscriptionScreen extends StatefulWidget {
   const SubscriptionScreen({super.key});
@@ -58,6 +60,15 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
   Future<void> _subscribeMonthly() async {
     if (_isBusy) return;
+    final currentUser = Provider.of<AuthProvider>(context, listen: false).currentUser;
+    if (currentUser == null) {
+      AppFeedback.showError(
+        context,
+        'تسجيل الدخول مطلوب',
+        'يرجى تسجيل الدخول بحسابك أولاً لإتمام الاشتراك عبر Google Play أو App Store.',
+      );
+      return;
+    }
     setState(() => _isBusy = true);
     try {
       final res = await _billing.buyProduct(
@@ -88,11 +99,12 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         appBar: AppBar(
           title: const Text(
             'اشتراك إتقان بلس',
-            style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold),
+            style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.white),
           ),
           centerTitle: true,
           backgroundColor: const Color(0xFF00875A),
           foregroundColor: Colors.white,
+          iconTheme: const IconThemeData(color: Colors.white),
           elevation: 0,
         ),
         body: _isLoading

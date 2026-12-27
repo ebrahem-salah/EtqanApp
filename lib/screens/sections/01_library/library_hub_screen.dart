@@ -140,11 +140,12 @@ class _LibraryHubScreenState extends State<LibraryHubScreen> with SingleTickerPr
       appBar: AppBar(
         title: const Text(
           'المكتبة الإلكترونية',
-          style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 18),
+          style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 18, color: Colors.white),
         ),
         centerTitle: true,
         backgroundColor: const Color(0xFF00875A),
         foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
         elevation: 0,
         bottom: TabBar(
           controller: _tabController,

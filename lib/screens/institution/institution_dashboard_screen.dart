@@ -6,7 +6,6 @@ import '../../providers/auth_provider.dart';
 import '../call/live_recitation_room.dart';
 import '../chapters/add_chapter_dialog.dart';
 import '../sections/11_certificates/issue_certificate_dialog.dart';
-import '../wallet/withdrawals_screen.dart';
 
 class InstitutionDashboardScreen extends StatefulWidget {
   const InstitutionDashboardScreen({super.key});
@@ -519,15 +518,6 @@ class _InstitutionDashboardScreenState extends State<InstitutionDashboardScreen>
           style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 17),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.account_balance_wallet_outlined),
-            tooltip: 'سحب الأرباح',
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const WithdrawalsScreen()),
-              );
-            },
-          ),
           IconButton(icon: const Icon(Icons.refresh_rounded), onPressed: _loadDashboard),
         ],
         bottom: TabBar(

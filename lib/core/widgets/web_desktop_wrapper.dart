@@ -14,7 +14,7 @@ class WebDesktopWrapper extends StatelessWidget {
 
   static const String androidDownloadUrl =
       'https://etqan.ebnywep.com/downloads/etqan.apk';
-  static const String appVersionLabel = 'v1.0.19';
+  static const String appVersionLabel = 'v1.0.20';
   static const String privacyUrl = 'https://etqan.ebnywep.com/privacy-policy';
   static const String termsUrl = 'https://etqan.ebnywep.com/terms';
 
@@ -162,7 +162,7 @@ class WebDesktopWrapper extends StatelessWidget {
           }
 
           // Option 3 Shell: مساحة عمل واسعة ومريحة للكمبيوتر مع شريط جانبي أنيق وزر تحميل APK مباشر + QR
-          final bool showRail = screenWidth >= 1120;
+          final bool showRail = screenWidth >= 1040;
           final double railWidth = showRail ? 210 : 0;
           final double horizontalPad = showRail ? 44 : 32;
           final double contentWidth =
@@ -370,27 +370,30 @@ class _DesktopBrandRail extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
                     child: Center(
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 14),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFFEF9),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: const Color(0xFFD4AF37).withValues(alpha: 0.45),
-                            width: 1.2,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.18),
-                              blurRadius: 16,
-                              offset: const Offset(0, 6),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 220),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFFEF9),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: const Color(0xFFD4AF37).withValues(alpha: 0.45),
+                              width: 1.2,
                             ),
-                          ],
-                        ),
-                        child: Image.asset(
-                          'assets/logo/etqan_logo_original.png',
-                          fit: BoxFit.contain,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.18),
+                                blurRadius: 16,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: Image.asset(
+                            'assets/logo/etqan_logo_original.png',
+                            fit: BoxFit.contain,
+                          ),
                         ),
                       ),
                     ),
@@ -449,7 +452,17 @@ class _DesktopBrandRail extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
+                const Text(
+                  '${WebDesktopWrapper.appVersionLabel} • رابط مباشر',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Dubai',
+                    fontSize: 10.5,
+                    color: Color(0xFFC6E3D4),
+                  ),
+                ),
+                const SizedBox(height: 4),
                 TextButton.icon(
                   onPressed: () => WebDesktopWrapper.showQrDialog(context),
                   style: TextButton.styleFrom(
