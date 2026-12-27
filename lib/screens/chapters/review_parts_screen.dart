@@ -191,9 +191,29 @@ class _ReviewPartsScreenState extends State<ReviewPartsScreen> {
         classId != null &&
         cls['is_enrolled'] != true) {
       try {
-        await _apiClient.joinClass(classId);
+        final joinRes = await _apiClient.joinClass(classId);
+        final resData = joinRes.data is Map ? joinRes.data as Map : {};
+        if (joinRes.statusCode == 202 || resData['pending_approval'] == true) {
+          if (mounted) {
+            AppFeedback.showSuccess(
+              context,
+              (resData['message'] ?? '⏳ تم إرسال طلب الانضمام — في انتظار موافقة المشرف.').toString(),
+            );
+            _loadActiveRooms();
+          }
+          return;
+        }
       } catch (e) {
         final msg = AppFeedback.formatError(e);
+        if (msg.contains('رفض') ||
+            msg.contains('rejected') ||
+            msg.contains('pending_approval') ||
+            msg.contains('موافقة')) {
+          if (mounted) {
+            AppFeedback.showError(context, 'دخول الحلقة', e);
+          }
+          return;
+        }
         if (!msg.contains('منضم') && !msg.contains('مسجل') && !msg.contains('already')) {
           rethrow;
         }

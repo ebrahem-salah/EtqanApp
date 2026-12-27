@@ -153,19 +153,39 @@ class _SectionCirclesScreenState extends State<SectionCirclesScreen> {
     final int studentsCount = int.tryParse('${cls['students_count'] ?? 1}') ?? 1;
     final int capacity = int.tryParse('${cls['capacity'] ?? cls['max_students'] ?? 30}') ?? 30;
 
-    // إذا كان طالباً وغير منضم بعد -> انضمام للحلقة أولاً عبر السيرفر
+    // إذا كان طالباً وغير منضم بعد -> انضمام أو إرسال طلب موافقة عبر السيرفر
     if (!isCreatorOrSheikh && classId != null && cls['is_enrolled'] != true) {
+      final bool needsApproval = cls['requires_approval'] == true;
+      final String myApproval = (cls['my_approval_status'] ?? '').toString();
+      if (needsApproval && myApproval == 'pending') {
+        AppFeedback.showSuccess(
+          context,
+          '⏳ طلب انضمامك لحلقة "$title" في انتظار موافقة المشرف.',
+        );
+        return;
+      }
+      if (needsApproval && myApproval == 'rejected') {
+        AppFeedback.showError(
+          context,
+          'دخول الحلقة',
+          'عذراً، تم رفض طلب انضمامك لهذه الحلقة.',
+        );
+        return;
+      }
+
       final confirm = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          title: const Text(
-            'طلب الانضمام للحلقة',
+          title: Text(
+            needsApproval ? 'طلب دخول بإذن المشرف' : 'طلب الانضمام للحلقة',
             textAlign: TextAlign.right,
-            style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold),
+            style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold),
           ),
           content: Text(
-            'هل ترغب في الانضمام إلى حلقة "$title" مع $sheikhName؟',
+            needsApproval && myApproval != 'approved'
+                ? 'هذه الحلقة تتطلب موافقة مسبقة من "$sheikhName". هل ترغب في إرسال طلب انضمام الآن؟'
+                : 'هل ترغب في الانضمام إلى حلقة "$title" مع $sheikhName؟',
             textAlign: TextAlign.right,
             style: const TextStyle(fontFamily: 'Dubai', fontSize: 14),
           ),
@@ -180,9 +200,9 @@ class _SectionCirclesScreenState extends State<SectionCirclesScreen> {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text(
-                'انضمام ودخول',
-                style: TextStyle(fontFamily: 'Dubai', color: Colors.white, fontWeight: FontWeight.bold),
+              child: Text(
+                needsApproval && myApproval != 'approved' ? 'إرسال طلب انضمام' : 'انضمام ودخول',
+                style: const TextStyle(fontFamily: 'Dubai', color: Colors.white, fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -191,7 +211,18 @@ class _SectionCirclesScreenState extends State<SectionCirclesScreen> {
       if (confirm != true) return;
 
       try {
-        await _apiClient.joinClass(classId);
+        final joinRes = await _apiClient.joinClass(classId);
+        final resData = joinRes.data is Map ? joinRes.data as Map : {};
+        if (joinRes.statusCode == 202 || resData['pending_approval'] == true) {
+          if (mounted) {
+            AppFeedback.showSuccess(
+              context,
+              (resData['message'] ?? '⏳ تم إرسال طلب الانضمام — في انتظار موافقة المشرف.').toString(),
+            );
+            _loadCircles();
+          }
+          return;
+        }
         if (mounted) {
           AppFeedback.showSuccess(context, 'تم الانضمام لحلقة "$title" بنجاح');
         }
@@ -392,6 +423,39 @@ class _SectionCirclesScreenState extends State<SectionCirclesScreen> {
                     ],
                   ),
                   const SizedBox(height: 4),
+                  if (cls['requires_approval'] == true)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: cls['my_approval_status'] == 'pending'
+                              ? const Color(0xFFFFF8E1)
+                              : const Color(0xFFE3F2FD),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: cls['my_approval_status'] == 'pending'
+                                ? const Color(0xFFFFD54F)
+                                : const Color(0xFF90CAF9),
+                          ),
+                        ),
+                        child: Text(
+                          cls['my_approval_status'] == 'pending'
+                              ? '⏳ في انتظار موافقة المشرف'
+                              : (cls['my_approval_status'] == 'approved'
+                                  ? '✅ مقبول — اضغط للدخول'
+                                  : '🔒 دخول بإذن المشرف'),
+                          style: TextStyle(
+                            fontFamily: 'Dubai',
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.bold,
+                            color: cls['my_approval_status'] == 'pending'
+                                ? const Color(0xFF8D6E00)
+                                : const Color(0xFF1565C0),
+                          ),
+                        ),
+                      ),
+                    ),
                   Text(
                     title,
                     textAlign: TextAlign.right,

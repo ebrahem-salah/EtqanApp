@@ -60,9 +60,9 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
   }
 
   String _formattedFeeLabel() {
-    final fee = (widget.classPrice != null && widget.classPrice! > 0) ? widget.classPrice! : 35.0;
+    final fee = (widget.classPrice != null && widget.classPrice! > 0) ? widget.classPrice! : 5.0;
     final tierId = StoreBillingService.instance.resolveTierForPrice(fee);
-    return _localizedPrices[tierId] ?? '${fee.toStringAsFixed(0)} ر.س';
+    return _localizedPrices[tierId] ?? '\$${fee.toStringAsFixed(0)}';
   }
 
   List<Map<String, String>> _generateUpcomingDays() {
@@ -147,7 +147,7 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
           ),
         );
       } else {
-        final sessionFee = (widget.classPrice != null && widget.classPrice! > 0) ? widget.classPrice! : 35.00;
+        final sessionFee = (widget.classPrice != null && widget.classPrice! > 0) ? widget.classPrice! : 5.0;
         final tierId = StoreBillingService.instance.resolveTierForPrice(sessionFee);
         final outcome = await StoreBillingService.instance.buyProduct(
           productId: tierId,
@@ -178,7 +178,7 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
               style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold),
             ),
             content: Text(
-              'رسوم هذه الحلقة المدفوعة: ${sessionFee.toStringAsFixed(2)} ر.س ($tierId)\n\n${outcome.message}',
+              'رسوم هذه الحلقة الخاصة: ${_formattedFeeLabel()} ($tierId)\n\n${outcome.message}',
               style: const TextStyle(fontFamily: 'Dubai', height: 1.6),
             ),
             actions: [
@@ -301,7 +301,7 @@ class _CircleBookingScreenState extends State<CircleBookingScreen> {
             ),
             const SizedBox(height: 16),
 
-            // نوع الجلسة (مجانية بدون خصم vs خاصة بخصم 35 ر.س)
+            // نوع الجلسة (مجانية vs خاصة مدفوعة: 2 / 5 / 10 دولار)
             const Text(
               'اختر نوع الجلسة والرسوم:',
               style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 14),

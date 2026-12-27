@@ -129,7 +129,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           Text(
                             _isSubscribed && _expiresAt != null
                                 ? 'صالح حتى: ${_expiresAt!.split('T').first}'
-                                : '${_localizedPrices[StoreBillingService.monthlyPlanId] ?? '${(monthly?.priceSar ?? 79).toStringAsFixed(0)} ر.س'} / شهرياً — بعملة بلدك عبر Google Play أو App Store',
+                                : '${_localizedPrices[StoreBillingService.monthlyPlanId] ?? '\$${(monthly?.priceUsd ?? 5).toStringAsFixed(0)}'} / شهرياً — بعملة بلدك عبر Google Play أو App Store',
                             style: const TextStyle(fontFamily: 'Dubai', fontSize: 13.5, color: Colors.white70),
                             textAlign: TextAlign.center,
                           ),
@@ -154,7 +154,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           SizedBox(height: 10),
                           _BenefitRow('دخول جميع حلقات الحفظ الجماعية المدفوعة'),
                           _BenefitRow('الوصول إلى الدورات العلمية والمحتوى المتقدم'),
-                          _BenefitRow('المشاركة المجانية في المسابقات المخصصة لمشتركي إتقان بلس'),
                           _BenefitRow('يعمل بنفس الحساب على الأندرويد والآيفون والويب'),
                           _BenefitRow('دفع آمن بعملة بلدك عبر Google Play / App Store بدون محافظ'),
                         ],

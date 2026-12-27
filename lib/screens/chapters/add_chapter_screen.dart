@@ -19,10 +19,11 @@ class _AddChapterScreenState extends State<AddChapterScreen> {
   final ApiClient _apiClient = ApiClient();
   final _nameController = TextEditingController();
   final _maxStudentsController = TextEditingController(text: '20');
-  final _priceController = TextEditingController(text: '35');
+  final _priceController = TextEditingController(text: '5');
 
   bool _isPaid = false;
   bool _isPrivate = false;
+  bool _requiresApproval = false;
   bool _allowRecording = false;
   bool _showInReelsAsLive = true;
   bool _enableExternalRtmp = false;
@@ -285,7 +286,7 @@ class _AddChapterScreenState extends State<AddChapterScreen> {
         : 'اليوم (مباشر)';
 
     final maxStudentsInt = int.tryParse(_maxStudentsController.text) ?? 20;
-    final priceDouble = _isPaid ? (double.tryParse(_priceController.text) ?? 35.0) : 0.0;
+    final priceDouble = _isPaid ? (double.tryParse(_priceController.text) ?? 5.0) : 0.0;
     final subCat = _selectedSubCategory ?? 'عام';
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final creatorName = auth.currentUser?.name ?? 'الشيخ المقرئ';
@@ -321,6 +322,7 @@ class _AddChapterScreenState extends State<AddChapterScreen> {
         type: _isPaid ? 'paid' : 'free',
         price: priceDouble,
         isPrivate: _isPrivate,
+        requiresApproval: _requiresApproval,
         allowRecording: _allowRecording,
       );
       final idVal = res.data?['data']?['id'];
@@ -671,26 +673,33 @@ class _AddChapterScreenState extends State<AddChapterScreen> {
                     ),
                     if (_isPaid) ...[
                       const Divider(),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          SizedBox(
-                            width: 100,
-                            child: TextField(
-                              controller: _priceController,
-                              keyboardType: TextInputType.number,
-                              textAlign: TextAlign.center,
-                              decoration: const InputDecoration(
-                                hintText: '35',
-                                suffixText: 'ر.س',
-                                border: OutlineInputBorder(),
-                                contentPadding: EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-                              ),
-                            ),
-                          ),
                           const Text(
-                            'سعر الحلقة',
+                            'فئة رسوم الحلقة (Google Play / App Store)',
                             style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            alignment: WrapAlignment.end,
+                            children: [2, 5, 10].map((tier) {
+                              final selected = (double.tryParse(_priceController.text) ?? 5) == tier.toDouble();
+                              return ChoiceChip(
+                                label: Text(
+                                  '\$$tier',
+                                  style: TextStyle(
+                                    fontFamily: 'Dubai',
+                                    fontWeight: FontWeight.bold,
+                                    color: selected ? Colors.white : const Color(0xFF00875A),
+                                  ),
+                                ),
+                                selected: selected,
+                                selectedColor: const Color(0xFF00875A),
+                                onSelected: (_) => setState(() => _priceController.text = '$tier'),
+                              );
+                            }).toList(),
                           ),
                         ],
                       ),
@@ -719,6 +728,42 @@ class _AddChapterScreenState extends State<AddChapterScreen> {
                     const Text(
                       'حلقة خاصة (للأعضاء المدعوين فقط)',
                       style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.black87),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // 8B. زر دخول بإذن / موافقة مسبقة (متاح للخاصة والعامة)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: _requiresApproval ? const Color(0xFF00875A) : Colors.grey.shade300),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Switch(
+                      value: _requiresApproval,
+                      activeColor: const Color(0xFF00875A),
+                      onChanged: (val) => setState(() => _requiresApproval = val),
+                    ),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            'دخول بإذن (موافقة مسبقة قبل الدخول)',
+                            style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.black87),
+                          ),
+                          Text(
+                            'لا يدخل الطالب (أو يدفع) إلا بعد قبولك لطلبه',
+                            style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.black54),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),

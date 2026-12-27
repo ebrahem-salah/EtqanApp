@@ -260,6 +260,7 @@ class ApiClient {
     String type = 'free',
     double price = 0.0,
     bool isPrivate = false,
+    bool requiresApproval = false,
     bool allowRecording = false,
     String? imageUrl,
     String? status,
@@ -279,6 +280,7 @@ class ApiClient {
       'price': price,
       'is_paid': type == 'paid',
       'is_private': isPrivate,
+      'requires_approval': requiresApproval,
       'allow_recording': allowRecording,
       if (imageUrl != null) 'image': imageUrl,
       if (gender != null) 'gender': gender,
@@ -376,9 +378,26 @@ class ApiClient {
     return await dio.get('/classes/my-joined-classes');
   }
 
-  /// Join a free class
+  /// Join a free class (or submit join request when requires_approval is enabled)
   Future<Response> joinClass(int classId) async {
     return await dio.post('/classes/$classId/join');
+  }
+
+  /// List pending student join requests for a circle (host / sheikh / supervisor / admin)
+  Future<Response> getClassJoinRequests(int classId) async {
+    return await dio.get('/classes/$classId/join-requests');
+  }
+
+  /// Approve or reject a student's join request ('approve' | 'reject')
+  Future<Response> decideClassJoinRequest({
+    required int classId,
+    required int studentUserId,
+    required String decision,
+  }) async {
+    return await dio.post(
+      '/classes/$classId/join-requests/$studentUserId/decide',
+      data: {'decision': decision},
+    );
   }
 
   /// Atomic server-side paid class booking from authenticated user's wallet

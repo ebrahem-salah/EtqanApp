@@ -8,14 +8,14 @@ class StoreProductPlan {
   final String planType; // 'subscription' | 'circle_ticket'
   final String titleAr;
   final String descriptionAr;
-  final double priceSar;
+  final double priceUsd;
 
   const StoreProductPlan({
     required this.id,
     required this.planType,
     required this.titleAr,
     required this.descriptionAr,
-    required this.priceSar,
+    required this.priceUsd,
   });
 
   factory StoreProductPlan.fromJson(Map<String, dynamic> json) {
@@ -24,7 +24,7 @@ class StoreProductPlan {
       planType: (json['plan_type'] ?? 'subscription').toString(),
       titleAr: (json['title_ar'] ?? '').toString(),
       descriptionAr: (json['description_ar'] ?? '').toString(),
-      priceSar: double.tryParse('${json['price_sar'] ?? 0}') ?? 0.0,
+      priceUsd: double.tryParse('${json['price_usd'] ?? json['price'] ?? json['price_sar'] ?? 0}') ?? 0.0,
     );
   }
 }
@@ -49,10 +49,9 @@ class StoreBillingService {
 
   static const String monthlyPlanId = 'etqan_plus_monthly';
   static const List<String> circleTierIds = [
-    'session_tier_1',
-    'session_tier_2',
-    'session_tier_3',
-    'session_tier_4',
+    'session_tier_1', // $2
+    'session_tier_2', // $5
+    'session_tier_3', // $10
   ];
 
   final ApiClient _apiClient = ApiClient();
@@ -68,12 +67,11 @@ class StoreBillingService {
   String get currentPlatformName =>
       defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android';
 
-  /// Picks the closest fixed Store product tier for a given circle/competition price.
-  String resolveTierForPrice(double priceSar) {
-    if (priceSar <= 25) return 'session_tier_1';
-    if (priceSar <= 35) return 'session_tier_2';
-    if (priceSar <= 50) return 'session_tier_3';
-    return 'session_tier_4';
+  /// Picks the closest fixed Store product tier for a given private circle price ($2 / $5 / $10).
+  String resolveTierForPrice(double priceUsd) {
+    if (priceUsd <= 2) return 'session_tier_1';
+    if (priceUsd <= 5) return 'session_tier_2';
+    return 'session_tier_3';
   }
 
   /// Queries localized Store prices (e.g. EGP / SAR / USD) on Android & iOS when products are live.

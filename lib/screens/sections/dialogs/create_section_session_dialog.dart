@@ -41,7 +41,7 @@ class _CreateSectionSessionDialogState extends State<CreateSectionSessionDialog>
   String? _selectedSection;
   String? _selectedSubSection;
   final TextEditingController _customTitleController = TextEditingController();
-  final TextEditingController _priceController = TextEditingController(text: '35');
+  final TextEditingController _priceController = TextEditingController(text: '5');
 
   bool _useCreatorName = false;
   DateTime _startDateTime = DateTime.now();
@@ -49,6 +49,7 @@ class _CreateSectionSessionDialogState extends State<CreateSectionSessionDialog>
   bool _isPaid = false;
   bool _allowRecording = false;
   bool _isPrivate = false;
+  bool _requiresApproval = false;
   bool _isSubmitting = false;
   String _targetGender = 'men';
 
@@ -519,20 +520,29 @@ class _CreateSectionSessionDialogState extends State<CreateSectionSessionDialog>
               ),
               if (_isPaid) ...[
                 const SizedBox(height: 8),
-                TextField(
-                  controller: _priceController,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: 'سعر الاشتراك (ج.م / ر.س)',
-                    labelStyle: const TextStyle(fontFamily: 'Dubai', fontSize: 12),
-                    filled: true,
-                    fillColor: const Color(0xFFF8F9FA),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: Colors.grey.shade300),
-                    ),
-                  ),
+                const Text(
+                  'فئة رسوم الحلقة (Google Play / App Store):',
+                  style: TextStyle(fontFamily: 'Dubai', fontSize: 12, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  children: [2, 5, 10].map((tier) {
+                    final selected = (double.tryParse(_priceController.text.trim()) ?? 5) == tier.toDouble();
+                    return ChoiceChip(
+                      label: Text(
+                        '\$$tier',
+                        style: TextStyle(
+                          fontFamily: 'Dubai',
+                          fontWeight: FontWeight.bold,
+                          color: selected ? Colors.white : const Color(0xFF00875A),
+                        ),
+                      ),
+                      selected: selected,
+                      selectedColor: const Color(0xFF00875A),
+                      onSelected: (_) => setState(() => _priceController.text = '$tier'),
+                    );
+                  }).toList(),
                 ),
               ],
               const SizedBox(height: 14),
@@ -581,6 +591,31 @@ class _CreateSectionSessionDialogState extends State<CreateSectionSessionDialog>
                   ),
                   subtitle: const Text(
                     'لا تظهر للعامة، الدخول عبر الدعوة فقط',
+                    style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.black54),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+
+              // 8B. دخول بإذن / موافقة مسبقة قبل الدخول
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8F9FA),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: _requiresApproval ? const Color(0xFF00875A) : Colors.grey.shade300),
+                ),
+                child: SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _requiresApproval,
+                  onChanged: (val) => setState(() => _requiresApproval = val),
+                  activeColor: const Color(0xFF00875A),
+                  title: const Text(
+                    'دخول بإذن (موافقة مسبقة)',
+                    style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                  subtitle: const Text(
+                    'يظهر لكل طالب زر "طلب انضمام"، ولا يدخل (أو يدفع) إلا بعد قبولك',
                     style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.black54),
                   ),
                 ),
@@ -753,6 +788,7 @@ class _CreateSectionSessionDialogState extends State<CreateSectionSessionDialog>
                               type: _isPaid ? 'paid' : 'free',
                               price: priceDouble,
                               isPrivate: _isPrivate,
+                              requiresApproval: _requiresApproval,
                               allowRecording: _allowRecording,
                               gender: effectiveGender,
                             );

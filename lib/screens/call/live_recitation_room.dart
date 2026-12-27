@@ -146,6 +146,9 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
 
   // بيانات المشتركين وتقييم كل طالب أثناء التسميع
   List<Map<String, dynamic>> _enrolledStudents = [];
+  List<Map<String, dynamic>> _pendingJoinRequests = [];
+  bool _isLoadingJoinRequests = false;
+  bool _requiresApproval = false;
   final Map<int, Map<String, dynamic>> _studentEvaluations = {};
   final Map<int, DateTime> _raisedHands = {};
   final Map<int, int> _studentViolations = {};
@@ -295,9 +298,34 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
     }
     if (!widget.isSheikh && !_isSilentSupervisor) {
       try {
-        await _apiClient.joinClass(widget.classRoomId!);
+        final joinRes = await _apiClient.joinClass(widget.classRoomId!);
+        final resData = joinRes.data is Map ? joinRes.data as Map : {};
+        if (joinRes.statusCode == 202 || resData['pending_approval'] == true) {
+          if (mounted) {
+            _isDisposed = true;
+            _messagesPollTimer?.cancel();
+            AppFeedback.showSuccess(
+              context,
+              (resData['message'] ?? '⏳ تم إرسال طلب الانضمام — في انتظار موافقة المشرف.').toString(),
+            );
+            Navigator.of(context).pop();
+          }
+          return;
+        }
       } catch (e) {
         final errTxt = AppFeedback.formatError(e);
+        final isApprovalBlocked = errTxt.contains('رفض') ||
+            errTxt.contains('rejected') ||
+            errTxt.contains('pending_approval') ||
+            errTxt.contains('إذن المشرف') ||
+            errTxt.contains('موافقة');
+        if (isApprovalBlocked && mounted) {
+          _isDisposed = true;
+          _messagesPollTimer?.cancel();
+          AppFeedback.showError(context, 'دخول الحلقة', e);
+          Navigator.of(context).pop();
+          return;
+        }
         final isPaymentRequired = errTxt.contains('402') ||
             errTxt.contains('مدفوعة') ||
             errTxt.contains('الدفع مطلوب') ||
@@ -322,7 +350,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                 classId: widget.classRoomId,
                 circleTitle: widget.circleTitle,
                 sheikhName: _displaySheikhName,
-                classPrice: (classPrice != null && classPrice > 0) ? classPrice : 35.0,
+                classPrice: (classPrice != null && classPrice > 0) ? classPrice : 5.0,
                 initialPaidSession: true,
               ),
             ),
@@ -400,6 +428,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
             if (data['allow_recording'] == true) {
               _allowRecordingAuto = true;
             }
+            _requiresApproval = data['requires_approval'] == true;
           });
         }
       }
@@ -1552,8 +1581,34 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
     } catch (_) {}
   }
 
+  Future<void> _loadPendingJoinRequests() async {
+    if (widget.classRoomId == null || !_canOrganizeRoom || _isDisposed) return;
+    _isLoadingJoinRequests = true;
+    try {
+      final res = await _apiClient.getClassJoinRequests(widget.classRoomId!);
+      if (res.statusCode == 200 && res.data is Map && res.data['data'] is List) {
+        final raw = res.data['data'] as List;
+        final parsed = raw
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+        if (mounted && !_isDisposed) {
+          setState(() {
+            _pendingJoinRequests = parsed;
+          });
+        }
+      }
+    } catch (_) {
+    } finally {
+      _isLoadingJoinRequests = false;
+    }
+  }
+
   Future<void> _showParticipantsAndEvaluateSheet() async {
     await _loadClassDetails(silent: true);
+    if (_canOrganizeRoom) {
+      await _loadPendingJoinRequests();
+    }
     if (!mounted) return;
 
     await showModalBottomSheet(
@@ -1590,6 +1645,9 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                         onPressed: () async {
                           await _loadClassDetails(silent: true);
                           await _loadServerAppreciations();
+                          if (_canOrganizeRoom) {
+                            await _loadPendingJoinRequests();
+                          }
                           if (ctx.mounted) setSheetState(() {});
                         },
                       ),
@@ -1680,6 +1738,184 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                                 setSheetState(() {});
                               },
                             ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (_canOrganizeRoom && (_pendingJoinRequests.isNotEmpty || _requiresApproval)) ...[
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF8E1),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.amber.shade400),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              if (_isLoadingJoinRequests)
+                                const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              else
+                                Text(
+                                  '${_pendingJoinRequests.length} طلب',
+                                  style: TextStyle(
+                                    fontFamily: 'Dubai',
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.amber.shade900,
+                                  ),
+                                ),
+                              const Text(
+                                '🔒 طلبات الدخول المعلّقة',
+                                style: TextStyle(
+                                  fontFamily: 'Dubai',
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF6D4C00),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          if (_pendingJoinRequests.isEmpty)
+                            Text(
+                              'لا توجد طلبات معلّقة حالياً',
+                              style: TextStyle(
+                                fontFamily: 'Dubai',
+                                fontSize: 11,
+                                color: Colors.brown.shade600,
+                              ),
+                            )
+                          else
+                            ..._pendingJoinRequests.map((req) {
+                              final int? reqUserId = int.tryParse('${req['user_id'] ?? req['student_id'] ?? ''}');
+                              final String reqName = (req['name'] ?? 'طالب').toString();
+                              final ageVal = req['age'];
+                              final String subtitle = ageVal != null ? 'العمر: $ageVal سنة' : 'بانتظار موافقتك للدخول';
+                              return Container(
+                                margin: const EdgeInsets.only(top: 6),
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: Colors.amber.shade200),
+                                ),
+                                child: Row(
+                                  children: [
+                                    if (reqUserId != null) ...[
+                                      InkWell(
+                                        onTap: () async {
+                                          try {
+                                            await _apiClient.decideClassJoinRequest(
+                                              classId: widget.classRoomId!,
+                                              studentUserId: reqUserId,
+                                              decision: 'reject',
+                                            );
+                                            if (mounted) {
+                                              AppFeedback.showSuccess(context, 'تم رفض طلب $reqName');
+                                            }
+                                            await _loadPendingJoinRequests();
+                                            await _loadClassDetails(silent: true);
+                                            if (ctx.mounted) setSheetState(() {});
+                                          } catch (e) {
+                                            if (mounted) AppFeedback.showError(context, 'رفض الطلب', e);
+                                          }
+                                        },
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                          decoration: BoxDecoration(
+                                            color: Colors.red.shade50,
+                                            borderRadius: BorderRadius.circular(8),
+                                            border: Border.all(color: Colors.red.shade300),
+                                          ),
+                                          child: Text(
+                                            '❌ رفض',
+                                            style: TextStyle(
+                                              fontFamily: 'Dubai',
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.red.shade800,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      InkWell(
+                                        onTap: () async {
+                                          try {
+                                            await _apiClient.decideClassJoinRequest(
+                                              classId: widget.classRoomId!,
+                                              studentUserId: reqUserId,
+                                              decision: 'approve',
+                                            );
+                                            if (mounted) {
+                                              AppFeedback.showSuccess(context, 'تم قبول $reqName بنجاح');
+                                            }
+                                            await _loadPendingJoinRequests();
+                                            await _loadClassDetails(silent: true);
+                                            if (ctx.mounted) setSheetState(() {});
+                                          } catch (e) {
+                                            if (mounted) AppFeedback.showError(context, 'قبول الطلب', e);
+                                          }
+                                        },
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF00875A),
+                                            borderRadius: BorderRadius.circular(8),
+                                          ),
+                                          child: const Text(
+                                            '✅ قبول',
+                                            style: TextStyle(
+                                              fontFamily: 'Dubai',
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.end,
+                                        children: [
+                                          Text(
+                                            reqName,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontFamily: 'Dubai',
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                          Text(
+                                            subtitle,
+                                            style: TextStyle(
+                                              fontFamily: 'Dubai',
+                                              fontSize: 10,
+                                              color: Colors.grey.shade600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }),
                         ],
                       ),
                     ),

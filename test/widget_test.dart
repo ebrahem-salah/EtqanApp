@@ -6,13 +6,13 @@ import 'package:etqan/models/user_model.dart';
 
 void main() {
   group('StoreBillingService tier resolution', () {
-    test('maps circle prices to fixed Store IAP tiers', () {
+    test('maps private circle prices to fixed Store IAP tiers (\$2 / \$5 / \$10)', () {
       final billing = StoreBillingService.instance;
-      expect(billing.resolveTierForPrice(20), 'session_tier_1');
-      expect(billing.resolveTierForPrice(25), 'session_tier_1');
-      expect(billing.resolveTierForPrice(35), 'session_tier_2');
-      expect(billing.resolveTierForPrice(50), 'session_tier_3');
-      expect(billing.resolveTierForPrice(85), 'session_tier_4');
+      expect(billing.resolveTierForPrice(1), 'session_tier_1');
+      expect(billing.resolveTierForPrice(2), 'session_tier_1');
+      expect(billing.resolveTierForPrice(5), 'session_tier_2');
+      expect(billing.resolveTierForPrice(10), 'session_tier_3');
+      expect(billing.resolveTierForPrice(15), 'session_tier_3');
     });
   });
 
