@@ -27,10 +27,11 @@ jobs:
           distribution: 'zulu'
           java-version: '17'
 
-      # 3. إعداد أحدث نسخة مستقرة من Flutter (تدعم Play Billing 8.x و Android API 36)
+      # 3. إعداد Flutter 3.38.10 (تدعم Play Billing 8.x و Android API 36 مع AGP 8.9.1)
       - name: Setup Flutter SDK
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.38.10'
           channel: 'stable'
           cache: true
 
@@ -49,7 +50,10 @@ jobs:
 
       # 5. تثبيت المكتبات
       - name: Install Dependencies
-        run: flutter pub get
+        run: |
+          rm -f pubspec.lock
+          flutter pub get
+          grep -A 5 "in_app_purchase_android:" pubspec.lock || true
 
       # 6. توليد أيقونات التطبيق الرسمية لكافة الشاشات وشاشة البداية
       - name: Generate App Icons & Native Splash Screen
