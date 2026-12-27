@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../providers/language_provider.dart';
 import '../network/api_client.dart';
+import '../utils/app_feedback.dart';
 
 class ModerationService {
   ModerationService._();
@@ -8,15 +11,25 @@ class ModerationService {
 
   static const String _blockedUsersKey = 'etqan_blocked_user_ids';
 
-  static const List<String> reportReasons = [
-    'ألفاظ مسيئة أو شتائم في الشات',
-    'إزعاج أو تشويش داخل الحلقة',
-    'محتوى غير لائق أو مسيء',
-    'مخالفة شرعية أو علمية',
-    'إعلانات مزعجة أو احتيال',
-    'انتحال شخصية أو حساب وهمي',
-    'سبب آخر',
+  static const List<Map<String, String>> reportReasonsBilingual = [
+    {'ar': 'ألفاظ مسيئة أو شتائم في الشات', 'en': 'Abusive language or profanity in chat'},
+    {'ar': 'إزعاج أو تشويش داخل الحلقة', 'en': 'Disruption inside the live circle'},
+    {'ar': 'محتوى غير لائق أو مسيء', 'en': 'Inappropriate or offensive content'},
+    {'ar': 'مخالفة شرعية أو علمية', 'en': 'Religious or educational violation'},
+    {'ar': 'إعلانات مزعجة أو احتيال', 'en': 'Spam, ads, or scam'},
+    {'ar': 'انتحال شخصية أو حساب وهمي', 'en': 'Impersonation or fake account'},
+    {'ar': 'سبب آخر', 'en': 'Other reason'},
   ];
+
+  static List<String> get reportReasons => reportReasonsBilingual.map((e) => e['ar']!).toList();
+
+  static bool _isArabic(BuildContext context) {
+    try {
+      return Provider.of<LanguageProvider>(context, listen: false).isArabic;
+    } catch (_) {
+      return Localizations.maybeLocaleOf(context)?.languageCode != 'en';
+    }
+  }
 
   static const Set<String> _exactBadTokens = {
     'احا', 'احاا', 'شرموط', 'شرموطه', 'شراميط', 'منيوك', 'منيوكه', 'متناك', 'متناكه',
@@ -40,7 +53,6 @@ class ModerationService {
 
   static String normalizeForModeration(String input) {
     var s = input.toLowerCase();
-    // Strip Arabic diacritics & tatweel
     s = s.replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '');
     s = s
         .replaceAll('أ', 'ا')
@@ -49,15 +61,12 @@ class ModerationService {
         .replaceAll('ٱ', 'ا')
         .replaceAll('ة', 'ه')
         .replaceAll('ى', 'ي');
-    // Replace non-letters/digits with spaces
     s = s.replaceAll(RegExp(r'[^\u0600-\u06FFa-z0-9\s]'), ' ');
-    // Collapse 3+ repeated characters
     s = s.replaceAllMapped(RegExp(r'(.)\1{2,}'), (m) => m.group(1) ?? '');
     s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
     return s;
   }
 
-  /// Returns the matched profanity term if abusive language is detected, or null if clean.
   String? findProfanityMatch(String text) {
     final norm = normalizeForModeration(text);
     if (norm.isEmpty) return null;
@@ -81,7 +90,6 @@ class ModerationService {
       }
     }
 
-    // Spaced single-letter obfuscation (e.g. "ع ر ص" or "ك س م ك")
     if (tokens.length >= 3 && tokens.every((t) => t.length == 1)) {
       final joined = tokens.join();
       if (_exactBadTokens.contains(joined)) return joined;
@@ -91,8 +99,6 @@ class ModerationService {
 
   bool containsProfanity(String text) => findProfanityMatch(text) != null;
 
-  /// Checks outgoing chat text: if profanity is found, blocks sending immediately,
-  /// silently alerts Administration on the server, and shows a stern warning.
   Future<bool> allowOutgoingChatOrAlertAdmin(
     BuildContext context, {
     required String text,
@@ -103,7 +109,6 @@ class ModerationService {
     final matched = findProfanityMatch(text);
     if (matched == null) return true;
 
-    // Fire automatic moderation incident + Admin push alert safely in background
     Future<void>(() async {
       try {
         await ApiClient().submitModerationReport(
@@ -118,15 +123,13 @@ class ModerationService {
     });
 
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text(
-            '⚠️ تم حجب الرسالة لاحتوائها على ألفاظ تخالف آداب منصة إتقان، وتم إرسال تنبيه تلقائي للإدارة.',
-            style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold),
-          ),
-          backgroundColor: Colors.red.shade800,
-          duration: const Duration(seconds: 4),
-        ),
+      final isAr = _isArabic(context);
+      AppFeedback.showInfo(
+        context,
+        isAr
+            ? '⚠️ تم حجب الرسالة لاحتوائها على ألفاظ تخالف آداب منصة إتقان، وتم إرسال تنبيه تلقائي للإدارة.'
+            : '⚠️ Message blocked for violating Etqan community guidelines. Administration has been notified.',
+        title: isAr ? 'تنبيه مراقبة الشات' : 'Chat Moderation Notice',
       );
     }
     return false;
@@ -176,7 +179,8 @@ class ModerationService {
     bool initialBlockMode = false,
     VoidCallback? onBlocked,
   }) async {
-    String selectedReason = reportReasons.first;
+    final isAr = _isArabic(context);
+    String selectedReason = reportReasonsBilingual.first['ar']!;
     final detailsController = TextEditingController();
     bool alsoBlock = initialBlockMode && targetUserId != null;
     bool isSubmitting = false;
@@ -191,7 +195,7 @@ class ModerationService {
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setModalState) {
           return Directionality(
-            textDirection: TextDirection.rtl,
+            textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
             child: Padding(
               padding: EdgeInsets.fromLTRB(
                 20,
@@ -225,8 +229,12 @@ class ModerationService {
                         Expanded(
                           child: Text(
                             alsoBlock
-                                ? 'الإبلاغ وحظر ${targetUserName ?? 'المستخدم'}'
-                                : 'الإبلاغ عن ${targetUserName ?? 'المحتوى'}',
+                                ? (isAr
+                                    ? 'الإبلاغ وحظر ${targetUserName ?? 'المستخدم'}'
+                                    : 'Report & Block ${targetUserName ?? 'User'}')
+                                : (isAr
+                                    ? 'الإبلاغ عن ${targetUserName ?? 'المحتوى'}'
+                                    : 'Report ${targetUserName ?? 'Content'}'),
                             style: const TextStyle(
                               fontFamily: 'Dubai',
                               fontSize: 17,
@@ -239,7 +247,9 @@ class ModerationService {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'تُراجع إدارة منصة إتقان البلاغات خلال 24 ساعة حفاظاً على بيئة تعليمية آمنة ومحترمة.',
+                      isAr
+                          ? 'تُراجع إدارة منصة إتقان البلاغات خلال 24 ساعة حفاظاً على بيئة تعليمية آمنة ومحترمة.'
+                          : 'Etqan Administration reviews reports within 24 hours to keep our learning community safe and respectful.',
                       style: TextStyle(
                         fontFamily: 'Dubai',
                         fontSize: 12.5,
@@ -251,11 +261,13 @@ class ModerationService {
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
-                      children: reportReasons.map((reason) {
-                        final selected = selectedReason == reason;
+                      children: reportReasonsBilingual.map((item) {
+                        final arVal = item['ar']!;
+                        final label = isAr ? arVal : item['en']!;
+                        final selected = selectedReason == arVal;
                         return ChoiceChip(
                           label: Text(
-                            reason,
+                            label,
                             style: TextStyle(
                               fontFamily: 'Dubai',
                               fontSize: 12,
@@ -266,7 +278,7 @@ class ModerationService {
                           selected: selected,
                           selectedColor: const Color(0xFF00875A),
                           backgroundColor: Colors.grey.shade100,
-                          onSelected: (_) => setModalState(() => selectedReason = reason),
+                          onSelected: (_) => setModalState(() => selectedReason = arVal),
                         );
                       }).toList(),
                     ),
@@ -275,7 +287,7 @@ class ModerationService {
                       controller: detailsController,
                       maxLines: 2,
                       decoration: InputDecoration(
-                        hintText: 'تفاصيل إضافية (اختياري)',
+                        hintText: isAr ? 'تفاصيل إضافية (اختياري)' : 'Additional details (optional)',
                         hintStyle: const TextStyle(fontFamily: 'Dubai', fontSize: 13),
                         filled: true,
                         fillColor: const Color(0xFFF7F8F7),
@@ -298,7 +310,9 @@ class ModerationService {
                         value: alsoBlock,
                         onChanged: (val) => setModalState(() => alsoBlock = val ?? false),
                         title: Text(
-                          'حظر ${targetUserName ?? 'هذا المستخدم'} وإخفاء محتواه فوراً',
+                          isAr
+                              ? 'حظر ${targetUserName ?? 'هذا المستخدم'} وإخفاء محتواه فوراً'
+                              : 'Block ${targetUserName ?? 'this user'} and hide their content immediately',
                           style: const TextStyle(fontFamily: 'Dubai', fontSize: 13),
                         ),
                       ),
@@ -331,21 +345,18 @@ class ModerationService {
                                       targetUserId: targetUserId,
                                       blocked: alsoBlock,
                                     );
-                                  } catch (_) {
-                                    // Keep local block active even if offline/guest
-                                  }
+                                  } catch (_) {}
                                   if (ctx.mounted) Navigator.of(ctx).pop();
                                   if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          alsoBlock
+                                    AppFeedback.showSuccess(
+                                      context,
+                                      alsoBlock
+                                          ? (isAr
                                               ? 'تم حظر المستخدم وإرسال البلاغ للإدارة للمراجعة.'
-                                              : 'تم إرسال البلاغ بنجاح، شكراً لمساهمتك في أمان المجتمع.',
-                                          style: const TextStyle(fontFamily: 'Dubai'),
-                                        ),
-                                        backgroundColor: const Color(0xFF00875A),
-                                      ),
+                                              : 'User blocked and report sent to administration.')
+                                          : (isAr
+                                              ? 'تم إرسال البلاغ بنجاح، شكراً لمساهمتك في أمان المجتمع.'
+                                              : 'Report submitted successfully. Thank you for keeping Etqan safe.'),
                                     );
                                   }
                                   if (alsoBlock && onBlocked != null) {
@@ -368,7 +379,9 @@ class ModerationService {
                               )
                             : Icon(alsoBlock ? Icons.block_rounded : Icons.send_rounded, size: 18),
                         label: Text(
-                          alsoBlock ? 'تأكيد الحظر وإرسال البلاغ' : 'إرسال البلاغ',
+                          alsoBlock
+                              ? (isAr ? 'تأكيد الحظر وإرسال البلاغ' : 'Confirm Block & Report')
+                              : (isAr ? 'إرسال البلاغ' : 'Submit Report'),
                           style: const TextStyle(
                             fontFamily: 'Dubai',
                             fontWeight: FontWeight.bold,

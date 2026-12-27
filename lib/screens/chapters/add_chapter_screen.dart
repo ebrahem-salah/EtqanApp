@@ -7,6 +7,7 @@ import '../../core/services/user_chapters_service.dart';
 import '../../core/services/rtmp_relay_service.dart';
 import '../../core/utils/app_feedback.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/language_provider.dart';
 
 class AddChapterScreen extends StatefulWidget {
   const AddChapterScreen({super.key});
@@ -750,17 +751,23 @@ class _AddChapterScreenState extends State<AddChapterScreen> {
                       activeColor: const Color(0xFF00875A),
                       onChanged: (val) => setState(() => _requiresApproval = val),
                     ),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Text(
-                            'دخول بإذن (موافقة مسبقة قبل الدخول)',
-                            style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.black87),
+                            Provider.of<LanguageProvider>(context).tr(
+                              'دخول بإذن (موافقة مسبقة قبل الدخول)',
+                              'Require Host Approval to Join',
+                            ),
+                            style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.black87),
                           ),
                           Text(
-                            'لا يدخل الطالب (أو يدفع) إلا بعد قبولك لطلبه',
-                            style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.black54),
+                            Provider.of<LanguageProvider>(context).tr(
+                              'لا يدخل الطالب (أو يدفع) إلا بعد قبولك لطلبه',
+                              'Students must be approved by you before joining or paying',
+                            ),
+                            style: const TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.black54),
                           ),
                         ],
                       ),

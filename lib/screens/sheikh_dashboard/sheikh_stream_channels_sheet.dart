@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/rtmp_relay_service.dart';
 import '../../core/services/store_billing_service.dart';
 import '../../core/utils/app_feedback.dart';
+import '../../providers/language_provider.dart';
 
 /// نافذة إدارة جميع قنوات البث المتزامن للشيخ (YouTube / Facebook / TikTok / Twitch / X / Instagram / RTMP)
-/// محفوظة ومشفّرة على السيرفر فتعمل تلقائياً من أي جهاز يبث منه الشيخ.
 class SheikhStreamChannelsSheet extends StatefulWidget {
   final Future<void> Function()? onChanged;
 
@@ -40,13 +41,13 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
   final TextEditingController _keyCtrl = TextEditingController();
 
   static const List<Map<String, dynamic>> _platforms = [
-    {'id': 'youtube', 'label': 'يوتيوب (YouTube)', 'icon': Icons.play_circle_fill_rounded, 'color': Color(0xFFFF0000), 'needsUrl': false},
-    {'id': 'facebook', 'label': 'فيسبوك (Facebook)', 'icon': Icons.facebook_rounded, 'color': Color(0xFF1877F2), 'needsUrl': false},
-    {'id': 'tiktok', 'label': 'تيك توك (TikTok)', 'icon': Icons.music_note_rounded, 'color': Color(0xFF111111), 'needsUrl': true},
-    {'id': 'twitch', 'label': 'تويتش (Twitch)', 'icon': Icons.live_tv_rounded, 'color': Color(0xFF9146FF), 'needsUrl': false},
-    {'id': 'x', 'label': 'إكس / تويتر (X)', 'icon': Icons.alternate_email_rounded, 'color': Color(0xFF222222), 'needsUrl': true},
-    {'id': 'instagram', 'label': 'إنستغرام (Instagram)', 'icon': Icons.camera_alt_rounded, 'color': Color(0xFFE1306C), 'needsUrl': false},
-    {'id': 'custom', 'label': 'قناة RTMP مخصصة', 'icon': Icons.cast_connected_rounded, 'color': Color(0xFF00875A), 'needsUrl': true},
+    {'id': 'youtube', 'label_ar': 'يوتيوب (YouTube)', 'label_en': 'YouTube', 'icon': Icons.play_circle_fill_rounded, 'color': Color(0xFFFF0000), 'needsUrl': false},
+    {'id': 'facebook', 'label_ar': 'فيسبوك (Facebook)', 'label_en': 'Facebook Live', 'icon': Icons.facebook_rounded, 'color': Color(0xFF1877F2), 'needsUrl': false},
+    {'id': 'tiktok', 'label_ar': 'تيك توك (TikTok)', 'label_en': 'TikTok Live', 'icon': Icons.music_note_rounded, 'color': Color(0xFF111111), 'needsUrl': true},
+    {'id': 'twitch', 'label_ar': 'تويتش (Twitch)', 'label_en': 'Twitch', 'icon': Icons.live_tv_rounded, 'color': Color(0xFF9146FF), 'needsUrl': false},
+    {'id': 'x', 'label_ar': 'إكس / تويتر (X)', 'label_en': 'X / Twitter', 'icon': Icons.alternate_email_rounded, 'color': Color(0xFF222222), 'needsUrl': true},
+    {'id': 'instagram', 'label_ar': 'إنستغرام (Instagram)', 'label_en': 'Instagram Live', 'icon': Icons.camera_alt_rounded, 'color': Color(0xFFE1306C), 'needsUrl': false},
+    {'id': 'custom', 'label_ar': 'قناة RTMP مخصصة', 'label_en': 'Custom RTMP', 'icon': Icons.cast_connected_rounded, 'color': Color(0xFF00875A), 'needsUrl': true},
   ];
 
   @override
@@ -90,6 +91,7 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
 
   Future<void> _subscribeMultiStream() async {
     if (_isSubscribing) return;
+    final lang = Provider.of<LanguageProvider>(context, listen: false);
     setState(() => _isSubscribing = true);
     try {
       final res = await _billing.buyProduct(
@@ -102,7 +104,7 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
         await _loadChannels();
         if (widget.onChanged != null) await widget.onChanged!();
       } else {
-        AppFeedback.showError(context, 'تفعيل باقة البث المتعدد', res.message);
+        AppFeedback.showError(context, lang.tr('تفعيل باقة البث المتعدد', 'Multi-Stream Plan'), res.message);
       }
     } finally {
       if (mounted) setState(() => _isSubscribing = false);
@@ -110,9 +112,10 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
   }
 
   Future<void> _addChannel() async {
+    final lang = Provider.of<LanguageProvider>(context, listen: false);
     final label = _labelCtrl.text.trim().isNotEmpty
         ? _labelCtrl.text.trim()
-        : SheikhStreamChannel.platformLabel(_platform);
+        : (lang.isArabic ? _metaFor(_platform)['label_ar'] as String : _metaFor(_platform)['label_en'] as String);
     final rtmpUrl = _rtmpCtrl.text.trim();
     final streamKey = _keyCtrl.text.trim();
 
@@ -120,10 +123,16 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
     if (resolved.isEmpty) {
       AppFeedback.showError(
         context,
-        'بيانات القناة ناقصة',
+        lang.tr('بيانات القناة ناقصة', 'Incomplete Channel Info'),
         _metaFor(_platform)['needsUrl'] == true
-            ? 'يرجى إدخال رابط الخادم (rtmp:// أو rtmps://) ومفتاح البث (Stream Key).'
-            : 'يرجى إدخال مفتاح البث (Stream Key) أو رابط RTMP كامل.',
+            ? lang.tr(
+                'يرجى إدخال رابط الخادم (rtmp:// أو rtmps://) ومفتاح البث (Stream Key).',
+                'Please enter the Server URL (rtmp:// or rtmps://) and Stream Key.',
+              )
+            : lang.tr(
+                'يرجى إدخال مفتاح البث (Stream Key) أو رابط RTMP كامل.',
+                'Please enter the Stream Key or a full RTMP URL.',
+              ),
       );
       return;
     }
@@ -143,43 +152,57 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
       await _loadChannels();
       if (widget.onChanged != null) await widget.onChanged!();
       if (mounted) {
-        AppFeedback.showSuccess(context, 'تمت إضافة قناة «$label» وحفظها على السيرفر ✅');
+        AppFeedback.showSuccess(
+          context,
+          lang.tr('تمت إضافة قناة «$label» وحفظها على السيرفر ✅', 'Channel "$label" saved successfully ✅'),
+        );
       }
     } catch (e) {
-      if (mounted) AppFeedback.showError(context, 'إضافة قناة البث', e);
+      if (mounted) AppFeedback.showError(context, lang.tr('إضافة قناة البث', 'Add Stream Channel'), e);
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
   }
 
   Future<void> _toggleChannel(SheikhStreamChannel ch, bool nextVal) async {
+    final lang = Provider.of<LanguageProvider>(context, listen: false);
     try {
       await _apiClient.updateSheikhStreamChannel(ch.id, isEnabled: nextVal);
       await _loadChannels();
       if (widget.onChanged != null) await widget.onChanged!();
     } catch (e) {
-      if (mounted) AppFeedback.showError(context, 'تحديث القناة', e);
+      if (mounted) AppFeedback.showError(context, lang.tr('تحديث القناة', 'Update Channel'), e);
     }
   }
 
   Future<void> _deleteChannel(SheikhStreamChannel ch) async {
+    final lang = Provider.of<LanguageProvider>(context, listen: false);
     try {
       await _apiClient.deleteSheikhStreamChannel(ch.id);
       await _loadChannels();
       if (widget.onChanged != null) await widget.onChanged!();
-      if (mounted) AppFeedback.showSuccess(context, 'تم حذف قناة «${ch.label}»');
+      if (mounted) {
+        AppFeedback.showSuccess(
+          context,
+          lang.tr('تم حذف قناة «${ch.label}»', 'Channel "${ch.label}" removed'),
+        );
+      }
     } catch (e) {
-      if (mounted) AppFeedback.showError(context, 'حذف القناة', e);
+      if (mounted) AppFeedback.showError(context, lang.tr('حذف القناة', 'Delete Channel'), e);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final lang = context.watch<LanguageProvider>();
+    final isAr = lang.isArabic;
     final activeMeta = _metaFor(_platform);
     final bool needsServerUrl = activeMeta['needsUrl'] == true;
+    final maxCh = _entitlement['max_channels'] ?? 5;
+    final planPrice = _localizedPlanPrice ?? '\$${(double.tryParse('${_entitlement['price_usd'] ?? 10}') ?? 10).toStringAsFixed(0)}';
 
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Container(
         constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.86),
         padding: EdgeInsets.fromLTRB(18, 12, 18, MediaQuery.of(context).viewInsets.bottom + 20),
@@ -200,26 +223,28 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
                 ),
               ),
               const SizedBox(height: 12),
-              const Row(
+              Row(
                 children: [
-                  Icon(Icons.cast_connected_rounded, color: Color(0xFF00875A), size: 24),
-                  SizedBox(width: 8),
+                  const Icon(Icons.cast_connected_rounded, color: Color(0xFF00875A), size: 24),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'قنوات البث المباشر المتزامن 📡',
-                      style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 17),
+                      lang.tr('قنوات البث المباشر المتزامن 📡', 'Multi-Channel Live Streaming 📡'),
+                      style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 17),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 4),
               Text(
-                'البث داخل تطبيق إتقان وإشعار متابعيك مجاني دائماً 100%. أما البث المتزامن على قنواتك الخارجية (يوتيوب، فيسبوك، تيك توك، تويتش...) فيدعم حتى ${_entitlement['max_channels'] ?? 5} قنوات بجودة 360p.',
+                lang.tr(
+                  'البث داخل تطبيق إتقان وإشعار متابعيك مجاني دائماً 100%. أما البث المتزامن على قنواتك الخارجية (يوتيوب، فيسبوك، تيك توك، تويتش...) فيدعم حتى $maxCh قنوات بجودة 360p.',
+                  'Live streaming inside Etqan and notifying followers is always 100% free. Simultaneous external streaming (YouTube, Facebook, TikTok, Twitch...) supports up to $maxCh channels at 360p.',
+                ),
                 style: TextStyle(fontFamily: 'Dubai', fontSize: 12, color: Colors.grey.shade700, height: 1.4),
               ),
               const SizedBox(height: 12),
 
-              // Multi-Stream Plan Entitlement Banner
               if (!_isLoading) ...[
                 if (_entitlement['has_access'] == true)
                   Container(
@@ -237,10 +262,19 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
                         Expanded(
                           child: Text(
                             _entitlement['is_admin'] == true
-                                ? '✅ البث المتعدد مفعّل لحساب الإدارة (حتى ${_entitlement['max_channels'] ?? 5} قنوات خارجية)'
+                                ? lang.tr(
+                                    '✅ البث المتعدد مفعّل لحساب الإدارة (حتى $maxCh قنوات خارجية)',
+                                    '✅ Multi-Stream enabled for Admin (up to $maxCh external channels)',
+                                  )
                                 : (_entitlement['is_vip'] == true
-                                    ? '⭐ البث المتعدد مفعّل مجاناً لحسابك (VIP من الإدارة)'
-                                    : '✅ باقة البث المتعدد مفعّلة${_entitlement['expires_at'] != null ? ' حتى ${'${_entitlement['expires_at']}'.split('T').first}' : ''}'),
+                                    ? lang.tr(
+                                        '⭐ البث المتعدد مفعّل مجاناً لحسابك (VIP من الإدارة)',
+                                        '⭐ Multi-Stream enabled for free on your account (Admin VIP)',
+                                      )
+                                    : lang.tr(
+                                        '✅ باقة البث المتعدد مفعّلة${_entitlement['expires_at'] != null ? ' حتى ${'${_entitlement['expires_at']}'.split('T').first}' : ''}',
+                                        '✅ Multi-Stream Plan Active${_entitlement['expires_at'] != null ? ' until ${'${_entitlement['expires_at']}'.split('T').first}' : ''}',
+                                      )),
                             style: const TextStyle(
                               fontFamily: 'Dubai',
                               fontSize: 12.5,
@@ -267,13 +301,16 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Text(
-                          '📡 باقة البث المتعدد للشيوخ (Multi-Stream)',
-                          style: TextStyle(fontFamily: 'Dubai', fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
+                        Text(
+                          lang.tr('📡 باقة البث المتعدد للشيوخ (Multi-Stream)', '📡 Sheikh Multi-Stream Plan'),
+                          style: const TextStyle(fontFamily: 'Dubai', fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'بُثّ حلقاتك في نفس اللحظة على يوتيوب وفيسبوك وتيك توك وتويتش (حتى ${_entitlement['max_channels'] ?? 5} قنوات معاً) مقابل ${_localizedPlanPrice ?? '\$${(double.tryParse('${_entitlement['price_usd'] ?? 10}') ?? 10).toStringAsFixed(0)}'} / شهرياً عبر المتجر.',
+                          lang.tr(
+                            'بُثّ حلقاتك في نفس اللحظة على يوتيوب وفيسبوك وتيك توك وتويتش (حتى $maxCh قنوات معاً) مقابل $planPrice / شهرياً عبر المتجر.',
+                            'Stream simultaneously to YouTube, Facebook, TikTok & Twitch (up to $maxCh channels) for $planPrice / month via Store.',
+                          ),
                           style: const TextStyle(fontFamily: 'Dubai', fontSize: 12, color: Colors.white70, height: 1.4),
                         ),
                         const SizedBox(height: 10),
@@ -295,7 +332,7 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
                                   )
                                 : const Icon(Icons.workspace_premium_rounded, size: 19),
                             label: Text(
-                              'اشترك الآن (${_localizedPlanPrice ?? '\$${(double.tryParse('${_entitlement['price_usd'] ?? 10}') ?? 10).toStringAsFixed(0)}'} / شهرياً)',
+                              lang.tr('اشترك الآن ($planPrice / شهرياً)', 'Subscribe Now ($planPrice / month)'),
                               style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13.5),
                             ),
                           ),
@@ -305,7 +342,6 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
                   ),
               ],
 
-              // Saved Channels List
               if (_isLoading)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 16),
@@ -319,16 +355,20 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: const Color(0xFFDCE8E0)),
                   ),
-                  child: const Text(
-                    'لم تُضف أي قناة خارجية بعد — أضف قناتك الأولى بالأسفل لتحفظ في حسابك وتعمل من أي جهاز.',
+                  child: Text(
+                    lang.tr(
+                      'لم تُضف أي قناة خارجية بعد — أضف قناتك الأولى بالأسفل لتحفظ في حسابك وتعمل من أي جهاز.',
+                      'No external channels added yet — add your first channel below to sync across all your devices.',
+                    ),
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontFamily: 'Dubai', fontSize: 12.5, color: Color(0xFF4F6358)),
+                    style: const TextStyle(fontFamily: 'Dubai', fontSize: 12.5, color: Color(0xFF4F6358)),
                   ),
                 )
               else
                 ..._channels.map((ch) {
                   final m = _metaFor(ch.platform);
                   final Color pColor = m['color'] as Color;
+                  final platName = isAr ? m['label_ar'] as String : m['label_en'] as String;
                   return Container(
                     margin: const EdgeInsets.only(bottom: 8),
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -360,7 +400,7 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
                                 style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13.5),
                               ),
                               Text(
-                                '${SheikhStreamChannel.platformLabel(ch.platform)} • ${ch.isEnabled ? 'مفعّل للبث' : 'متوقف'}',
+                                '$platName • ${ch.isEnabled ? lang.tr('مفعّل للبث', 'Enabled') : lang.tr('متوقف', 'Paused')}',
                                 style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.grey.shade600),
                               ),
                             ],
@@ -373,7 +413,7 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
                         ),
                         IconButton(
                           icon: Icon(Icons.delete_outline_rounded, color: Colors.red.shade600, size: 20),
-                          tooltip: 'حذف القناة',
+                          tooltip: lang.tr('حذف القناة', 'Delete Channel'),
                           onPressed: () => _deleteChannel(ch),
                         ),
                       ],
@@ -382,16 +422,16 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
                 }),
 
               const Divider(height: 24),
-              const Text(
-                '➕ إضافة قناة بث جديدة',
-                style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 14.5, color: Color(0xFF08623C)),
+              Text(
+                lang.tr('➕ إضافة قناة بث جديدة', '➕ Add New Stream Channel'),
+                style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 14.5, color: Color(0xFF08623C)),
               ),
               const SizedBox(height: 10),
 
               DropdownButtonFormField<String>(
                 value: _platform,
                 decoration: InputDecoration(
-                  labelText: 'المنصة',
+                  labelText: lang.tr('المنصة', 'Platform'),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
@@ -402,7 +442,10 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
                             children: [
                               Icon(p['icon'] as IconData, color: p['color'] as Color, size: 18),
                               const SizedBox(width: 8),
-                              Text(p['label'] as String, style: const TextStyle(fontFamily: 'Dubai', fontSize: 13.5)),
+                              Text(
+                                (isAr ? p['label_ar'] : p['label_en']) as String,
+                                style: const TextStyle(fontFamily: 'Dubai', fontSize: 13.5),
+                              ),
                             ],
                           ),
                         ))
@@ -416,7 +459,7 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
               TextField(
                 controller: _labelCtrl,
                 decoration: InputDecoration(
-                  labelText: 'اسم القناة (مثلاً: قناة الشيخ الرسمية على يوتيوب)',
+                  labelText: lang.tr('اسم القناة (مثلاً: قناة الشيخ الرسمية على يوتيوب)', 'Channel Name (e.g. Official YouTube Channel)'),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               ),
@@ -427,7 +470,7 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
                   controller: _rtmpCtrl,
                   textDirection: TextDirection.ltr,
                   decoration: InputDecoration(
-                    labelText: 'رابط خادم البث (Server URL — يبدأ بـ rtmp:// أو rtmps://)',
+                    labelText: lang.tr('رابط خادم البث (Server URL — يبدأ بـ rtmp:// أو rtmps://)', 'Server URL (starts with rtmp:// or rtmps://)'),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                 ),
@@ -440,8 +483,8 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
                 obscureText: true,
                 decoration: InputDecoration(
                   labelText: needsServerUrl
-                      ? 'مفتاح البث (Stream Key)'
-                      : 'مفتاح البث (Stream Key أو رابط RTMP كامل)',
+                      ? lang.tr('مفتاح البث (Stream Key)', 'Stream Key')
+                      : lang.tr('مفتاح البث (Stream Key أو رابط RTMP كامل)', 'Stream Key (or full RTMP URL)'),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               ),
@@ -463,15 +506,18 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
                           child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                         )
                       : const Icon(Icons.add_rounded),
-                  label: const Text(
-                    'حفظ القناة وتفعيل البث المتزامن',
-                    style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 14),
+                  label: Text(
+                    lang.tr('حفظ القناة وتفعيل البث المتزامن', 'Save Channel & Enable Multi-Stream'),
+                    style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 14),
                   ),
                 ),
               ),
               const SizedBox(height: 8),
               Text(
-                'ملاحظة: يتم تشفير مفاتيح البث على السيرفر، وتعمل قنواتك تلقائياً فور بدء البث (مع تفعيل خدمة Relay to Third-Party CDN في لوحة ZEGOCLOUD).',
+                lang.tr(
+                  'ملاحظة: يتم تشفير مفاتيح البث على السيرفر، وتعمل قنواتك تلقائياً فور بدء البث.',
+                  'Note: Stream keys are encrypted on the server and activate automatically when you go live.',
+                ),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.grey.shade600),
               ),

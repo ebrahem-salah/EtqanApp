@@ -7,6 +7,7 @@ import '../../../core/services/user_chapters_service.dart';
 import '../../../core/utils/app_feedback.dart';
 import '../../../models/user_model.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../providers/language_provider.dart';
 import '../../call/live_recitation_room.dart';
 
 class CreateSectionSessionDialog extends StatefulWidget {
@@ -610,13 +611,19 @@ class _CreateSectionSessionDialogState extends State<CreateSectionSessionDialog>
                   value: _requiresApproval,
                   onChanged: (val) => setState(() => _requiresApproval = val),
                   activeColor: const Color(0xFF00875A),
-                  title: const Text(
-                    'دخول بإذن (موافقة مسبقة)',
-                    style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13),
+                  title: Text(
+                    Provider.of<LanguageProvider>(context).tr(
+                      'دخول بإذن (موافقة مسبقة)',
+                      'Require Approval to Join',
+                    ),
+                    style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13),
                   ),
-                  subtitle: const Text(
-                    'يظهر لكل طالب زر "طلب انضمام"، ولا يدخل (أو يدفع) إلا بعد قبولك',
-                    style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.black54),
+                  subtitle: Text(
+                    Provider.of<LanguageProvider>(context).tr(
+                      'يظهر لكل طالب زر "طلب انضمام"، ولا يدخل (أو يدفع) إلا بعد قبولك',
+                      'Students request to join and cannot enter (or pay) until you approve',
+                    ),
+                    style: const TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.black54),
                   ),
                 ),
               ),

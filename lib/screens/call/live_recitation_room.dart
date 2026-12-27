@@ -5137,10 +5137,13 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                   activeColor: const Color(0xFF00875A),
                   onTap: () async {
                     if (!_isCameraOn && !_canOpenCameraNow) {
+                      final isEn = Localizations.maybeLocaleOf(context)?.languageCode == 'en';
                       AppFeedback.showError(
                         context,
-                        'الكاميرا مغلقة',
-                        '📷 الكاميرا مغلقة افتراضياً — لا يمكن فتحها إلا بإذن الشيخ أو المشرف.',
+                        isEn ? 'Camera Locked' : 'الكاميرا مغلقة',
+                        isEn
+                            ? '📷 Camera is locked by default — it can only be enabled with Sheikh or Supervisor permission.'
+                            : '📷 الكاميرا مغلقة افتراضياً — لا يمكن فتحها إلا بإذن الشيخ أو المشرف.',
                       );
                       return;
                     }

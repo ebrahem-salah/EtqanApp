@@ -40,7 +40,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.etqan.app"
+        applicationId "com.etqan.platform"
         minSdk = 21
         targetSdk = 35
         versionCode flutterVersionCode.toInteger()

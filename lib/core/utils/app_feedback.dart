@@ -1,8 +1,10 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../providers/language_provider.dart';
 import '../services/error_reporter_service.dart';
 
-/// أداة موحدة أنيقة لإظهار نتائج العمليات (نجاح / تنبيه / خطأ) برسائل مفهومة للمستخدم
+/// أداة موحدة أنيقة لإظهار نتائج العمليات (نجاح / تنبيه / خطأ) برسائل مفهومة للمستخدم (عربي + إنجليزي)
 /// مع إرسال التفاصيل التقنية الكاملة سراً إلى لوحة تحكم الأدمن (/error-logs).
 class AppFeedback {
   AppFeedback._();
@@ -12,6 +14,15 @@ class AppFeedback {
     r'SQLSTATE|DioException|SocketException|FormatException|RangeError|TypeError|NoSuchMethodError|Null check|StackTrace|XMLHttpRequest|Failed host lookup|HandshakeException|HttpException|ClientException|RenderBox|LateInitializationError|StateError|Exception:|Error:|\[[0-9]{3}\]|\/var\/www\/|\.php|\.dart|Illuminate\\',
     caseSensitive: false,
   );
+
+  static bool _isArabic(BuildContext? context) {
+    if (context == null) return true;
+    try {
+      return Provider.of<LanguageProvider>(context, listen: false).isArabic;
+    } catch (_) {
+      return Localizations.maybeLocaleOf(context)?.languageCode != 'en';
+    }
+  }
 
   /// استخراج سبب الخطأ التقني الكامل (يُستخدم داخلياً وللتبليغ في لوحة الأدمن /error-logs)
   static String formatError(Object error) {
@@ -42,21 +53,11 @@ class AppFeedback {
         }
       }
 
-      if (code == 401) {
-        return '[401] غير مصرح — يرجى تسجيل الخروج وإعادة الدخول';
-      }
-      if (code == 403) {
-        return '[403] غير مسموح لهذا الحساب بهذا الإجراء';
-      }
-      if (code == 404) {
-        return '[404] المسار غير موجود على الخادم';
-      }
-      if (code == 422) {
-        return '[422] بيانات غير صالحة أو ناقصة';
-      }
-      if (code != null && code >= 500) {
-        return '[$code] خطأ داخلي في الخادم';
-      }
+      if (code == 401) return '[401] Unauthorized';
+      if (code == 403) return '[403] Forbidden';
+      if (code == 404) return '[404] Not Found';
+      if (code == 422) return '[422] Validation Error';
+      if (code != null && code >= 500) return '[$code] Server Error';
 
       switch (error.type) {
         case DioExceptionType.connectionTimeout:
@@ -92,10 +93,12 @@ class AppFeedback {
         raw.contains('xmlhttprequest');
   }
 
-  /// تحويل أي خطأ تقني إلى رسالة عربية واضحة ومطمئنة للمستخدم (بدون أكواد أو تفاصيل برمجية)
-  static String formatUserFriendlyError(Object error) {
+  /// تحويل أي خطأ تقني إلى رسالة واضحة ومطمئنة للمستخدم (عربي أو إنجليزي، بدون أكواد تقنية)
+  static String formatUserFriendlyError(Object error, {bool isArabic = true}) {
     if (isNetworkError(error)) {
-      return 'تحقق من اتصالك بالإنترنت وحاول مرة أخرى.';
+      return isArabic
+          ? 'تحقق من اتصالك بالإنترنت وحاول مرة أخرى.'
+          : 'Please check your internet connection and try again.';
     }
 
     if (error is DioException) {
@@ -103,73 +106,89 @@ class AppFeedback {
       final data = error.response?.data;
 
       if (code != null && code >= 500) {
-        return 'حدث عطل مؤقت في الخدمة، تم إبلاغ الدعم الفني تلقائياً — يرجى المحاولة بعد قليل.';
+        return isArabic
+            ? 'حدث عطل مؤقت في الخدمة، تم إبلاغ الدعم الفني تلقائياً — يرجى المحاولة بعد قليل.'
+            : 'A temporary service issue occurred. Our support team was notified — please try again shortly.';
       }
       if (code == 429) {
-        return 'أجريت عدة محاولات متتالية، يرجى الانتظار لحظة ثم المحاولة مجدداً.';
+        return isArabic
+            ? 'أجريت عدة محاولات متتالية، يرجى الانتظار لحظة ثم المحاولة مجدداً.'
+            : 'Too many attempts. Please wait a moment and try again.';
       }
       if (code == 401) {
-        final srvMsg = _extractCleanArabicServerMessage(data);
+        final srvMsg = _extractCleanServerMessage(data, isArabic: isArabic);
         if (srvMsg != null) return srvMsg;
-        return 'يرجى تسجيل الدخول مرة أخرى أو التأكد من صحة بيانات الدخول.';
+        return isArabic
+            ? 'يرجى تسجيل الدخول مرة أخرى أو التأكد من صحة بيانات الدخول.'
+            : 'Please sign in again or verify your credentials.';
       }
       if (code == 403) {
-        final srvMsg = _extractCleanArabicServerMessage(data);
+        final srvMsg = _extractCleanServerMessage(data, isArabic: isArabic);
         if (srvMsg != null) return srvMsg;
-        return 'عذراً، هذا الإجراء غير متاح لحسابك حالياً.';
+        return isArabic
+            ? 'عذراً، هذا الإجراء غير متاح لحسابك حالياً.'
+            : 'Sorry, this action is not available for your account.';
       }
       if (code == 404) {
-        final srvMsg = _extractCleanArabicServerMessage(data);
+        final srvMsg = _extractCleanServerMessage(data, isArabic: isArabic);
         if (srvMsg != null) return srvMsg;
-        return 'العنصر المطلوب غير متاح حالياً.';
+        return isArabic
+            ? 'العنصر المطلوب غير متاح حالياً.'
+            : 'The requested item is currently unavailable.';
       }
       if (code == 400 || code == 402 || code == 409 || code == 422) {
-        final srvMsg = _extractCleanArabicServerMessage(data);
+        final srvMsg = _extractCleanServerMessage(data, isArabic: isArabic);
         if (srvMsg != null) return srvMsg;
-        return 'يرجى مراجعة البيانات المدخلة والتأكد من اكتمالها بشكل صحيح.';
+        return isArabic
+            ? 'يرجى مراجعة البيانات المدخلة والتأكد من اكتمالها بشكل صحيح.'
+            : 'Please review the entered details and make sure they are valid.';
       }
-      return 'تعذر إتمام الطلب حالياً، يرجى المحاولة مرة أخرى.';
+      return isArabic
+          ? 'تعذر إتمام الطلب حالياً، يرجى المحاولة مرة أخرى.'
+          : 'Could not complete your request right now. Please try again.';
     }
 
     final text = error.toString().replaceFirst('Exception: ', '').trim();
-    if (text.isNotEmpty && _arabicChars.hasMatch(text) && !_technicalLeak.hasMatch(text)) {
-      return text;
+    if (text.isNotEmpty && !_technicalLeak.hasMatch(text)) {
+      if (isArabic && _arabicChars.hasMatch(text)) return text;
+      if (!isArabic && !_arabicChars.hasMatch(text)) return text;
     }
-    return 'حدث خطأ مؤقت، يرجى المحاولة مرة أخرى بعد قليل.';
+    return isArabic
+        ? 'حدث خطأ مؤقت، يرجى المحاولة مرة أخرى بعد قليل.'
+        : 'A temporary error occurred. Please try again shortly.';
   }
 
-  static String? _extractCleanArabicServerMessage(dynamic data) {
+  static String? _extractCleanServerMessage(dynamic data, {required bool isArabic}) {
     if (data is! Map) return null;
 
-    // أولوية لأول رسالة تحقق عربية واضحة إن وجدت
+    bool matchesLang(String s) {
+      if (s.isEmpty || _technicalLeak.hasMatch(s)) return false;
+      return isArabic ? _arabicChars.hasMatch(s) : !_arabicChars.hasMatch(s);
+    }
+
     final errors = data['errors'];
     if (errors is Map && errors.isNotEmpty) {
       for (final val in errors.values) {
         final candidate = (val is List && val.isNotEmpty) ? val.first?.toString() : val?.toString();
-        if (candidate != null) {
-          final clean = candidate.trim();
-          if (clean.isNotEmpty && _arabicChars.hasMatch(clean) && !_technicalLeak.hasMatch(clean)) {
-            return clean;
-          }
+        if (candidate != null && matchesLang(candidate.trim())) {
+          return candidate.trim();
         }
       }
     }
 
     final msg = data['message']?.toString().trim();
-    if (msg != null &&
-        msg.isNotEmpty &&
-        _arabicChars.hasMatch(msg) &&
-        !_technicalLeak.hasMatch(msg)) {
+    if (msg != null && matchesLang(msg)) {
       return msg;
     }
     return null;
   }
 
-  /// إظهار بطاقة تنبيه عائمة أنيقة للنجاح (بنفس تصميم التنبيهات الموحد)
-  static void showSuccess(BuildContext? context, String message, {String title = 'تم بنجاح'}) {
+  /// إظهار بطاقة تنبيه عائمة أنيقة للنجاح
+  static void showSuccess(BuildContext? context, String message, {String? title}) {
+    final isAr = _isArabic(context);
     _showFloatingToast(
       context,
-      title: title,
+      title: title ?? (isAr ? 'تم بنجاح' : 'Success'),
       message: message,
       accentColor: const Color(0xFF00875A),
       iconBgColor: const Color(0xFFE8F5E9),
@@ -179,10 +198,11 @@ class AppFeedback {
   }
 
   /// إظهار بطاقة تنبيه معلومات / تحذير لطيفة
-  static void showInfo(BuildContext? context, String message, {String title = 'تنبيه'}) {
+  static void showInfo(BuildContext? context, String message, {String? title}) {
+    final isAr = _isArabic(context);
     _showFloatingToast(
       context,
-      title: title,
+      title: title ?? (isAr ? 'تنبيه' : 'Notice'),
       message: message,
       accentColor: const Color(0xFFD97706),
       iconBgColor: const Color(0xFFFEF3C7),
@@ -193,6 +213,7 @@ class AppFeedback {
 
   /// إظهار رسالة خطأ ودودة ومفهومة للمستخدم مع إرسال التفاصيل التقنية كاملة للوحة الأدمن
   static void showError(BuildContext? context, String action, Object error) {
+    final isAr = _isArabic(context);
     final technicalReason = formatError(error);
     ErrorReporterService.reportError(
       message: 'فشل $action: $technicalReason',
@@ -201,11 +222,16 @@ class AppFeedback {
     );
 
     final isNet = isNetworkError(error);
-    final friendlyMessage = formatUserFriendlyError(error);
+    final friendlyMessage = formatUserFriendlyError(error, isArabic: isAr);
+
+    final fallbackTitle = isAr ? 'تعذر إتمام العملية' : 'Action Could Not Complete';
+    final cleanTitle = action.trim().isNotEmpty && (isAr || !_arabicChars.hasMatch(action))
+        ? action.trim()
+        : fallbackTitle;
 
     _showFloatingToast(
       context,
-      title: isNet ? 'مشكلة في الاتصال بالإنترنت' : (action.trim().isNotEmpty ? action.trim() : 'تعذر إتمام العملية'),
+      title: isNet ? (isAr ? 'مشكلة في الاتصال بالإنترنت' : 'Connection Issue') : cleanTitle,
       message: friendlyMessage,
       accentColor: isNet ? const Color(0xFFD97706) : const Color(0xFFDC2626),
       iconBgColor: isNet ? const Color(0xFFFEF3C7) : const Color(0xFFFEE2E2),
@@ -226,6 +252,7 @@ class AppFeedback {
     if (context == null || !context.mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
+    final isAr = _isArabic(context);
 
     messenger.clearSnackBars();
     messenger.showSnackBar(
@@ -240,7 +267,7 @@ class AppFeedback {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
             child: Directionality(
-              textDirection: TextDirection.rtl,
+              textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
               child: Container(
                 decoration: BoxDecoration(
                   color: Colors.white,

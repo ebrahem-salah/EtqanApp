@@ -4,6 +4,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../core/utils/app_feedback.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/language_provider.dart';
 import '../call/live_recitation_room.dart';
 import '../notifications/notifications_screen.dart';
 import '../sections/11_certificates/certificates_hub_screen.dart';
@@ -81,26 +82,31 @@ class _SheikhDashboardScreenState extends State<SheikhDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = Provider.of<AuthProvider>(context);
+    final lang = context.watch<LanguageProvider>();
     final user = auth.currentUser;
-    final sheikhName = user?.name.isNotEmpty == true ? user!.name : 'فضيلة الشيخ';
+    final sheikhName = user?.name.isNotEmpty == true ? user!.name : lang.tr('فضيلة الشيخ', 'Respected Sheikh');
     final int ongoingCount = _mySessions.where((s) => s['isFinished'] != true).length;
     final int finishedCount = _mySessions.where((s) => s['isFinished'] == true).length;
     final int totalStudents = _mySessions.fold<int>(0, (sum, s) => sum + ((s['students_count'] as int?) ?? 0));
 
-    return Scaffold(
+    return Directionality(
+      textDirection: lang.isArabic ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
       backgroundColor: const Color(0xFFFCFBE8),
       appBar: AppBar(
         backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
         elevation: 0,
-        title: const Text(
-          'لوحة تحكم الشيخ المقرئ',
-          style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 18),
+        title: Text(
+          lang.tr('لوحة تحكم الشيخ المقرئ', 'Sheikh Dashboard'),
+          style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 18, color: Colors.white),
         ),
         centerTitle: true,
         actions: [
           IconButton(
             icon: const Icon(Icons.notifications_active_outlined),
-            tooltip: 'الإشعارات',
+            tooltip: lang.tr('الإشعارات', 'Notifications'),
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const NotificationsScreen()),
@@ -158,9 +164,9 @@ class _SheikhDashboardScreenState extends State<SheikhDashboardScreen> {
                             ),
                           ),
                           const SizedBox(height: 2),
-                          const Text(
-                            'مشرف ومُقرئ معتمد في منصة إتقان',
-                            style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.white70),
+                          Text(
+                            lang.tr('مشرف ومُقرئ معتمد في منصة إتقان', 'Certified Sheikh & Teacher on Etqan'),
+                            style: const TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.white70),
                           ),
                         ],
                       ),
@@ -174,11 +180,11 @@ class _SheikhDashboardScreenState extends State<SheikhDashboardScreen> {
               Row(
                 children: [
                   Expanded(
-                    child: _buildMetricCard('$ongoingCount', 'حلقات جارية', Icons.sensors_rounded, AppColors.primary),
+                    child: _buildMetricCard('$ongoingCount', lang.tr('حلقات جارية', 'Active Circles'), Icons.sensors_rounded, AppColors.primary),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: _buildMetricCard('$totalStudents', 'إجمالي المشتركين', Icons.people_alt, const Color(0xFF2B7A78)),
+                    child: _buildMetricCard('$totalStudents', lang.tr('إجمالي المشتركين', 'Total Students'), Icons.people_alt, const Color(0xFF2B7A78)),
                   ),
                 ],
               ),
@@ -186,11 +192,11 @@ class _SheikhDashboardScreenState extends State<SheikhDashboardScreen> {
               Row(
                 children: [
                   Expanded(
-                    child: _buildMetricCard('$finishedCount', 'حلقات منتهية', Icons.check_circle_outline, const Color(0xFFB78103)),
+                    child: _buildMetricCard('$finishedCount', lang.tr('حلقات منتهية', 'Finished Circles'), Icons.check_circle_outline, const Color(0xFFB78103)),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: _buildMetricCard('${_mySessions.length}', 'إجمالي الحلقات', Icons.menu_book_rounded, const Color(0xFF1E5B42)),
+                    child: _buildMetricCard('${_mySessions.length}', lang.tr('إجمالي الحلقات', 'Total Circles'), Icons.menu_book_rounded, const Color(0xFF1E5B42)),
                   ),
                 ],
               ),
@@ -210,9 +216,11 @@ class _SheikhDashboardScreenState extends State<SheikhDashboardScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            '💰 مستحقات الحلقات المدفوعة (USD)',
-                            style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF064B2E)),
+                          Expanded(
+                            child: Text(
+                              lang.tr('💰 مستحقات الحلقات المدفوعة (USD)', '💰 Paid Circles Earnings (USD)'),
+                              style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF064B2E)),
+                            ),
                           ),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -221,7 +229,10 @@ class _SheikhDashboardScreenState extends State<SheikhDashboardScreen> {
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
-                              'حصتك: ${(_earningsSummary!['sheikh_share_pct'] ?? 70)}% من الصافي',
+                              lang.tr(
+                                'حصتك: ${(_earningsSummary!['sheikh_share_pct'] ?? 70)}% من الصافي',
+                                'Your Share: ${(_earningsSummary!['sheikh_share_pct'] ?? 70)}% Net',
+                              ),
                               style: const TextStyle(fontFamily: 'Dubai', fontSize: 10.5, fontWeight: FontWeight.bold, color: Color(0xFF00875A)),
                             ),
                           ),
@@ -243,7 +254,7 @@ class _SheikhDashboardScreenState extends State<SheikhDashboardScreen> {
                                     '\$${(double.tryParse('${_earningsSummary!['pending_usd'] ?? 0}') ?? 0).toStringAsFixed(2)}',
                                     style: TextStyle(fontFamily: 'Dubai', fontSize: 18, fontWeight: FontWeight.bold, color: Colors.orange.shade900),
                                   ),
-                                  const Text('قيد التسوية', style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.black54)),
+                                  Text(lang.tr('قيد التسوية', 'Pending Settlement'), style: const TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.black54)),
                                 ],
                               ),
                             ),
@@ -262,7 +273,7 @@ class _SheikhDashboardScreenState extends State<SheikhDashboardScreen> {
                                     '\$${(double.tryParse('${_earningsSummary!['settled_usd'] ?? 0}') ?? 0).toStringAsFixed(2)}',
                                     style: const TextStyle(fontFamily: 'Dubai', fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF00875A)),
                                   ),
-                                  const Text('تم صرفه من الإدارة', style: TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.black54)),
+                                  Text(lang.tr('تم صرفه من الإدارة', 'Settled by Admin'), style: const TextStyle(fontFamily: 'Dubai', fontSize: 11, color: Colors.black54)),
                                 ],
                               ),
                             ),
@@ -271,7 +282,10 @@ class _SheikhDashboardScreenState extends State<SheikhDashboardScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'تُحتسب الحلقات الخاصة تلقائياً بعد عمولة المتجر (${_earningsSummary!['store_commission_pct'] ?? 15}%)، وتتم التسوية والصرف عبر إدارة المنصة.',
+                        lang.tr(
+                          'تُحتسب الحلقات الخاصة تلقائياً بعد عمولة المتجر (${_earningsSummary!['store_commission_pct'] ?? 15}%)، وتتم التسوية والصرف عبر إدارة المنصة.',
+                          'Private circles are calculated automatically after the ${_earningsSummary!['store_commission_pct'] ?? 15}% store fee and settled by Platform Administration.',
+                        ),
                         style: TextStyle(fontFamily: 'Dubai', fontSize: 10.5, color: Colors.grey.shade600),
                       ),
                     ],
@@ -297,10 +311,10 @@ class _SheikhDashboardScreenState extends State<SheikhDashboardScreen> {
                           );
                         },
                         icon: const Icon(Icons.workspace_premium_rounded, size: 18),
-                        label: const Text(
-                          'إصدار الشهادات 🎖️',
+                        label: Text(
+                          lang.tr('إصدار الشهادات 🎖️', 'Issue Certificates 🎖️'),
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 12.5),
+                          style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 12.5),
                         ),
                       ),
                     ),
@@ -324,7 +338,9 @@ class _SheikhDashboardScreenState extends State<SheikhDashboardScreen> {
                         },
                         icon: const Icon(Icons.cast_connected_rounded, size: 18),
                         label: Text(
-                          _activeChannelsCount > 0 ? 'قنوات البث ($_activeChannelsCount) 📡' : 'قنوات البث 📡',
+                          _activeChannelsCount > 0
+                              ? lang.tr('قنوات البث ($_activeChannelsCount) 📡', 'Stream Channels ($_activeChannelsCount) 📡')
+                              : lang.tr('قنوات البث 📡', 'Stream Channels 📡'),
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 12.5),
                         ),
@@ -338,16 +354,16 @@ class _SheikhDashboardScreenState extends State<SheikhDashboardScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'حلقاتي المسجلة على السيرفر:',
-                    style: TextStyle(
+                  Text(
+                    lang.tr('حلقاتي المسجلة على السيرفر:', 'My Registered Circles:'),
+                    style: const TextStyle(
                       fontFamily: 'Dubai',
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                       color: Color(0xFF191919),
                     ),
                   ),
-                  Text('${_mySessions.length} حلقة', style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                  Text(lang.tr('${_mySessions.length} حلقة', '${_mySessions.length} circles'), style: const TextStyle(color: Colors.grey, fontSize: 12)),
                 ],
               ),
               const SizedBox(height: 12),
@@ -459,6 +475,7 @@ class _SheikhDashboardScreenState extends State<SheikhDashboardScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

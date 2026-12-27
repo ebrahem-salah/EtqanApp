@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../core/services/store_billing_service.dart';
 import '../../core/utils/app_feedback.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/language_provider.dart';
 
 class SubscriptionScreen extends StatefulWidget {
   const SubscriptionScreen({super.key});
@@ -52,7 +53,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         });
       }
     } catch (e) {
-      if (mounted) AppFeedback.showError(context, 'جلب بيانات الاشتراك', e);
+      if (mounted) {
+        final lang = Provider.of<LanguageProvider>(context, listen: false);
+        AppFeedback.showError(context, lang.tr('جلب بيانات الاشتراك', 'Loading Subscription'), e);
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -60,12 +64,16 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
   Future<void> _subscribeMonthly() async {
     if (_isBusy) return;
+    final lang = Provider.of<LanguageProvider>(context, listen: false);
     final currentUser = Provider.of<AuthProvider>(context, listen: false).currentUser;
     if (currentUser == null) {
       AppFeedback.showError(
         context,
-        'تسجيل الدخول مطلوب',
-        'يرجى تسجيل الدخول بحسابك أولاً لإتمام الاشتراك عبر Google Play أو App Store.',
+        lang.tr('تسجيل الدخول مطلوب', 'Sign In Required'),
+        lang.tr(
+          'يرجى تسجيل الدخول بحسابك أولاً لإتمام الاشتراك عبر Google Play أو App Store.',
+          'Please sign in to your account first to subscribe via Google Play or App Store.',
+        ),
       );
       return;
     }
@@ -80,7 +88,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         AppFeedback.showSuccess(context, res.message);
         await _loadOverview();
       } else {
-        AppFeedback.showError(context, 'الاشتراك عبر المتجر', res.message);
+        AppFeedback.showError(context, lang.tr('الاشتراك عبر المتجر', 'Store Subscription'), res.message);
       }
     } finally {
       if (mounted) setState(() => _isBusy = false);
@@ -89,17 +97,19 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = context.watch<LanguageProvider>();
+    final isAr = lang.isArabic;
     final monthly = _products.where((p) => p.id == StoreBillingService.monthlyPlanId).firstOrNull;
     final storeReady = _androidReady || _iosReady;
 
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         backgroundColor: const Color(0xFFFCFBE8),
         appBar: AppBar(
-          title: const Text(
-            'اشتراك إتقان بلس',
-            style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.white),
+          title: Text(
+            lang.tr('اشتراك إتقان بلس', 'Etqan Plus Subscription'),
+            style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.white),
           ),
           centerTitle: true,
           backgroundColor: const Color(0xFF00875A),
@@ -129,7 +139,12 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           const Icon(Icons.workspace_premium_rounded, color: Color(0xFFFFD700), size: 46),
                           const SizedBox(height: 8),
                           Text(
-                            _isSubscribed ? 'اشتراكك مفعّل ✓' : (monthly?.titleAr ?? 'إتقان بلس — اشتراك شهري'),
+                            _isSubscribed
+                                ? lang.tr('اشتراكك مفعّل ✓', 'Your Subscription is Active ✓')
+                                : lang.tr(
+                                    monthly?.titleAr ?? 'إتقان بلس — اشتراك شهري',
+                                    'Etqan Plus — Monthly Plan',
+                                  ),
                             style: const TextStyle(
                               fontFamily: 'Dubai',
                               fontSize: 20,
@@ -140,8 +155,14 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           const SizedBox(height: 6),
                           Text(
                             _isSubscribed && _expiresAt != null
-                                ? 'صالح حتى: ${_expiresAt!.split('T').first}'
-                                : '${_localizedPrices[StoreBillingService.monthlyPlanId] ?? '\$${(monthly?.priceUsd ?? 5).toStringAsFixed(0)}'} / شهرياً — بعملة بلدك عبر Google Play أو App Store',
+                                ? lang.tr(
+                                    'صالح حتى: ${_expiresAt!.split('T').first}',
+                                    'Valid until: ${_expiresAt!.split('T').first}',
+                                  )
+                                : lang.tr(
+                                    '${_localizedPrices[StoreBillingService.monthlyPlanId] ?? '\$${(monthly?.priceUsd ?? 5).toStringAsFixed(0)}'} / شهرياً — بعملة بلدك عبر Google Play أو App Store',
+                                    '${_localizedPrices[StoreBillingService.monthlyPlanId] ?? '\$${(monthly?.priceUsd ?? 5).toStringAsFixed(0)}'} / month — billed in local currency via Google Play or App Store',
+                                  ),
                             style: const TextStyle(fontFamily: 'Dubai', fontSize: 13.5, color: Colors.white70),
                             textAlign: TextAlign.center,
                           ),
@@ -156,18 +177,30 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(color: const Color(0xFFD6E4DA)),
                       ),
-                      child: const Column(
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'ماذا يشمل الاشتراك؟',
-                            style: TextStyle(fontFamily: 'Dubai', fontSize: 15, fontWeight: FontWeight.bold),
+                            lang.tr('ماذا يشمل الاشتراك؟', 'What is included?'),
+                            style: const TextStyle(fontFamily: 'Dubai', fontSize: 15, fontWeight: FontWeight.bold),
                           ),
-                          SizedBox(height: 10),
-                          _BenefitRow('دخول جميع حلقات الحفظ الجماعية المدفوعة'),
-                          _BenefitRow('الوصول إلى الدورات العلمية والمحتوى المتقدم'),
-                          _BenefitRow('يعمل بنفس الحساب على الأندرويد والآيفون والويب'),
-                          _BenefitRow('دفع آمن بعملة بلدك عبر Google Play / App Store بدون محافظ'),
+                          const SizedBox(height: 10),
+                          _BenefitRow(lang.tr(
+                            'دخول جميع حلقات الحفظ الجماعية المدفوعة',
+                            'Access to all paid group Quran memorization circles',
+                          )),
+                          _BenefitRow(lang.tr(
+                            'الوصول إلى الدورات العلمية والمحتوى المتقدم',
+                            'Access to Islamic courses and advanced lessons',
+                          )),
+                          _BenefitRow(lang.tr(
+                            'يعمل بنفس الحساب على الأندرويد والآيفون والويب',
+                            'Synced across Android, iOS, and Web with one account',
+                          )),
+                          _BenefitRow(lang.tr(
+                            'دفع آمن بعملة بلدك عبر Google Play / App Store بدون محافظ',
+                            'Secure local-currency checkout via Google Play / App Store',
+                          )),
                         ],
                       ),
                     ),
@@ -180,9 +213,12 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: const Color(0xFFFFE082)),
                         ),
-                        child: const Text(
-                          '⏳ جاري استكمال ربط حسابات Google Play وApple App Store الرسمية. سيتاح الدفع الفوري فور إضافة مفاتيح المتجرين على السيرفر.',
-                          style: TextStyle(fontFamily: 'Dubai', fontSize: 12, color: Color(0xFF6D4C41), height: 1.5),
+                        child: Text(
+                          lang.tr(
+                            '⏳ جاري استكمال ربط حسابات Google Play وApple App Store الرسمية. سيتاح الدفع الفوري فور إضافة مفاتيح المتجرين على السيرفر.',
+                            '⏳ Finalizing official Google Play & Apple App Store billing keys. Instant checkout activates right after publishing.',
+                          ),
+                          style: const TextStyle(fontFamily: 'Dubai', fontSize: 12, color: Color(0xFF6D4C41), height: 1.5),
                         ),
                       ),
                     ],
@@ -204,7 +240,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                               )
                             : const Icon(Icons.verified_rounded),
                         label: Text(
-                          _isSubscribed ? 'أنت مشترك حالياً' : 'اشترك عبر Google Play / App Store',
+                          _isSubscribed
+                              ? lang.tr('أنت مشترك حالياً', 'Already Subscribed')
+                              : lang.tr('اشترك عبر Google Play / App Store', 'Subscribe via Google Play / App Store'),
                           style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 14),
                         ),
                       ),
@@ -216,9 +254,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                         await _loadOverview();
                       },
                       icon: const Icon(Icons.restore_rounded, color: Color(0xFF00875A)),
-                      label: const Text(
-                        'استعادة المشتريات السابقة',
-                        style: TextStyle(fontFamily: 'Dubai', color: Color(0xFF00875A), fontWeight: FontWeight.bold),
+                      label: Text(
+                        lang.tr('استعادة المشتريات السابقة', 'Restore Previous Purchases'),
+                        style: const TextStyle(fontFamily: 'Dubai', color: Color(0xFF00875A), fontWeight: FontWeight.bold),
                       ),
                     ),
                   ],
