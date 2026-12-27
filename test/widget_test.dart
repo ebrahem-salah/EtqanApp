@@ -29,6 +29,7 @@ void main() {
       expect(StoreBillingService.defaultSupportPricesUsd['support_tier_3'], 25.0);
       expect(StoreBillingService.defaultSupportPricesUsd['support_tier_4'], 50.0);
       expect(StoreBillingService.defaultSupportPricesUsd['support_tier_5'], 100.0);
+      expect(StoreBillingService.sheikhMultiStreamPlanId, 'sheikh_multistream_monthly');
     });
   });
 

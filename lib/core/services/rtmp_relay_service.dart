@@ -146,33 +146,50 @@ class RtmpRelayService {
     await prefs.setString(_kCustom, config.customRtmpUrl.trim());
   }
 
-  /// Fetch all server-saved Sheikh channels (multi-platform, synced across devices)
-  static Future<List<SheikhStreamChannel>> fetchServerChannels() async {
+  /// Fetch server channels together with Multi-Stream plan entitlement (Admin / VIP / $10/mo Store Sub)
+  static Future<Map<String, dynamic>> fetchChannelsWithEntitlement() async {
     try {
       final res = await ApiClient().getSheikhStreamChannels();
-      if (res.statusCode == 200 && res.data is Map && res.data['data'] is List) {
-        return (res.data['data'] as List)
+      if (res.statusCode == 200 && res.data is Map) {
+        final rawList = res.data['data'] is List ? res.data['data'] as List : const [];
+        final channels = rawList
             .whereType<Map>()
             .map((m) => SheikhStreamChannel.fromJson(Map<String, dynamic>.from(m)))
             .toList();
+        final ent = res.data['entitlement'] is Map
+            ? Map<String, dynamic>.from(res.data['entitlement'] as Map)
+            : <String, dynamic>{'has_access': false, 'max_channels': 5, 'price_usd': 10.0};
+        return {'channels': channels, 'entitlement': ent};
       }
     } catch (_) {}
-    return const [];
+    return {
+      'channels': const <SheikhStreamChannel>[],
+      'entitlement': <String, dynamic>{'has_access': false, 'max_channels': 5, 'price_usd': 10.0},
+    };
   }
 
-  /// Load ALL enabled target RTMP URLs (server channels first, merged with any legacy local config)
+  /// Fetch all server-saved Sheikh channels (multi-platform, synced across devices)
+  static Future<List<SheikhStreamChannel>> fetchServerChannels() async {
+    final res = await fetchChannelsWithEntitlement();
+    return (res['channels'] as List<SheikhStreamChannel>);
+  }
+
+  /// Load ALL enabled target RTMP URLs ONLY if the Sheikh has Multi-Stream access (Admin / VIP / Subscribed)
   static Future<List<String>> loadAllEnabledUrls() async {
-    final urls = <String>{};
-    final serverChannels = await fetchServerChannels();
-    for (final ch in serverChannels) {
-      if (ch.isEnabled && ch.resolvedRtmpUrl.isNotEmpty) {
+    final res = await fetchChannelsWithEntitlement();
+    final ent = res['entitlement'] as Map<String, dynamic>;
+    if (ent['has_access'] != true) {
+      return const [];
+    }
+    final maxCh = int.tryParse('${ent['max_channels'] ?? 5}') ?? 5;
+    final channels = res['channels'] as List<SheikhStreamChannel>;
+    final urls = <String>[];
+    for (final ch in channels) {
+      if (ch.isEnabled && ch.resolvedRtmpUrl.isNotEmpty && !urls.contains(ch.resolvedRtmpUrl)) {
         urls.add(ch.resolvedRtmpUrl);
+        if (urls.length >= maxCh) break;
       }
     }
-    if (urls.isEmpty) {
-      final local = await load();
-      urls.addAll(local.resolvedTargetUrls);
-    }
-    return urls.toList();
+    return urls;
   }
 }

@@ -48,6 +48,7 @@ class StoreBillingService {
   static final StoreBillingService instance = StoreBillingService._();
 
   static const String monthlyPlanId = 'etqan_plus_monthly';
+  static const String sheikhMultiStreamPlanId = 'sheikh_multistream_monthly'; // $10/mo (up to 5 external RTMP channels)
   static const List<String> circleTierIds = [
     'session_tier_1', // $2
     'session_tier_2', // $5
@@ -94,7 +95,7 @@ class StoreBillingService {
     try {
       final available = await InAppPurchase.instance.isAvailable();
       if (!available) return {};
-      final ids = <String>{monthlyPlanId, ...circleTierIds, ...supportTierIds};
+      final ids = <String>{monthlyPlanId, sheikhMultiStreamPlanId, ...circleTierIds, ...supportTierIds};
       final response = await InAppPurchase.instance.queryProductDetails(ids);
       return {
         for (final p in response.productDetails)

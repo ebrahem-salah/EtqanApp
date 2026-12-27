@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/rtmp_relay_service.dart';
+import '../../core/services/store_billing_service.dart';
 import '../../core/utils/app_feedback.dart';
 
 /// نافذة إدارة جميع قنوات البث المتزامن للشيخ (YouTube / Facebook / TikTok / Twitch / X / Instagram / RTMP)
@@ -25,9 +26,13 @@ class SheikhStreamChannelsSheet extends StatefulWidget {
 
 class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
   final ApiClient _apiClient = ApiClient();
+  final StoreBillingService _billing = StoreBillingService.instance;
   bool _isLoading = true;
   bool _isSaving = false;
+  bool _isSubscribing = false;
   List<SheikhStreamChannel> _channels = [];
+  Map<String, dynamic> _entitlement = const {'has_access': false, 'max_channels': 5, 'price_usd': 10.0};
+  String? _localizedPlanPrice;
 
   String _platform = 'youtube';
   final TextEditingController _labelCtrl = TextEditingController();
@@ -67,12 +72,40 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
 
   Future<void> _loadChannels() async {
     setState(() => _isLoading = true);
-    final list = await RtmpRelayService.fetchServerChannels();
+    final results = await Future.wait([
+      RtmpRelayService.fetchChannelsWithEntitlement(),
+      _billing.queryLocalizedPrices(),
+    ]);
+    final map = results[0] as Map<String, dynamic>;
+    final prices = results[1] as Map<String, String>;
     if (mounted) {
       setState(() {
-        _channels = list;
+        _channels = map['channels'] as List<SheikhStreamChannel>;
+        _entitlement = map['entitlement'] as Map<String, dynamic>;
+        _localizedPlanPrice = prices[StoreBillingService.sheikhMultiStreamPlanId];
         _isLoading = false;
       });
+    }
+  }
+
+  Future<void> _subscribeMultiStream() async {
+    if (_isSubscribing) return;
+    setState(() => _isSubscribing = true);
+    try {
+      final res = await _billing.buyProduct(
+        productId: StoreBillingService.sheikhMultiStreamPlanId,
+        isSubscription: true,
+      );
+      if (!mounted) return;
+      if (res.success) {
+        AppFeedback.showSuccess(context, res.message);
+        await _loadChannels();
+        if (widget.onChanged != null) await widget.onChanged!();
+      } else {
+        AppFeedback.showError(context, 'تفعيل باقة البث المتعدد', res.message);
+      }
+    } finally {
+      if (mounted) setState(() => _isSubscribing = false);
     }
   }
 
@@ -181,10 +214,96 @@ class _SheikhStreamChannelsSheetState extends State<SheikhStreamChannelsSheet> {
               ),
               const SizedBox(height: 4),
               Text(
-                'عند بدء أي بث مباشر من إتقان: يظهر بثك تلقائياً لمتابعيك داخل التطبيق + يُدفع في نفس اللحظة لكل القنوات المفعّلة أدناه (يوتيوب، فيسبوك، تيك توك، تويتش...).',
+                'البث داخل تطبيق إتقان وإشعار متابعيك مجاني دائماً 100%. أما البث المتزامن على قنواتك الخارجية (يوتيوب، فيسبوك، تيك توك، تويتش...) فيدعم حتى ${_entitlement['max_channels'] ?? 5} قنوات بجودة 360p.',
                 style: TextStyle(fontFamily: 'Dubai', fontSize: 12, color: Colors.grey.shade700, height: 1.4),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
+
+              // Multi-Stream Plan Entitlement Banner
+              if (!_isLoading) ...[
+                if (_entitlement['has_access'] == true)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE8F5E9),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFF00875A).withValues(alpha: 0.45)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.verified_rounded, color: Color(0xFF00875A), size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _entitlement['is_admin'] == true
+                                ? '✅ البث المتعدد مفعّل لحساب الإدارة (حتى ${_entitlement['max_channels'] ?? 5} قنوات خارجية)'
+                                : (_entitlement['is_vip'] == true
+                                    ? '⭐ البث المتعدد مفعّل مجاناً لحسابك (VIP من الإدارة)'
+                                    : '✅ باقة البث المتعدد مفعّلة${_entitlement['expires_at'] != null ? ' حتى ${'${_entitlement['expires_at']}'.split('T').first}' : ''}'),
+                            style: const TextStyle(
+                              fontFamily: 'Dubai',
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF064B2E),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 14),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF064B2E), Color(0xFF00875A)],
+                        begin: Alignment.topRight,
+                        end: Alignment.bottomLeft,
+                      ),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text(
+                          '📡 باقة البث المتعدد للشيوخ (Multi-Stream)',
+                          style: TextStyle(fontFamily: 'Dubai', fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'بُثّ حلقاتك في نفس اللحظة على يوتيوب وفيسبوك وتيك توك وتويتش (حتى ${_entitlement['max_channels'] ?? 5} قنوات معاً) مقابل ${_localizedPlanPrice ?? '\$${(double.tryParse('${_entitlement['price_usd'] ?? 10}') ?? 10).toStringAsFixed(0)}'} / شهرياً عبر المتجر.',
+                          style: const TextStyle(fontFamily: 'Dubai', fontSize: 12, color: Colors.white70, height: 1.4),
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          height: 44,
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFFFFDF73),
+                              foregroundColor: const Color(0xFF191919),
+                              minimumSize: const Size(0, 44),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            onPressed: _isSubscribing ? null : _subscribeMultiStream,
+                            icon: _isSubscribing
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF191919)),
+                                  )
+                                : const Icon(Icons.workspace_premium_rounded, size: 19),
+                            label: Text(
+                              'اشترك الآن (${_localizedPlanPrice ?? '\$${(double.tryParse('${_entitlement['price_usd'] ?? 10}') ?? 10).toStringAsFixed(0)}'} / شهرياً)',
+                              style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, fontSize: 13.5),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
 
               // Saved Channels List
               if (_isLoading)
