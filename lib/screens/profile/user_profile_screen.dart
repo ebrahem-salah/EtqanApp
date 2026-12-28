@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/student_rating_service.dart';
 import '../../core/utils/age_stage_helper.dart';
+import '../../core/utils/app_feedback.dart';
+import '../../core/widgets/fullscreen_video_player_dialog.dart';
 import '../../providers/auth_provider.dart';
 import '../call/live_recitation_room.dart';
 import '../chat/chat_conversation_screen.dart';
@@ -20,7 +22,7 @@ class UserProfileScreen extends StatefulWidget {
     super.key,
     this.userId,
     this.userName = 'مستخدم إتقان',
-    this.userAvatar = 'assets/images/profile.png',
+    this.userAvatar = '',
     this.episodesCount = 0,
     this.videosCount = 0,
     this.friendsCount = 0,
@@ -39,6 +41,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
   List<Map<String, dynamic>> _videos = [];
   List<Map<String, dynamic>> _circles = [];
   bool _isLoadingData = false;
+  bool _hasLoadedFromServer = false;
 
   @override
   void initState() {
@@ -75,7 +78,45 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
             .toList();
       }
     } catch (_) {}
-    if (mounted) setState(() => _isLoadingData = false);
+    if (mounted) {
+      setState(() {
+        _isLoadingData = false;
+        _hasLoadedFromServer = true;
+      });
+    }
+  }
+
+  Widget _buildSafeAvatar({double radius = 44}) {
+    final url = widget.userAvatar.trim();
+    final hasHttp = url.startsWith('http://') || url.startsWith('https://');
+    final initial = widget.userName.trim().isNotEmpty
+        ? String.fromCharCode(widget.userName.trim().runes.first).toUpperCase()
+        : 'إ';
+    Widget fallback() => CircleAvatar(
+          radius: radius,
+          backgroundColor: const Color(0xFF00875A),
+          child: Text(
+            initial,
+            style: TextStyle(
+              color: Colors.white,
+              fontFamily: 'Dubai',
+              fontWeight: FontWeight.bold,
+              fontSize: radius * 0.72,
+            ),
+          ),
+        );
+    if (!hasHttp) return fallback();
+    return ClipOval(
+      child: SizedBox(
+        width: radius * 2,
+        height: radius * 2,
+        child: Image.network(
+          url,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => fallback(),
+        ),
+      ),
+    );
   }
 
   @override
@@ -84,66 +125,89 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
     super.dispose();
   }
 
-  void _toggleFriend() {
+  Future<void> _toggleFriend() async {
+    final prev = _isFriend;
     setState(() {
-      _isFriend = !_isFriend;
-      if (_isFriend) {
-        _currentFriendsCount += 1;
-      } else {
-        _currentFriendsCount -= 1;
-      }
+      _isFriend = !prev;
+      _currentFriendsCount = (_currentFriendsCount + (_isFriend ? 1 : -1)).clamp(0, 999999);
     });
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(_isFriend ? '✅ تمت إضافة ${widget.userName} إلى قائمة أصدقائك' : 'تم إلغاء المتابعة'),
-        backgroundColor: const Color(0xFF00875A),
-        duration: const Duration(seconds: 1),
-      ),
-    );
+    if (widget.userId != null) {
+      try {
+        await _apiClient.toggleFriend(widget.userId!);
+      } catch (e) {
+        if (mounted) {
+          setState(() {
+            _isFriend = prev;
+            _currentFriendsCount = (_currentFriendsCount + (prev ? 1 : -1)).clamp(0, 999999);
+          });
+          AppFeedback.showError(context, 'تحديث المتابعة', e);
+        }
+        return;
+      }
+    }
+
+    if (mounted) {
+      AppFeedback.showSuccess(
+        context,
+        _isFriend ? 'تمت إضافة ${widget.userName} إلى قائمة أصدقائك' : 'تم إلغاء المتابعة',
+      );
+    }
   }
 
   void _showSheikhInfoSheet(BuildContext context) {
+    final int vidCount = _hasLoadedFromServer ? _videos.length : widget.videosCount;
+    final int cirCount = _hasLoadedFromServer ? _circles.length : widget.episodesCount;
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.all(24),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            GestureDetector(
-              onTap: () => Navigator.pop(ctx),
-              child: Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade200,
-                  shape: BoxShape.circle,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Container(
+          padding: const EdgeInsets.all(24),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GestureDetector(
+                onTap: () => Navigator.pop(ctx),
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade200,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.close, color: Colors.black54, size: 20),
                 ),
-                child: const Icon(Icons.close, color: Colors.black54, size: 20),
               ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'معلومات عن الشيخ',
-              style: TextStyle(fontFamily: 'Dubai', fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              widget.userName,
-              style: const TextStyle(fontFamily: 'Dubai', fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF00875A)),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'تاريخ الميلاد: 2026-10-08',
-              style: TextStyle(fontFamily: 'Dubai', fontSize: 14, color: Colors.grey.shade700),
-            ),
-            const SizedBox(height: 16),
-          ],
+              const SizedBox(height: 16),
+              const Text(
+                'معلومات العضو',
+                style: TextStyle(fontFamily: 'Dubai', fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                widget.userName,
+                style: const TextStyle(fontFamily: 'Dubai', fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF00875A)),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'المقاطع المنشورة: $vidCount • الحلقات: $cirCount',
+                style: TextStyle(fontFamily: 'Dubai', fontSize: 14, color: Colors.grey.shade700),
+              ),
+              if (_rating.evaluatedCount > 0) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'التقييم التراكمي: ${_rating.averageOutOf10.toStringAsFixed(1)} / 10 (${_rating.percentage}%)',
+                  style: const TextStyle(fontFamily: 'Dubai', fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF00875A)),
+                ),
+              ],
+              const SizedBox(height: 16),
+            ],
+          ),
         ),
       ),
     );
@@ -210,12 +274,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
                         CircleAvatar(
                           radius: 46,
                           backgroundColor: Colors.white,
-                          child: CircleAvatar(
-                            radius: 44,
-                            backgroundImage: widget.userAvatar.startsWith('assets/')
-                                ? AssetImage(widget.userAvatar) as ImageProvider
-                                : NetworkImage(widget.userAvatar),
-                          ),
+                          child: _buildSafeAvatar(radius: 44),
                         ),
                         GestureDetector(
                           onTap: _toggleFriend,
@@ -307,9 +366,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
                         children: [
                           _buildCounterItem('الاصدقاء', _currentFriendsCount.toString()),
                           Container(width: 1, height: 26, color: const Color(0xFFEFEECB)),
-                          _buildCounterItem('الفيديوهات', widget.videosCount.toString()),
+                          _buildCounterItem('الفيديوهات', (_hasLoadedFromServer ? _videos.length : widget.videosCount).toString()),
                           Container(width: 1, height: 26, color: const Color(0xFFEFEECB)),
-                          _buildCounterItem('الحلقات', widget.episodesCount.toString()),
+                          _buildCounterItem('الحلقات', (_hasLoadedFromServer ? _circles.length : widget.episodesCount).toString()),
                         ],
                       ),
                     ),
@@ -373,45 +432,46 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
             ],
           ),
 
-          // 4. Floating Animated Chat Button at Bottom Left (Matching Images 4 & 5)
-          Positioned(
-            bottom: 24,
-            left: 20,
-            child: GestureDetector(
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => ChatConversationScreen(
-                      peerUserId: widget.userId,
-                      userName: widget.userName,
-                      userAvatar: widget.userAvatar,
+          // 4. Floating Chat Button (only when valid peer userId exists)
+          if (widget.userId != null)
+            Positioned(
+              bottom: 24,
+              left: 20,
+              child: GestureDetector(
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ChatConversationScreen(
+                        peerUserId: widget.userId,
+                        userName: widget.userName,
+                        userAvatar: widget.userAvatar,
+                      ),
                     ),
+                  );
+                },
+                child: Container(
+                  width: 58,
+                  height: 58,
+                  decoration: BoxDecoration(
+                    color: Colors.black,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.3),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
                   ),
-                );
-              },
-              child: Container(
-                width: 58,
-                height: 58,
-                decoration: BoxDecoration(
-                  color: Colors.black,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.3),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                padding: const EdgeInsets.all(10),
-                child: const Icon(
-                  Icons.chat_bubble_rounded,
-                  color: Color(0xFF00875A),
-                  size: 28,
+                  padding: const EdgeInsets.all(10),
+                  child: const Icon(
+                    Icons.chat_bubble_rounded,
+                    color: Color(0xFF00875A),
+                    size: 28,
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );
@@ -465,30 +525,75 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
       itemCount: _videos.length,
       itemBuilder: (context, index) {
         final v = _videos[index];
-        return Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFF191919),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          padding: const EdgeInsets.all(10),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              const Center(
-                child: Icon(Icons.play_circle_outline_rounded, color: Colors.white70, size: 42),
-              ),
-              Positioned(
-                bottom: 8,
-                right: 8,
-                left: 8,
-                child: Text(
-                  (v['title'] ?? v['description'] ?? 'تلاوة قرآنية').toString(),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontFamily: 'Dubai', color: Colors.white, fontSize: 12),
+        final String videoUrl = (v['video_url'] ?? v['url'] ?? '').toString().trim();
+        final String caption = (v['title'] ?? v['description'] ?? 'تلاوة قرآنية').toString();
+        final int likes = int.tryParse('${v['likes_count'] ?? 0}') ?? 0;
+
+        return GestureDetector(
+          onTap: () {
+            if (videoUrl.isNotEmpty) {
+              FullscreenVideoPlayerDialog.show(
+                context,
+                videoUrl: videoUrl,
+                caption: caption,
+              );
+            }
+          },
+          child: Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFF191919),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            padding: const EdgeInsets.all(10),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const Center(
+                  child: Icon(Icons.play_circle_fill_rounded, color: Colors.white70, size: 46),
                 ),
-              ),
-            ],
+                Positioned(
+                  top: 4,
+                  left: 4,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.black54,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.favorite, color: Colors.redAccent, size: 12),
+                        const SizedBox(width: 3),
+                        Text(
+                          '$likes',
+                          style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: 6,
+                  right: 6,
+                  left: 6,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: Colors.black54,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      caption,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(fontFamily: 'Dubai', color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },

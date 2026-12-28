@@ -18,7 +18,7 @@ class ChatConversationScreen extends StatefulWidget {
     this.peerUserId,
     this.isSupportChat = false,
     required this.userName,
-    this.userAvatar = 'assets/images/profile.png',
+    this.userAvatar = '',
   });
 
   @override
@@ -211,12 +211,30 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
           ),
           title: Row(
             children: [
-              CircleAvatar(
-                radius: 18,
-                backgroundColor: const Color(0xFF00875A).withOpacity(0.15),
-                backgroundImage: widget.userAvatar.startsWith('assets/')
-                    ? AssetImage(widget.userAvatar) as ImageProvider
-                    : NetworkImage(widget.userAvatar),
+              Builder(
+                builder: (_) {
+                  final av = widget.userAvatar.trim();
+                  final hasHttp = av.startsWith('http://') || av.startsWith('https://');
+                  final display = (_displayPeerName ?? widget.userName).trim();
+                  final initial = display.isNotEmpty
+                      ? String.fromCharCode(display.runes.first).toUpperCase()
+                      : 'إ';
+                  return CircleAvatar(
+                    radius: 18,
+                    backgroundColor: const Color(0xFF00875A).withOpacity(0.15),
+                    backgroundImage: hasHttp ? NetworkImage(av) : null,
+                    child: hasHttp
+                        ? null
+                        : Text(
+                            initial,
+                            style: const TextStyle(
+                              fontFamily: 'Dubai',
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF00875A),
+                            ),
+                          ),
+                  );
+                },
               ),
               const SizedBox(width: 10),
               Expanded(

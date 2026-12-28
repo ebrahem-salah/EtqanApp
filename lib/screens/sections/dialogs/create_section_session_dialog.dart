@@ -844,7 +844,7 @@ class _CreateSectionSessionDialogState extends State<CreateSectionSessionDialog>
                                 id: roomId,
                                 title: finalTitle,
                                 sheikhName: creatorName,
-                                sheikhAvatar: 'assets/images/profile.png',
+                                sheikhAvatar: '',
                                 sectionName: sectionName,
                                 subSectionName: subSectionName,
                                 viewerCount: 1,

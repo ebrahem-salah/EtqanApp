@@ -96,17 +96,25 @@ class ReelsPreloadManager {
     final urlsToRemove = _controllerCache.keys.where((url) => !keepUrls.contains(url)).toList();
 
     for (final url in urlsToRemove) {
-      _controllerCache[url]?.pause();
-      _controllerCache[url]?.dispose();
-      _controllerCache.remove(url);
+      final ctrl = _controllerCache.remove(url);
+      if (ctrl == null) continue;
+      try {
+        if (ctrl.value.isInitialized && ctrl.value.isPlaying) {
+          ctrl.pause();
+        }
+      } catch (_) {}
+      try {
+        ctrl.dispose();
+      } catch (_) {}
       debugPrint('تم تحرير كاش الفيديو البعيد لتوفير الذاكرة: $url');
     }
   }
 
   /// إيقاف تشغيل كافة الفيديوهات المحملة في الكاش لمنع استمرار الصوت بالخلفية
   void pauseAll() {
-    for (final controller in _controllerCache.values) {
+    for (final controller in _controllerCache.values.toList()) {
       try {
+        if (!controller.value.isInitialized) continue;
         controller.setVolume(0.0);
         if (controller.value.isPlaying) {
           controller.pause();
@@ -120,10 +128,13 @@ class ReelsPreloadManager {
     pauseAll();
     if (index >= 0 && index < _videoUrls.length) {
       final path = _videoUrls[index];
-      if (path.isNotEmpty && _controllerCache.containsKey(path)) {
+      final ctrl = _controllerCache[path];
+      if (path.isNotEmpty && ctrl != null) {
         try {
-          _controllerCache[path]?.setVolume(1.0);
-          _controllerCache[path]?.play();
+          if (ctrl.value.isInitialized) {
+            ctrl.setVolume(1.0);
+            ctrl.play();
+          }
         } catch (_) {}
       }
     }
@@ -131,12 +142,17 @@ class ReelsPreloadManager {
 
   /// إيقاف وتفريغ كافة الفيديوهات عند مغادرة شاشة الريلز
   void disposeAll() {
-    for (final controller in _controllerCache.values) {
+    final controllers = _controllerCache.values.toList();
+    _controllerCache.clear();
+    for (final controller in controllers) {
       try {
-        controller.pause();
+        if (controller.value.isInitialized && controller.value.isPlaying) {
+          controller.pause();
+        }
+      } catch (_) {}
+      try {
         controller.dispose();
       } catch (_) {}
     }
-    _controllerCache.clear();
   }
 }

@@ -47,6 +47,7 @@ class _SheikhsScreenState extends State<SheikhsScreen> {
           final inst = s['institution'] ?? {};
           return {
             'id': s['id'] ?? user['id'] ?? 1,
+            'user_id': user['id'] ?? s['user_id'] ?? s['id'] ?? 1,
             'name': user['name'] ?? s['name'] ?? 'فضيلة الشيخ المقرئ',
             'gender': AgeStageHelper.normalizeUserGender(s['gender'] ?? user['gender']) ?? 'male',
             'institution': inst['name'] ?? 'مقرأة مستقلة',
@@ -77,7 +78,7 @@ class _SheikhsScreenState extends State<SheikhsScreen> {
     });
 
     try {
-      await _apiClient.toggleFriend(sheikh['id']);
+      await _apiClient.toggleFriend(int.tryParse('${sheikh['user_id'] ?? sheikh['id']}') ?? sheikh['id']);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -259,8 +260,9 @@ class _SheikhsScreenState extends State<SheikhsScreen> {
                               Navigator.of(context).push(
                                 MaterialPageRoute(
                                   builder: (_) => UserProfileScreen(
-                                    userId: int.tryParse('${sheikh['id'] ?? ''}'),
+                                    userId: int.tryParse('${sheikh['user_id'] ?? sheikh['id'] ?? ''}'),
                                     userName: sheikh['name'] ?? 'فضيلة الشيخ',
+                                    userAvatar: (sheikh['avatar'] ?? '').toString(),
                                     episodesCount: sheikh['episodes'] ?? 0,
                                     videosCount: sheikh['videos'] ?? 0,
                                     friendsCount: sheikh['friends'] ?? 0,

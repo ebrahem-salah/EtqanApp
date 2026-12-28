@@ -343,7 +343,7 @@ class _DirectChatsListScreenState extends State<DirectChatsListScreen> {
                     final int peerId = int.tryParse('${t['peer_id'] ?? 0}') ?? 0;
                     final int unread = int.tryParse('${t['unread_count'] ?? 0}') ?? 0;
                     final String name = (t['peer_name'] ?? 'مستخدم').toString();
-                    final String avatar = (t['peer_avatar'] ?? 'assets/images/profile.png').toString();
+                    final String avatar = (t['peer_avatar'] ?? '').toString();
                     final String lastMsg = (t['last_message'] ?? '').toString();
                     final String lastAt = (t['last_at'] ?? '').toString();
 

@@ -4,6 +4,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/user_videos_service.dart';
 import '../../core/utils/app_feedback.dart';
+import '../../core/widgets/fullscreen_video_player_dialog.dart';
 import '../../providers/auth_provider.dart';
 import '../home/add_video_screen.dart';
 
@@ -283,8 +284,19 @@ class _MyVideosScreenState extends State<MyVideosScreen> {
             final vid = _videos[index];
             final int? vidId = vid['id'] is int ? vid['id'] as int : int.tryParse('${vid['id']}');
             final isDeleting = _deletingVideoId != null && _deletingVideoId == vidId;
+            final String videoUrl = (vid['video_url'] ?? '').toString().trim();
 
-            return Container(
+            return GestureDetector(
+              onTap: () {
+                if (videoUrl.isNotEmpty) {
+                  FullscreenVideoPlayerDialog.show(
+                    context,
+                    videoUrl: videoUrl,
+                    caption: (vid['title'] ?? '').toString(),
+                  );
+                }
+              },
+              child: Container(
               decoration: BoxDecoration(
                 color: const Color(0xFF1A221E),
                 borderRadius: BorderRadius.circular(16),
@@ -292,7 +304,7 @@ class _MyVideosScreenState extends State<MyVideosScreen> {
               child: Stack(
                 children: [
                   const Center(
-                    child: Icon(Icons.play_circle_outline, size: 48, color: Colors.white70),
+                    child: Icon(Icons.play_circle_fill_rounded, size: 50, color: Colors.white70),
                   ),
                   Positioned(
                     top: 8,
@@ -358,6 +370,7 @@ class _MyVideosScreenState extends State<MyVideosScreen> {
                   ),
                 ],
               ),
+            ),
             );
           },
             );

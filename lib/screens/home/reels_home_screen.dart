@@ -322,8 +322,9 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
     }
     _navigateTo(
       UserProfileScreen(
-        userName: reel['userName'],
-        userAvatar: reel['avatar'],
+        userId: int.tryParse('${reel['user_id'] ?? ''}'),
+        userName: (reel['userName'] ?? 'مستخدم إتقان').toString(),
+        userAvatar: (reel['avatar'] ?? '').toString(),
       ),
     );
   }
