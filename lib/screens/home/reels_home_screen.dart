@@ -157,12 +157,14 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                   ? 'https://img.youtube.com/vi/$ytId/hqdefault.jpg'
                   : null,
               'userName': user['name'] ?? 'مستخدم إتقان',
+              'rawUserType': user['type']?.toString() ?? '',
+              'rawGender': user['gender']?.toString() ?? '',
               'userRole': user['type'] == 'Sheikh'
                   ? (AgeStageHelper.normalizeUserGender(user['gender']) == 'female' ? 'قارئة ومحفّظة' : 'قارئ ومقرئ')
                   : (user['is_volunteer'] == true ? 'متطوع' : 'طالب علم'),
               'isVolunteer': user['is_volunteer'] == true,
               'timeAgo': 'جديد',
-              'avatar': user['avatar_url'] ?? 'assets/images/profile.png',
+              'avatar': user['avatar_url'] ?? '',
               'caption': item['description'] ?? 'تلاوة قرآنية مباركة',
               'likes': item['likes_count'] ?? 0,
               'comments': item['comments_count'] ?? 0,
@@ -199,22 +201,51 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
     }
   }
 
-  void _nextReel() {
-    if (_currentIndex < _reels.length - 1) {
-      _pageController.nextPage(
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOut,
-      );
+  String _localizedRole(Map<String, dynamic> reel, LanguageProvider lang) {
+    final rawType = (reel['rawUserType'] ?? '').toString();
+    if (rawType == 'Sheikh') {
+      final isFem = AgeStageHelper.normalizeUserGender(reel['rawGender']) == 'female';
+      return isFem
+          ? lang.tr('قارئة ومحفّظة', 'Female Reciter')
+          : lang.tr('قارئ ومقرئ', 'Sheikh & Reciter');
     }
+    if (reel['isVolunteer'] == true) {
+      return lang.tr('متطوع', 'Volunteer');
+    }
+    return lang.tr('طالب علم', 'Student');
   }
 
-  void _prevReel() {
-    if (_currentIndex > 0) {
-      _pageController.previousPage(
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOut,
-      );
-    }
+  Widget _buildAvatarWidget(dynamic avatarRaw, String userName, {double radius = 22}) {
+    final url = (avatarRaw ?? '').toString().trim();
+    final hasValidHttp = url.startsWith('http://') || url.startsWith('https://');
+    final initial = userName.trim().isNotEmpty
+        ? String.fromCharCode(userName.trim().runes.first).toUpperCase()
+        : 'إ';
+    Widget fallback() => CircleAvatar(
+          radius: radius,
+          backgroundColor: const Color(0xFF00875A),
+          child: Text(
+            initial,
+            style: TextStyle(
+              color: Colors.white,
+              fontFamily: 'Dubai',
+              fontWeight: FontWeight.bold,
+              fontSize: radius * 0.82,
+            ),
+          ),
+        );
+    if (!hasValidHttp) return fallback();
+    return ClipOval(
+      child: SizedBox(
+        width: radius * 2,
+        height: radius * 2,
+        child: Image.network(
+          url,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => fallback(),
+        ),
+      ),
+    );
   }
 
   Future<void> _confirmAndDeleteReel(Map<String, dynamic> reel) async {
@@ -299,6 +330,8 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
 
   @override
   Widget build(BuildContext context) {
+    final lang = Provider.of<LanguageProvider>(context);
+    final bool isAr = lang.isArabic;
     final userRole = Provider.of<AuthProvider>(context).currentUser?.role ?? UserRole.student;
     final canUploadVideo = userRole == UserRole.sheikh ||
         userRole == UserRole.supervisor ||
@@ -320,50 +353,48 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
         body: SafeArea(
           child: Stack(
             children: [
-              // Top Bar with Bell, Search, Add Video
+              // Top Bar with Bell, Live, Add Video
               Positioned(
                 top: 12,
                 left: 16,
                 right: 16,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        _buildHeaderCircleBtn(
-                          icon: Icons.notifications_none_rounded,
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute(builder: (_) => const NotificationsScreen()),
-                          ),
+                child: Directionality(
+                  textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        lang.tr('إتقان', 'Etqan'),
+                        style: const TextStyle(
+                          fontFamily: 'Dubai',
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
                         ),
-                        const SizedBox(width: 8),
-                        _buildHeaderCircleBtn(
-                          icon: Icons.search_rounded,
-                          onTap: () => _showSearchScreen(context),
-                        ),
-                        const SizedBox(width: 8),
-                        _buildLiveBroadcastsHeaderBtn(),
-                        if (canUploadVideo) ...[
+                      ),
+                      Row(
+                        children: [
+                          if (canUploadVideo) ...[
+                            _buildHeaderCircleBtn(
+                              icon: Icons.video_call_rounded,
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(builder: (_) => const AddVideoScreen()),
+                              ).then((_) => _loadLiveVideos()),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          _buildLiveBroadcastsHeaderBtn(lang),
                           const SizedBox(width: 8),
                           _buildHeaderCircleBtn(
-                            icon: Icons.video_call_rounded,
+                            icon: Icons.notifications_none_rounded,
                             onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => const AddVideoScreen()),
-                            ).then((_) => _loadLiveVideos()),
+                              MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+                            ),
                           ),
                         ],
-                      ],
-                    ),
-                    Text(
-                      Provider.of<LanguageProvider>(context).tr('إتقان', 'Etqan'),
-                      style: const TextStyle(
-                        fontFamily: 'Dubai',
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
 
@@ -438,9 +469,9 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                                 ).then((_) => _loadLiveVideos());
                               },
                               icon: const Icon(Icons.add, color: Colors.white, size: 18),
-                              label: const Text(
-                                'إضافة فيديو جديد',
-                                style: TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.white),
+                              label: Text(
+                                lang.tr('إضافة فيديو جديد', 'Add New Video'),
+                                style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold, color: Colors.white),
                               ),
                             ),
                         ],
@@ -526,11 +557,12 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                       ),
                     ),
 
-                  // 2. Left Floating Action Controls (Heart, Comment, Fullscreen, Native Share)
+                  // 2. Floating Action Controls (Language-aware side: Left in AR, Right in EN)
                   if (_isOverlayVisible)
                     Positioned(
                       bottom: 75,
-                      left: 16,
+                      left: isAr ? 16 : null,
+                      right: isAr ? null : 16,
                       child: Column(
                         children: [
                           // Like / Heart
@@ -553,14 +585,14 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                                 }
                               } catch (e) {
                                 if (mounted) {
-                                  AppFeedback.showError(context, 'الإعجاب بالفيديو', e);
+                                  AppFeedback.showError(context, lang.tr('الإعجاب بالفيديو', 'Like video'), e);
                                 }
                               }
                             },
                           ),
                           const SizedBox(height: 16),
 
-                          // Comment (Matching Image 1)
+                          // Comment
                           _buildActionIcon(
                             icon: Icons.chat_bubble_outline_rounded,
                             color: Colors.white,
@@ -569,7 +601,7 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                           ),
                           const SizedBox(height: 16),
 
-                          // Expand / Fullscreen من الصورة 3
+                          // Expand / Fullscreen
                           _buildActionIcon(
                             icon: Icons.crop_free_rounded,
                             color: Colors.white,
@@ -580,7 +612,7 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                           ),
                           const SizedBox(height: 16),
 
-                          // Share (Native Share Sheet - Matching Image 2)
+                          // Share
                           _buildActionIcon(
                             icon: Icons.near_me_outlined,
                             color: Colors.white,
@@ -592,7 +624,7 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                               final textToShare = '${reel['caption']}\n$shareUrl';
                               ShareService.shareText(
                                 text: textToShare,
-                                title: 'Share text',
+                                title: lang.tr('مشاركة مقطع إتقان', 'Share Etqan Clip'),
                               );
                             },
                           ),
@@ -606,7 +638,7 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                             _buildActionIcon(
                               icon: Icons.delete_outline_rounded,
                               color: Colors.redAccent,
-                              label: 'حذف',
+                              label: lang.tr('حذف', 'Delete'),
                               onTap: () => _confirmAndDeleteReel(reel),
                             ),
                           ] else if (reel['isLive'] != true && reel['isLiveTv'] != true) ...[
@@ -614,7 +646,7 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                             _buildActionIcon(
                               icon: Icons.flag_outlined,
                               color: Colors.white,
-                              label: 'إبلاغ',
+                              label: lang.tr('إبلاغ', 'Report'),
                               onTap: () {
                                 final ownerId = int.tryParse('${reel['user_id'] ?? ''}');
                                 ModerationService.instance.showReportOrBlockSheet(
@@ -640,154 +672,115 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                       ),
                     ),
 
-                  // 3. Flip Controls (Up / Down Arrow Buttons)
-                  if (_isOverlayVisible)
-                    Positioned(
-                      bottom: 120,
-                      right: 16,
-                      child: Column(
-                        children: [
-                          if (_currentIndex > 0)
-                            GestureDetector(
-                              onTap: _prevReel,
-                              child: Container(
-                                width: 34,
-                                height: 34,
-                                margin: const EdgeInsets.only(bottom: 8),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withOpacity(0.4),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(color: Colors.white30),
-                                ),
-                                child: const Icon(Icons.keyboard_arrow_up_rounded, color: Colors.white, size: 22),
-                              ),
-                            ),
-                          if (_currentIndex < _reels.length - 1)
-                            GestureDetector(
-                              onTap: _nextReel,
-                              child: Container(
-                                width: 34,
-                                height: 34,
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withOpacity(0.4),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(color: Colors.white30),
-                                ),
-                                child: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white, size: 22),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-
-                  // 4. Bottom Sheikh Info (Tapping opens Profile Screen - Matching Images 4 & 5)
+                  // 3. Bottom Author Info (Language-aware side & textDirection)
                   if (_isOverlayVisible)
                     Positioned(
                       bottom: 24,
-                      right: 16,
-                      left: 75,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          GestureDetector(
-                            onTap: () => _openUserProfile(reel),
-                            child: Row(
-                              children: [
-                                // Sheikh Avatar
-                                CircleAvatar(
-                                  radius: 22,
-                                  backgroundColor: Colors.white24,
-                                  backgroundImage: reel['avatar'].toString().startsWith('assets/')
-                                      ? AssetImage(reel['avatar']) as ImageProvider
-                                      : NetworkImage(reel['avatar']),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Flexible(
-                                            child: Text(
-                                              reel['userName'] ?? '',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.bold,
-                                                fontFamily: 'Dubai',
-                                                shadows: [
-                                                  Shadow(color: Colors.black, blurRadius: 4),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          if (reel['isVolunteer'] == true)
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                              decoration: BoxDecoration(
-                                                color: const Color(0xFF00875A),
-                                                borderRadius: BorderRadius.circular(6),
-                                              ),
-                                              child: const Text(
-                                                'متطوع',
-                                                style: TextStyle(
+                      right: isAr ? 16 : 75,
+                      left: isAr ? 75 : 16,
+                      child: Directionality(
+                        textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            GestureDetector(
+                              onTap: () => _openUserProfile(reel),
+                              child: Row(
+                                children: [
+                                  _buildAvatarWidget(
+                                    reel['avatar'],
+                                    (reel['userName'] ?? '').toString(),
+                                    radius: 22,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                reel['userName'] ?? '',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
                                                   color: Colors.white,
-                                                  fontSize: 10,
+                                                  fontSize: 15,
                                                   fontWeight: FontWeight.bold,
+                                                  fontFamily: 'Dubai',
+                                                  shadows: [
+                                                    Shadow(color: Colors.black, blurRadius: 4),
+                                                  ],
                                                 ),
                                               ),
                                             ),
-                                          const SizedBox(width: 6),
-                                          Flexible(
-                                            child: Text(
-                                              reel['userRole'] ?? '',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: Colors.white.withOpacity(0.85),
-                                                fontSize: 11,
-                                                fontFamily: 'Dubai',
-                                                shadows: const [
-                                                  Shadow(color: Colors.black, blurRadius: 3),
-                                                ],
+                                            const SizedBox(width: 6),
+                                            if (reel['isVolunteer'] == true) ...[
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                                decoration: BoxDecoration(
+                                                  color: const Color(0xFF00875A),
+                                                  borderRadius: BorderRadius.circular(6),
+                                                ),
+                                                child: Text(
+                                                  lang.tr('متطوع', 'Volunteer'),
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 6),
+                                            ],
+                                            Flexible(
+                                              child: Text(
+                                                _localizedRole(reel, lang),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  color: Colors.white.withOpacity(0.85),
+                                                  fontSize: 11,
+                                                  fontFamily: 'Dubai',
+                                                  shadows: const [
+                                                    Shadow(color: Colors.black, blurRadius: 3),
+                                                  ],
+                                                ),
                                               ),
                                             ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        reel['timeAgo'],
-                                        style: TextStyle(
-                                          color: Colors.white.withOpacity(0.7),
-                                          fontSize: 10,
+                                          ],
                                         ),
-                                      ),
-                                    ],
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          lang.tr('جديد', 'New'),
+                                          style: TextStyle(
+                                            color: Colors.white.withOpacity(0.7),
+                                            fontSize: 10,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 10),
-                          // Caption Text
-                          Text(
-                            reel['caption'],
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              fontFamily: 'Dubai',
-                              shadows: [
-                                Shadow(color: Colors.black87, blurRadius: 5),
-                              ],
+                            const SizedBox(height: 10),
+                            // Caption Text
+                            Text(
+                              reel['caption'] ?? '',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                fontFamily: 'Dubai',
+                                shadows: [
+                                  Shadow(color: Colors.black87, blurRadius: 5),
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                 ],
@@ -795,93 +788,50 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
             },
           ),
 
-          // 5. Top Header Bar (Clean Layout Matching Image 6)
+          // 4. Top Header Bar (Clean responsive layout, no Search overflow, AR/EN aware)
           if (_isOverlayVisible)
             SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    // Left: Header Action Buttons (Bell, Search, Add Video, Live Broadcasts)
-                    Row(
-                      children: [
-                        // 1. Notification Bell
-                        _buildHeaderCircleBtn(
-                          icon: Icons.notifications_none_rounded,
-                          onTap: () {
-                            _navigateTo(const NotificationsScreen());
-                          },
-                        ),
-                        const SizedBox(width: 8),
-                        // 2. Search
-                        _buildHeaderCircleBtn(
-                          icon: Icons.search_rounded,
-                          onTap: () {
-                            _showSearchScreen(context);
-                          },
-                        ),
-                        const SizedBox(width: 8),
-                        // 2B. Live Broadcasts (قناتي السعودية + الحلقات المباشرة)
-                        _buildLiveBroadcastsHeaderBtn(),
-                        if (canUploadVideo) ...[
-                          const SizedBox(width: 10),
-                          // 3. Add Video (Black circle with white border and green + matching Image 6)
-                          GestureDetector(
-                            onTap: () {
-                              _navigateTo(const AddVideoScreen());
-                            },
-                            child: Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Colors.black.withOpacity(0.75),
-                                border: Border.all(color: Colors.white, width: 1.5),
-                              ),
-                              child: Center(
-                                child: Container(
-                                  width: 26,
-                                  height: 26,
-                                  decoration: const BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: Color(0xFF00875A),
-                                  ),
-                                  child: const Icon(Icons.add, color: Colors.white, size: 18),
-                                ),
-                              ),
+              child: Directionality(
+                textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      // Competitions Badge (Fits cleanly inside screen bounds)
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const CompetitionsScreen()),
+                          );
+                        },
+                        child: Container(
+                          height: 38,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFFD4A037), Color(0xFFB88628)],
                             ),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: const Color(0xFFFFE082), width: 1.2),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.28),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
                           ),
-                        ],
-                      ],
-                    ),
-
-                    // Right: Competition Badge Image + Label
-                    GestureDetector(
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const CompetitionsScreen()),
-                        );
-                      },
-                      child: SizedBox(
-                        height: 44,
-                        width: 132,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            Image.asset(
-                              'assets/images/competition_badge_1.png',
-                              height: 44,
-                              width: 132,
-                              fit: BoxFit.contain,
-                            ),
-                            const Positioned(
-                              left: 16,
-                              child: Text(
-                                'المسابقات',
-                                style: TextStyle(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.emoji_events_rounded, color: Colors.white, size: 17),
+                              const SizedBox(width: 5),
+                              Text(
+                                lang.tr('المسابقات', 'Competitions'),
+                                style: const TextStyle(
                                   color: Colors.white,
-                                  fontSize: 13,
+                                  fontSize: 12.5,
                                   fontWeight: FontWeight.bold,
                                   fontFamily: 'Dubai',
                                   shadows: [
@@ -889,12 +839,55 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                                   ],
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+
+                      // Action Buttons (Add Video, Live Broadcasts, Notification Bell)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (canUploadVideo) ...[
+                            GestureDetector(
+                              onTap: () {
+                                _navigateTo(const AddVideoScreen());
+                              },
+                              child: Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Colors.black.withOpacity(0.75),
+                                  border: Border.all(color: Colors.white, width: 1.4),
+                                ),
+                                child: Center(
+                                  child: Container(
+                                    width: 24,
+                                    height: 24,
+                                    decoration: const BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: Color(0xFF00875A),
+                                    ),
+                                    child: const Icon(Icons.add, color: Colors.white, size: 17),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          _buildLiveBroadcastsHeaderBtn(lang),
+                          const SizedBox(width: 8),
+                          _buildHeaderCircleBtn(
+                            icon: Icons.notifications_none_rounded,
+                            onTap: () {
+                              _navigateTo(const NotificationsScreen());
+                            },
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -947,12 +940,10 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
                         ),
                       ],
                     ),
-                    child: CircleAvatar(
+                    child: _buildAvatarWidget(
+                      reel['avatar'],
+                      (reel['userName'] ?? '').toString(),
                       radius: 54,
-                      backgroundColor: Colors.white24,
-                      backgroundImage: reel['avatar'].toString().startsWith('assets/')
-                          ? AssetImage(reel['avatar']) as ImageProvider
-                          : NetworkImage(reel['avatar']),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -1195,7 +1186,7 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
     );
   }
 
-  Widget _buildLiveBroadcastsHeaderBtn() {
+  Widget _buildLiveBroadcastsHeaderBtn(LanguageProvider lang) {
     return GestureDetector(
       onTap: () {
         _navigateTo(const LiveBroadcastsScreen());
@@ -1215,8 +1206,8 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
             const SizedBox(width: 4),
             Text(
               _liveBroadcastsCount > 0
-                  ? 'بث مباشر ($_liveBroadcastsCount)'
-                  : 'بث مباشر',
+                  ? '${lang.tr('بث مباشر', 'Live')} ($_liveBroadcastsCount)'
+                  : lang.tr('بث مباشر', 'Live'),
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 11.5,
@@ -1281,440 +1272,509 @@ class _ReelsHomeScreenState extends State<ReelsHomeScreen> with WidgetsBindingOb
     );
   }
 
-  // Comments Bottom Sheet matching Image 4 exactly with Safe Area & Clean Modern Design
+  // Real Per-Reel Comments Bottom Sheet (Server-synced + Profanity Filter + Admin/Owner Delete)
   void _showCommentsSheet(BuildContext context, Map<String, dynamic> reel) {
     final commentController = TextEditingController();
-    final List<Map<String, dynamic>> comments = [
-      {
-        'id': 1,
-        'name': 'Fahd saad',
-        'time': 'منذ شهر',
-        'text': 'السلام عليكم',
-        'avatar': 'assets/images/profile.png',
-        'likes': 1,
-        'isLiked': false,
-      },
-      {
-        'id': 2,
-        'name': 'عبد الرحمن القحطاني',
-        'time': 'منذ ساعتين',
-        'text': 'ما شاء الله تبارك الله، تلاوة ندية خاشعة تشرح الصدور، نفع الله بكم.',
-        'avatar': 'assets/images/profile.png',
-        'likes': 8,
-        'isLiked': true,
-      },
-      {
-        'id': 3,
-        'name': 'أحمد إبراهيم',
-        'time': 'منذ يوم',
-        'text': 'جزاكم الله خيراً يا شيخنا الفاضل وزادكم الله توفيقاً وإتقاناً.',
-        'avatar': 'assets/images/profile.png',
-        'likes': 3,
-        'isLiked': false,
-      },
-    ];
+    final lang = Provider.of<LanguageProvider>(context, listen: false);
+    final bool isAr = lang.isArabic;
+    final currentUser = Provider.of<AuthProvider>(context, listen: false).currentUser;
+    final bool isAdmin = currentUser?.role == UserRole.admin;
+    final int? videoId = reel['id'] is int ? reel['id'] as int : int.tryParse('${reel['id']}');
+
+    List<Map<String, dynamic>> comments = [];
+    bool isLoadingComments = true;
+    bool isPosting = false;
+    bool didStartLoad = false;
+
+    Map<String, dynamic> normalizeComment(dynamic raw) {
+      final map = raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+      final user = map['user'] is Map ? Map<String, dynamic>.from(map['user'] as Map) : <String, dynamic>{};
+      return {
+        'id': int.tryParse('${map['id'] ?? ''}'),
+        'user_id': int.tryParse('${map['user_id'] ?? user['id'] ?? ''}'),
+        'name': (user['name'] ?? map['user_name'] ?? map['name'] ?? lang.tr('مستخدم إتقان', 'Etqan User')).toString(),
+        'time': (map['created_at_human'] ?? map['time'] ?? lang.tr('الآن', 'Now')).toString(),
+        'text': (map['text'] ?? map['comment'] ?? '').toString(),
+        'avatar': (user['avatar_url'] ?? map['avatar_url'] ?? '').toString(),
+        'likes': int.tryParse('${map['likes_count'] ?? map['likes'] ?? 0}') ?? 0,
+        'isLiked': map['is_liked'] == true,
+      };
+    }
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
-        builder: (context, setModalState) => Container(
-          height: MediaQuery.of(context).size.height * 0.75,
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: Column(
-            children: [
-              // 1. Sleek circular close button centered at top (Matching Image 4)
-              const SizedBox(height: 12),
-              Center(
-                child: GestureDetector(
-                  onTap: () => Navigator.pop(ctx),
-                  child: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFF0F2F5),
-                      shape: BoxShape.circle,
+        builder: (sheetCtx, setModalState) {
+          if (!didStartLoad) {
+            didStartLoad = true;
+            if (videoId == null) {
+              isLoadingComments = false;
+            } else {
+              _apiClient.getVideoComments(videoId).then((res) {
+                if (!sheetCtx.mounted) return;
+                final dynamic rawList = res.data is Map
+                    ? (res.data['data'] ?? res.data['comments'] ?? [])
+                    : (res.data is List ? res.data : []);
+                final List parsed = rawList is List ? rawList : [];
+                setModalState(() {
+                  comments = parsed.map(normalizeComment).toList();
+                  isLoadingComments = false;
+                  reel['comments'] = comments.length;
+                });
+                if (mounted) setState(() {});
+              }).catchError((e) {
+                if (!sheetCtx.mounted) return;
+                setModalState(() => isLoadingComments = false);
+                AppFeedback.showError(sheetCtx, lang.tr('تحميل التعليقات', 'Load comments'), e);
+              });
+            }
+          }
+
+          Future<void> submitComment() async {
+            final text = commentController.text.trim();
+            if (text.isEmpty || isPosting || videoId == null) return;
+
+            final allowed = await ModerationService.instance.allowOutgoingChatOrAlertAdmin(
+              sheetCtx,
+              text: text,
+              contentType: 'video_comment',
+              contentId: '$videoId',
+              contextLabel: lang.tr('تعليق على مقطع ريلز', 'Reel comment'),
+            );
+            if (!allowed) {
+              commentController.clear();
+              return;
+            }
+
+            setModalState(() => isPosting = true);
+            try {
+              final res = await _apiClient.postVideoComment(videoId, text);
+              if (!sheetCtx.mounted) return;
+              final dynamic dataObj = res.data is Map ? (res.data['data'] ?? res.data) : null;
+              final Map<String, dynamic> created = dataObj is Map
+                  ? normalizeComment(dataObj)
+                  : {
+                      'id': null,
+                      'user_id': currentUser?.id,
+                      'name': currentUser?.name ?? lang.tr('أنت', 'You'),
+                      'time': lang.tr('الآن', 'Now'),
+                      'text': text,
+                      'avatar': currentUser?.avatar ?? '',
+                      'likes': 0,
+                      'isLiked': false,
+                    };
+              setModalState(() {
+                comments.insert(0, created);
+                reel['comments'] = comments.length;
+                isPosting = false;
+              });
+              if (mounted) setState(() {});
+              commentController.clear();
+            } catch (e) {
+              if (sheetCtx.mounted) {
+                setModalState(() => isPosting = false);
+                AppFeedback.showError(sheetCtx, lang.tr('إرسال التعليق', 'Post comment'), e);
+              }
+            }
+          }
+
+          Future<void> deleteComment(Map<String, dynamic> c) async {
+            final int? cId = c['id'] as int?;
+            if (videoId == null || cId == null) return;
+            final confirm = await showDialog<bool>(
+              context: sheetCtx,
+              builder: (dCtx) => Directionality(
+                textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+                child: AlertDialog(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  title: Text(
+                    lang.tr('حذف التعليق', 'Delete Comment'),
+                    style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold),
+                  ),
+                  content: Text(
+                    lang.tr('هل تريد حذف هذا التعليق نهائياً؟', 'Permanently delete this comment?'),
+                    style: const TextStyle(fontFamily: 'Dubai'),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dCtx, false),
+                      child: Text(lang.tr('إلغاء', 'Cancel'), style: const TextStyle(fontFamily: 'Dubai', color: Colors.grey)),
                     ),
-                    child: const Icon(Icons.close_rounded, color: Color(0xFF65676B), size: 20),
-                  ),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+                      onPressed: () => Navigator.pop(dCtx, true),
+                      child: Text(lang.tr('حذف', 'Delete'), style: const TextStyle(fontFamily: 'Dubai', fontWeight: FontWeight.bold)),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 10),
+            );
+            if (confirm != true || !sheetCtx.mounted) return;
+            try {
+              await _apiClient.deleteVideoComment(videoId, cId);
+              if (!sheetCtx.mounted) return;
+              setModalState(() {
+                comments.removeWhere((item) => item['id'] == cId);
+                reel['comments'] = comments.length;
+              });
+              if (mounted) setState(() {});
+              AppFeedback.showSuccess(sheetCtx, lang.tr('تم حذف التعليق بنجاح', 'Comment deleted'));
+            } catch (e) {
+              if (sheetCtx.mounted) {
+                AppFeedback.showError(sheetCtx, lang.tr('حذف التعليق', 'Delete comment'), e);
+              }
+            }
+          }
 
-              // 2. Centered Title (التعليقات)
-              const Center(
-                child: Text(
-                  'التعليقات',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    fontFamily: 'Dubai',
-                    color: Color(0xFF1E2822),
-                  ),
-                ),
+          return Directionality(
+            textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+            child: Container(
+              height: MediaQuery.of(sheetCtx).size.height * 0.75,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
               ),
-              const SizedBox(height: 12),
-              const Divider(height: 1, thickness: 0.8, color: Color(0xFFEEEEEE)),
+              child: Column(
+                children: [
+                  const SizedBox(height: 12),
+                  Center(
+                    child: GestureDetector(
+                      onTap: () => Navigator.pop(ctx),
+                      child: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFF0F2F5),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.close_rounded, color: Color(0xFF65676B), size: 20),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Center(
+                    child: Text(
+                      '${lang.tr('التعليقات', 'Comments')} (${comments.length})',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        fontFamily: 'Dubai',
+                        color: Color(0xFF1E2822),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Divider(height: 1, thickness: 0.8, color: Color(0xFFEEEEEE)),
 
-              // 3. Comments List (Flat clean layout without double border or nested boxes - Matching Image 4)
-              Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  itemCount: comments.length,
-                  itemBuilder: (context, i) {
-                    final c = comments[i];
-                    return Directionality(
-                      textDirection: TextDirection.rtl,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 10.0),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // User Avatar on Right
-                            CircleAvatar(
-                              radius: 22,
-                              backgroundColor: const Color(0xFFE8F5E9),
-                              backgroundImage: c['avatar'].toString().startsWith('assets/')
-                                  ? AssetImage(c['avatar']) as ImageProvider
-                                  : NetworkImage(c['avatar']),
-                            ),
-                            const SizedBox(width: 12),
-
-                            // User Info and Comment text (Clean with NO grey box around it)
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    c['name'],
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
-                                      fontFamily: 'Dubai',
-                                      color: Color(0xFF1E2822),
-                                    ),
-                                  ),
-                                  Text(
-                                    c['time'],
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontFamily: 'Dubai',
-                                      color: Colors.grey.shade500,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    c['text'],
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      fontFamily: 'Dubai',
-                                      color: Color(0xFF2D3748),
-                                      height: 1.35,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-
-                            // Heart & Likes on far Left
-                            Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                GestureDetector(
-                                  onTap: () {
-                                    setModalState(() {
-                                      c['isLiked'] = !c['isLiked'];
-                                      if (c['isLiked']) {
-                                        c['likes'] += 1;
-                                      } else {
-                                        c['likes'] -= 1;
-                                      }
-                                    });
-                                  },
-                                  child: Icon(
-                                    c['isLiked'] ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                                    color: c['isLiked'] ? Colors.redAccent : Colors.grey.shade400,
-                                    size: 20,
+                  // Real Server Comments List
+                  Expanded(
+                    child: isLoadingComments
+                        ? const Center(
+                            child: CircularProgressIndicator(color: Color(0xFF00875A)),
+                          )
+                        : comments.isEmpty
+                            ? Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24.0),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.chat_bubble_outline_rounded, size: 44, color: Colors.grey.shade300),
+                                      const SizedBox(height: 10),
+                                      Text(
+                                        lang.tr('لا توجد تعليقات بعد على هذا المقطع', 'No comments on this clip yet'),
+                                        style: TextStyle(
+                                          fontFamily: 'Dubai',
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.grey.shade600,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        lang.tr('كن أول من يكتب تعليقاً طيباً', 'Be the first to share a kind comment'),
+                                        style: TextStyle(
+                                          fontFamily: 'Dubai',
+                                          fontSize: 12,
+                                          color: Colors.grey.shade400,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${c['likes']}',
-                                  style: TextStyle(
-                                    color: Colors.grey.shade600,
-                                    fontSize: 11,
+                              )
+                            : ListView.builder(
+                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                itemCount: comments.length,
+                                itemBuilder: (context, i) {
+                                  final c = comments[i];
+                                  final int? cUid = c['user_id'] as int?;
+                                  final int? cId = c['id'] as int?;
+                                  final bool canDelete = cId != null &&
+                                      (isAdmin || (currentUser?.id != null && cUid == currentUser?.id));
+                                  return Padding(
+                                    padding: const EdgeInsets.symmetric(vertical: 10.0),
+                                    child: Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        _buildAvatarWidget(c['avatar'], (c['name'] ?? '').toString(), radius: 20),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  Flexible(
+                                                    child: Text(
+                                                      c['name'] ?? '',
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: const TextStyle(
+                                                        fontWeight: FontWeight.bold,
+                                                        fontSize: 14,
+                                                        fontFamily: 'Dubai',
+                                                        color: Color(0xFF1E2822),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  Text(
+                                                    c['time'] ?? '',
+                                                    style: TextStyle(
+                                                      fontSize: 11,
+                                                      fontFamily: 'Dubai',
+                                                      color: Colors.grey.shade500,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                c['text'] ?? '',
+                                                style: const TextStyle(
+                                                  fontSize: 14,
+                                                  fontFamily: 'Dubai',
+                                                  color: Color(0xFF2D3748),
+                                                  height: 1.35,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            if (canDelete) ...[
+                                              IconButton(
+                                                tooltip: lang.tr('حذف التعليق', 'Delete comment'),
+                                                padding: EdgeInsets.zero,
+                                                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                                                icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 19),
+                                                onPressed: () => deleteComment(c),
+                                              ),
+                                              const SizedBox(width: 4),
+                                            ],
+                                            Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                GestureDetector(
+                                                  onTap: () {
+                                                    setModalState(() {
+                                                      c['isLiked'] = !(c['isLiked'] == true);
+                                                      c['likes'] = (c['likes'] as int? ?? 0) + (c['isLiked'] ? 1 : -1);
+                                                      if ((c['likes'] as int) < 0) c['likes'] = 0;
+                                                    });
+                                                    if (videoId != null && cId != null) {
+                                                      _apiClient.toggleCommentLike(videoId, cId).then((_) {}, onError: (_) {});
+                                                    }
+                                                  },
+                                                  child: Icon(
+                                                    c['isLiked'] == true ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                                                    color: c['isLiked'] == true ? Colors.redAccent : Colors.grey.shade400,
+                                                    size: 20,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  '${c['likes'] ?? 0}',
+                                                  style: TextStyle(
+                                                    color: Colors.grey.shade600,
+                                                    fontSize: 11,
+                                                    fontFamily: 'Dubai',
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+                  ),
+
+                  // Bottom Input Bar
+                  Container(
+                    padding: EdgeInsets.only(
+                      bottom: MediaQuery.of(sheetCtx).viewInsets.bottom +
+                          MediaQuery.of(sheetCtx).padding.bottom +
+                          12,
+                      top: 10,
+                      left: 16,
+                      right: 16,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      border: Border(top: BorderSide(color: Colors.grey.shade200, width: 0.8)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            height: 46,
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(color: Colors.grey.shade400, width: 1.0),
+                            ),
+                            child: Center(
+                              child: TextField(
+                                controller: commentController,
+                                style: const TextStyle(fontFamily: 'Dubai', fontSize: 14),
+                                decoration: InputDecoration(
+                                  hintText: lang.tr('اكتب تعليقاً طيباً...', 'Write a comment...'),
+                                  hintStyle: const TextStyle(
+                                    color: Colors.grey,
+                                    fontSize: 13,
                                     fontFamily: 'Dubai',
                                   ),
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  isDense: true,
+                                  contentPadding: EdgeInsets.zero,
                                 ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-
-              // 4. Bottom Input Bar with Phone Navigation Inset Safe Guard (Matching Image 4)
-              Container(
-                padding: EdgeInsets.only(
-                  bottom: MediaQuery.of(context).viewInsets.bottom +
-                      MediaQuery.of(context).padding.bottom +
-                      12,
-                  top: 10,
-                  left: 16,
-                  right: 16,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  border: Border(top: BorderSide(color: Colors.grey.shade200, width: 0.8)),
-                ),
-                child: Directionality(
-                  textDirection: TextDirection.rtl,
-                  child: Row(
-                    children: [
-                      // Single Pill Input without double border or nested box
-                      Expanded(
-                        child: Container(
-                          height: 46,
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(color: Colors.grey.shade400, width: 1.0),
-                          ),
-                          child: Center(
-                            child: TextField(
-                              controller: commentController,
-                              style: const TextStyle(fontFamily: 'Dubai', fontSize: 14),
-                              decoration: const InputDecoration(
-                                hintText: 'اكتب تعليق',
-                                hintStyle: TextStyle(
-                                  color: Colors.grey,
-                                  fontSize: 13,
-                                  fontFamily: 'Dubai',
-                                ),
-                                border: InputBorder.none,
-                                enabledBorder: InputBorder.none,
-                                focusedBorder: InputBorder.none,
-                                isDense: true,
-                                contentPadding: EdgeInsets.zero,
+                                onSubmitted: (_) => submitComment(),
                               ),
-                              onSubmitted: (text) {
-                                final trimmed = text.trim();
-                                if (trimmed.isNotEmpty) {
-                                  setModalState(() {
-                                    comments.add({
-                                      'id': comments.length + 1,
-                                      'name': 'أنت',
-                                      'time': 'الآن',
-                                      'text': trimmed,
-                                      'avatar': 'assets/images/profile.png',
-                                      'likes': 0,
-                                      'isLiked': false,
-                                    });
-                                    reel['comments'] = (reel['comments'] ?? 0) + 1;
-                                  });
-                                  setState(() {});
-                                  _apiClient.postVideoComment(reel['id'], trimmed);
-                                  commentController.clear();
-                                }
-                              },
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-
-                      // Solid Circular Green Send Button (Left in RTL - Matching Image 4)
-                      GestureDetector(
-                        onTap: () {
-                          final text = commentController.text.trim();
-                          if (text.isNotEmpty) {
-                            setModalState(() {
-                              comments.add({
-                                'id': comments.length + 1,
-                                'name': 'أنت',
-                                'time': 'الآن',
-                                'text': text,
-                                'avatar': 'assets/images/profile.png',
-                                'likes': 0,
-                                'isLiked': false,
-                              });
-                              reel['comments'] = (reel['comments'] ?? 0) + 1;
-                            });
-                            setState(() {});
-                            _apiClient.postVideoComment(reel['id'], text);
-                            commentController.clear();
-                          }
-                        },
-                        child: Container(
-                          width: 44,
-                          height: 44,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF00875A),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Center(
-                            child: Icon(Icons.send_rounded, color: Colors.white, size: 20),
+                        const SizedBox(width: 12),
+                        GestureDetector(
+                          onTap: isPosting ? null : submitComment,
+                          child: Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: isPosting ? Colors.grey : const Color(0xFF00875A),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Center(
+                              child: isPosting
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.send_rounded, color: Colors.white, size: 20),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     ).then((_) {
+      commentController.dispose();
       if (mounted && widget.isActive) {
         ReelsPreloadManager.instance.resumeIndex(_currentIndex);
       }
     });
   }
 
-  // مشغل ملء الشاشة الأفقي المطابق للصورة 3 (Screenshot 3)
+  // Real Fullscreen Video Player (YouTube + MP4 Reels with real scrubbing & playback)
   void _showFullscreenPlayer(BuildContext context, Map<String, dynamic> reel) {
     ReelsPreloadManager.instance.pauseAll();
     final String ytId = reel['youtubeId']?.toString() ?? '';
     final bool isYt = reel['isYouTube'] == true && ytId.isNotEmpty;
-    YoutubePlayerController? fsYtCtrl = isYt
-        ? YoutubePlayerController(
-            initialVideoId: ytId,
-            flags: YoutubePlayerFlags(
-              autoPlay: true,
-              mute: false,
-              isLive: reel['isLiveTv'] == true,
-              loop: reel['isLiveTv'] != true,
-            ),
-          )
-        : null;
+    final String videoUrl = (reel['video_path'] ?? '').toString().trim();
+
+    if (isYt) {
+      final fsYtCtrl = YoutubePlayerController(
+        initialVideoId: ytId,
+        flags: YoutubePlayerFlags(
+          autoPlay: true,
+          mute: false,
+          isLive: reel['isLiveTv'] == true,
+          loop: reel['isLiveTv'] != true,
+        ),
+      );
+      showDialog(
+        context: context,
+        useSafeArea: false,
+        builder: (ctx) => Scaffold(
+          backgroundColor: Colors.black,
+          body: Stack(
+            children: [
+              Center(
+                child: YoutubePlayer(
+                  controller: fsYtCtrl,
+                  showVideoProgressIndicator: reel['isLiveTv'] != true,
+                  progressIndicatorColor: const Color(0xFF00875A),
+                ),
+              ),
+              Positioned(
+                top: 40,
+                left: 20,
+                child: GestureDetector(
+                  onTap: () => Navigator.pop(ctx),
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                    child: const Icon(Icons.close, color: Colors.white, size: 24),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ).then((_) {
+        try {
+          fsYtCtrl.dispose();
+        } catch (_) {}
+        if (mounted && widget.isActive) {
+          ReelsPreloadManager.instance.resumeIndex(_currentIndex);
+        }
+      });
+      return;
+    }
+
+    if (videoUrl.isEmpty) {
+      if (mounted && widget.isActive) {
+        ReelsPreloadManager.instance.resumeIndex(_currentIndex);
+      }
+      return;
+    }
 
     showDialog(
       context: context,
       useSafeArea: false,
-      builder: (ctx) {
-        bool isPlaying = true;
-        return StatefulBuilder(
-          builder: (ctx, setPlayerState) => Scaffold(
-            backgroundColor: Colors.black,
-            body: Stack(
-              children: [
-                if (fsYtCtrl != null)
-                  Center(
-                    child: YoutubePlayer(
-                      controller: fsYtCtrl,
-                      showVideoProgressIndicator: reel['isLiveTv'] != true,
-                      progressIndicatorColor: const Color(0xFF00875A),
-                    ),
-                  )
-                else
-                  Center(
-                    child: AspectRatio(
-                      aspectRatio: 16 / 9,
-                      child: Container(
-                        color: Colors.black87,
-                        child: const Center(
-                          child: Icon(Icons.videocam_rounded, size: 70, color: Colors.white24),
-                        ),
-                      ),
-                    ),
-                  ),
-
-                // Close Button X (Top Left) من الصورة 3
-                Positioned(
-                  top: 40,
-                  left: 20,
-                  child: GestureDetector(
-                    onTap: () => Navigator.pop(ctx),
-                    child: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: const BoxDecoration(
-                        color: Colors.black45,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.close, color: Colors.white, size: 24),
-                    ),
-                  ),
-                ),
-
-                if (fsYtCtrl == null) ...[
-                // Center Pause/Play Button (دائرة بيضاء وزر إيقاف مؤقت) من الصورة 3
-                Center(
-                  child: GestureDetector(
-                    onTap: () {
-                      setPlayerState(() {
-                        isPlaying = !isPlaying;
-                      });
-                    },
-                    child: Container(
-                      width: 64,
-                      height: 64,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.black45,
-                        border: Border.all(color: Colors.white, width: 2),
-                      ),
-                      child: Center(
-                        child: Icon(
-                          isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                          color: Colors.white,
-                          size: 34,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-
-                // Bottom Timeline Scrubber (00:07 / 00:57) من الصورة 3
-                Positioned(
-                  bottom: 30,
-                  left: 20,
-                  right: 20,
-                  child: Row(
-                    children: [
-                      const Text(
-                        '00:07',
-                        style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: const LinearProgressIndicator(
-                            value: 0.14,
-                            minHeight: 4,
-                            backgroundColor: Colors.white30,
-                            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00875A)),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      const Text(
-                        '00:57',
-                        style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
-                      ),
-                    ],
-                  ),
-                ),
-                ],
-              ],
-            ),
-          ),
-        );
-      },
+      builder: (ctx) => _FullscreenReelVideoDialog(
+        videoUrl: videoUrl,
+        caption: (reel['caption'] ?? '').toString(),
+      ),
     ).then((_) {
-      try {
-        fsYtCtrl?.dispose();
-      } catch (_) {}
       if (mounted && widget.isActive) {
         ReelsPreloadManager.instance.resumeIndex(_currentIndex);
       }
@@ -2334,6 +2394,207 @@ class _YouTubeReelPlayerItemState extends State<YouTubeReelPlayerItem> {
                     Icons.play_arrow_rounded,
                     color: Colors.white,
                     size: 44,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FullscreenReelVideoDialog extends StatefulWidget {
+  final String videoUrl;
+  final String caption;
+
+  const _FullscreenReelVideoDialog({
+    required this.videoUrl,
+    required this.caption,
+  });
+
+  @override
+  State<_FullscreenReelVideoDialog> createState() => _FullscreenReelVideoDialogState();
+}
+
+class _FullscreenReelVideoDialogState extends State<_FullscreenReelVideoDialog> {
+  VideoPlayerController? _controller;
+  bool _hasError = false;
+  bool _showControls = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _initController();
+  }
+
+  Future<void> _initController() async {
+    try {
+      final uri = Uri.tryParse(widget.videoUrl);
+      final ctrl = (uri != null && (uri.scheme == 'http' || uri.scheme == 'https'))
+          ? VideoPlayerController.networkUrl(uri)
+          : VideoPlayerController.file(File(widget.videoUrl));
+      _controller = ctrl;
+      ctrl.addListener(_onTick);
+      await ctrl.initialize();
+      await ctrl.setLooping(true);
+      await ctrl.setVolume(1.0);
+      await ctrl.play();
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) setState(() => _hasError = true);
+    }
+  }
+
+  void _onTick() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _controller?.removeListener(_onTick);
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  String _fmt(Duration d) {
+    final totalSecs = d.inSeconds.clamp(0, 359999);
+    final mins = (totalSecs ~/ 60).toString().padLeft(2, '0');
+    final secs = (totalSecs % 60).toString().padLeft(2, '0');
+    return '$mins:$secs';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ctrl = _controller;
+    final initialized = ctrl != null && ctrl.value.isInitialized;
+    final isPlaying = initialized && ctrl.value.isPlaying;
+    final pos = initialized ? ctrl.value.position : Duration.zero;
+    final dur = initialized ? ctrl.value.duration : Duration.zero;
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() => _showControls = !_showControls),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (_hasError)
+              const Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.error_outline_rounded, color: Colors.white54, size: 48),
+                    SizedBox(height: 10),
+                    Text(
+                      'تعذر تشغيل الفيديو بملء الشاشة',
+                      style: TextStyle(color: Colors.white70, fontFamily: 'Dubai', fontSize: 15),
+                    ),
+                  ],
+                ),
+              )
+            else if (!initialized)
+              const Center(
+                child: CircularProgressIndicator(color: Color(0xFF00875A)),
+              )
+            else
+              Center(
+                child: AspectRatio(
+                  aspectRatio: ctrl.value.aspectRatio > 0 ? ctrl.value.aspectRatio : 9 / 16,
+                  child: VideoPlayer(ctrl),
+                ),
+              ),
+
+            // Close Button X (Top Left)
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: GestureDetector(
+                    onTap: () => Navigator.pop(context),
+                    child: Container(
+                      padding: const EdgeInsets.all(9),
+                      decoration: const BoxDecoration(
+                        color: Colors.black54,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.close_rounded, color: Colors.white, size: 24),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
+            // Center Play/Pause Toggle
+            if (initialized && (_showControls || !isPlaying))
+              Center(
+                child: GestureDetector(
+                  onTap: () {
+                    if (isPlaying) {
+                      ctrl.pause();
+                    } else {
+                      ctrl.play();
+                    }
+                    setState(() {});
+                  },
+                  child: Container(
+                    width: 66,
+                    height: 66,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.black54,
+                      border: Border.all(color: Colors.white, width: 2),
+                    ),
+                    child: Center(
+                      child: Icon(
+                        isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                        color: Colors.white,
+                        size: 36,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+            // Bottom Real Timeline Scrubber
+            if (initialized && _showControls)
+              Positioned(
+                bottom: MediaQuery.of(context).padding.bottom + 20,
+                left: 18,
+                right: 18,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withOpacity(0.55),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      Text(
+                        _fmt(pos),
+                        style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: VideoProgressIndicator(
+                          ctrl,
+                          allowScrubbing: true,
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          colors: const VideoProgressColors(
+                            playedColor: Color(0xFF00875A),
+                            bufferedColor: Colors.white38,
+                            backgroundColor: Colors.white24,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        _fmt(dur),
+                        style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                      ),
+                    ],
                   ),
                 ),
               ),

@@ -171,8 +171,14 @@ class ApiClient {
   /// Post a new comment on a video
   Future<Response> postVideoComment(int videoId, String comment) async {
     return await dio.post('/videos/$videoId/comments', data: {
+      'text': comment,
       'comment': comment,
     });
+  }
+
+  /// Delete a comment on a video (owner or admin)
+  Future<Response> deleteVideoComment(int videoId, int commentId) async {
+    return await dio.delete('/videos/$videoId/comments/$commentId');
   }
 
   /// Like / Unlike a video comment

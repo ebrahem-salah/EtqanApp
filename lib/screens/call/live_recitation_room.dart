@@ -102,6 +102,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
   bool _isPublishing = false;
   bool _hasJoinedZegoRoom = false;
   bool _hasEndedClass = false;
+  bool _isLeavingRoom = false;
   List<String> _activeCdnUrls = [];
   bool _notifiedLiveOnce = false;
   bool _useFrontCamera = true;
@@ -2072,157 +2073,264 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                           final eval = student['evaluation'] as Map<String, dynamic>?;
                           final bool isCurrentlyEvaluating = sid != null && sid == _activeEvalStudentId;
 
-                          return Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            decoration: BoxDecoration(
-                              color: isCurrentlyEvaluating
-                                  ? const Color(0xFFE8F5E9)
-                                  : (handRaised ? const Color(0xFFFFF8E1) : const Color(0xFFFAFAFA)),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
+                          return Directionality(
+                            textDirection: TextDirection.rtl,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              decoration: BoxDecoration(
                                 color: isCurrentlyEvaluating
-                                    ? const Color(0xFF00875A)
-                                    : (handRaised ? Colors.amber.shade700 : Colors.grey.shade200),
+                                    ? const Color(0xFFE8F5E9)
+                                    : (handRaised ? const Color(0xFFFFF8E1) : const Color(0xFFFAFAFA)),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: isCurrentlyEvaluating
+                                      ? const Color(0xFF00875A)
+                                      : (handRaised ? Colors.amber.shade700 : Colors.grey.shade200),
+                                ),
                               ),
-                            ),
-                            child: Row(
-                              children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    if (widget.isSheikh) ...[
-                                      ElevatedButton(
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: isCurrentlyEvaluating
-                                              ? const Color(0xFF005F3F)
-                                              : const Color(0xFF00875A),
-                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                          minimumSize: Size.zero,
-                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                        ),
-                                        onPressed: () {
-                                          Navigator.pop(bCtx);
-                                          _startEvaluatingStudent(student);
-                                        },
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  // Top Row: Avatar + Full Name & Status + Primary Evaluation CTA
+                                  Row(
+                                    children: [
+                                      CircleAvatar(
+                                        radius: 18,
+                                        backgroundColor: const Color(0xFF00875A).withOpacity(0.12),
                                         child: Text(
-                                          isCurrentlyEvaluating
-                                              ? 'يسمّع الآن'
-                                              : (eval != null ? 'تقييم التلاوة' : 'فتح المايك والتقييم'),
+                                          name.isNotEmpty ? String.fromCharCode(name.runes.first) : 'ط',
                                           style: const TextStyle(
                                             fontFamily: 'Dubai',
-                                            fontSize: 11,
-                                            color: Colors.white,
                                             fontWeight: FontWeight.bold,
+                                            color: Color(0xFF00875A),
                                           ),
                                         ),
                                       ),
-                                      if (sid != null) ...[
-                                        const SizedBox(height: 4),
-                                        Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            InkWell(
-                                              onTap: () async {
-                                                await _markStudentAttendance(student, 'absent');
-                                                if (ctx.mounted) setSheetState(() {});
-                                              },
-                                              borderRadius: BorderRadius.circular(8),
-                                              child: Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                                                decoration: BoxDecoration(
-                                                  color: eval?['attendance_status'] == 'absent'
-                                                      ? Colors.red.shade600
-                                                      : Colors.red.shade50,
-                                                  borderRadius: BorderRadius.circular(8),
-                                                  border: Border.all(color: Colors.red.shade300),
-                                                ),
-                                                child: Text(
-                                                  'غائب ❌',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Dubai',
-                                                    fontSize: 10,
-                                                    fontWeight: FontWeight.bold,
-                                                    color: eval?['attendance_status'] == 'absent'
-                                                        ? Colors.white
-                                                        : Colors.red.shade700,
-                                                  ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: GestureDetector(
+                                          onTap: sid == null
+                                              ? null
+                                              : () {
+                                                  Navigator.of(context).push(
+                                                    MaterialPageRoute(
+                                                      builder: (_) => StudentRecordScreen(
+                                                        studentId: sid,
+                                                        studentName: name,
+                                                      ),
+                                                    ),
+                                                  );
+                                                },
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                '${handRaised ? '✋ ' : ''}$name',
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontFamily: 'Dubai',
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 14,
+                                                  decoration: TextDecoration.underline,
                                                 ),
                                               ),
-                                            ),
-                                            const SizedBox(width: 4),
-                                            InkWell(
-                                              onTap: () async {
-                                                await _markStudentAttendance(student, 'not_recited');
-                                                if (ctx.mounted) setSheetState(() {});
-                                              },
-                                              borderRadius: BorderRadius.circular(8),
-                                              child: Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                                                decoration: BoxDecoration(
-                                                  color: eval?['attendance_status'] == 'not_recited'
-                                                      ? Colors.orange.shade700
-                                                      : Colors.orange.shade50,
-                                                  borderRadius: BorderRadius.circular(8),
-                                                  border: Border.all(color: Colors.orange.shade300),
-                                                ),
-                                                child: Text(
-                                                  'لم يُسمّع ⚠️',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Dubai',
-                                                    fontSize: 10,
-                                                    fontWeight: FontWeight.bold,
-                                                    color: eval?['attendance_status'] == 'not_recited'
-                                                        ? Colors.white
-                                                        : Colors.orange.shade900,
+                                              const SizedBox(height: 2),
+                                              Wrap(
+                                                spacing: 6,
+                                                runSpacing: 3,
+                                                children: [
+                                                  Text(
+                                                    isOnline ? 'متصل بالبث الآن 🟢' : 'مسجل بالحلقة',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Dubai',
+                                                      fontSize: 11,
+                                                      color: isOnline ? const Color(0xFF00875A) : Colors.grey.shade600,
+                                                    ),
                                                   ),
-                                                ),
+                                                  if (eval != null)
+                                                    Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                                      decoration: BoxDecoration(
+                                                        color: eval['attendance_status'] == 'absent'
+                                                            ? Colors.red.shade50
+                                                            : (eval['attendance_status'] == 'not_recited'
+                                                                ? Colors.orange.shade50
+                                                                : const Color(0xFFD3EADB)),
+                                                        borderRadius: BorderRadius.circular(8),
+                                                      ),
+                                                      child: Text(
+                                                        eval['attendance_status'] == 'absent' ||
+                                                                eval['attendance_status'] == 'not_recited'
+                                                            ? '${eval['scoreText']}'
+                                                            : '${eval['scoreText'] ?? 'تم التقييم'} ✓',
+                                                        style: TextStyle(
+                                                          fontFamily: 'Dubai',
+                                                          fontSize: 10,
+                                                          fontWeight: FontWeight.bold,
+                                                          color: eval['attendance_status'] == 'absent'
+                                                              ? Colors.red.shade700
+                                                              : (eval['attendance_status'] == 'not_recited'
+                                                                  ? Colors.orange.shade900
+                                                                  : const Color(0xFF00875A)),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  if (violations > 0)
+                                                    Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.red.shade50,
+                                                        borderRadius: BorderRadius.circular(8),
+                                                      ),
+                                                      child: Text(
+                                                        '⚠️ خروج: $violations',
+                                                        style: TextStyle(
+                                                          fontFamily: 'Dubai',
+                                                          fontSize: 10,
+                                                          fontWeight: FontWeight.bold,
+                                                          color: Colors.red.shade700,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                ],
                                               ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      if (widget.isSheikh) ...[
+                                        const SizedBox(width: 8),
+                                        ElevatedButton(
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: isCurrentlyEvaluating
+                                                ? const Color(0xFF005F3F)
+                                                : const Color(0xFF00875A),
+                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                          ),
+                                          onPressed: () {
+                                            Navigator.pop(bCtx);
+                                            _startEvaluatingStudent(student);
+                                          },
+                                          child: Text(
+                                            isCurrentlyEvaluating
+                                                ? 'يسمّع الآن'
+                                                : (eval != null ? 'تقييم' : 'فتح المايك'),
+                                            style: const TextStyle(
+                                              fontFamily: 'Dubai',
+                                              fontSize: 11,
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.bold,
                                             ),
-                                            const SizedBox(width: 4),
-                                            InkWell(
-                                              onTap: () {
-                                                IssueCertificateDialog.show(
-                                                  context,
-                                                  studentUserId: sid,
-                                                  studentName: name,
-                                                  classId: widget.classRoomId,
-                                                );
-                                              },
-                                              borderRadius: BorderRadius.circular(8),
-                                              child: Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                                                decoration: BoxDecoration(
-                                                  color: const Color(0xFFFFF8E1),
-                                                  borderRadius: BorderRadius.circular(8),
-                                                  border: Border.all(color: const Color(0xFFD4AF37)),
-                                                ),
-                                                child: const Text(
-                                                  'شهادة 🎖️',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Dubai',
-                                                    fontSize: 10,
-                                                    fontWeight: FontWeight.bold,
-                                                    color: Color(0xFF9A6D00),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
+                                          ),
                                         ),
                                       ],
                                     ],
-                                    if (!isSelfRow && targetUid != null) ...[
-                                      const SizedBox(height: 4),
-                                      Wrap(
-                                        spacing: 4,
-                                        runSpacing: 4,
-                                        children: [
+                                  ),
+
+                                  // Bottom Row: Responsive Wrap for All Secondary Actions (Never Overflows)
+                                  if ((widget.isSheikh && sid != null) || (!isSelfRow && targetUid != null)) ...[
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      children: [
+                                        if (widget.isSheikh && sid != null) ...[
+                                          InkWell(
+                                            onTap: () async {
+                                              await _markStudentAttendance(student, 'absent');
+                                              if (ctx.mounted) setSheetState(() {});
+                                            },
+                                            borderRadius: BorderRadius.circular(8),
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                              decoration: BoxDecoration(
+                                                color: eval?['attendance_status'] == 'absent'
+                                                    ? Colors.red.shade600
+                                                    : Colors.red.shade50,
+                                                borderRadius: BorderRadius.circular(8),
+                                                border: Border.all(color: Colors.red.shade300),
+                                              ),
+                                              child: Text(
+                                                'غائب ❌',
+                                                style: TextStyle(
+                                                  fontFamily: 'Dubai',
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: eval?['attendance_status'] == 'absent'
+                                                      ? Colors.white
+                                                      : Colors.red.shade700,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          InkWell(
+                                            onTap: () async {
+                                              await _markStudentAttendance(student, 'not_recited');
+                                              if (ctx.mounted) setSheetState(() {});
+                                            },
+                                            borderRadius: BorderRadius.circular(8),
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                              decoration: BoxDecoration(
+                                                color: eval?['attendance_status'] == 'not_recited'
+                                                    ? Colors.orange.shade700
+                                                    : Colors.orange.shade50,
+                                                borderRadius: BorderRadius.circular(8),
+                                                border: Border.all(color: Colors.orange.shade300),
+                                              ),
+                                              child: Text(
+                                                'لم يُسمّع ⚠️',
+                                                style: TextStyle(
+                                                  fontFamily: 'Dubai',
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: eval?['attendance_status'] == 'not_recited'
+                                                      ? Colors.white
+                                                      : Colors.orange.shade900,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          InkWell(
+                                            onTap: () {
+                                              IssueCertificateDialog.show(
+                                                context,
+                                                studentUserId: sid,
+                                                studentName: name,
+                                                classId: widget.classRoomId,
+                                              );
+                                            },
+                                            borderRadius: BorderRadius.circular(8),
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFFFF8E1),
+                                                borderRadius: BorderRadius.circular(8),
+                                                border: Border.all(color: const Color(0xFFD4AF37)),
+                                              ),
+                                              child: const Text(
+                                                'شهادة 🎖️',
+                                                style: TextStyle(
+                                                  fontFamily: 'Dubai',
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: Color(0xFF9A6D00),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                        if (!isSelfRow && targetUid != null) ...[
                                           if (_canOrganizeRoom) ...[
                                             InkWell(
                                               onTap: () => _muteOrUnmuteParticipant(targetUid, name, mute: true),
                                               borderRadius: BorderRadius.circular(8),
                                               child: Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                                 decoration: BoxDecoration(
                                                   color: Colors.blueGrey.shade50,
                                                   borderRadius: BorderRadius.circular(8),
@@ -2230,7 +2338,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                                                 ),
                                                 child: const Text(
                                                   'كتم 🔇',
-                                                  style: TextStyle(fontFamily: 'Dubai', fontSize: 10, fontWeight: FontWeight.bold),
+                                                  style: TextStyle(fontFamily: 'Dubai', fontSize: 10.5, fontWeight: FontWeight.bold),
                                                 ),
                                               ),
                                             ),
@@ -2238,7 +2346,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                                               onTap: () => _muteOrUnmuteParticipant(targetUid, name, mute: false),
                                               borderRadius: BorderRadius.circular(8),
                                               child: Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                                 decoration: BoxDecoration(
                                                   color: const Color(0xFFE8F5E9),
                                                   borderRadius: BorderRadius.circular(8),
@@ -2246,7 +2354,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                                                 ),
                                                 child: const Text(
                                                   'مايك 🎙️',
-                                                  style: TextStyle(fontFamily: 'Dubai', fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF00875A)),
+                                                  style: TextStyle(fontFamily: 'Dubai', fontSize: 10.5, fontWeight: FontWeight.bold, color: Color(0xFF00875A)),
                                                 ),
                                               ),
                                             ),
@@ -2259,7 +2367,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                                               },
                                               borderRadius: BorderRadius.circular(8),
                                               child: Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                                 decoration: BoxDecoration(
                                                   color: (!_cameraLockedUserIds.contains(targetUid) &&
                                                           (_allowStudentsCamera || _cameraAllowedUserIds.contains(targetUid)))
@@ -2280,7 +2388,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                                                       : 'إذن كاميرا 📷',
                                                   style: TextStyle(
                                                     fontFamily: 'Dubai',
-                                                    fontSize: 10,
+                                                    fontSize: 10.5,
                                                     fontWeight: FontWeight.bold,
                                                     color: (!_cameraLockedUserIds.contains(targetUid) &&
                                                             (_allowStudentsCamera || _cameraAllowedUserIds.contains(targetUid)))
@@ -2294,7 +2402,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                                               onTap: () => _confirmKickParticipant(bCtx, targetUid, name),
                                               borderRadius: BorderRadius.circular(8),
                                               child: Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                                 decoration: BoxDecoration(
                                                   color: Colors.red.shade50,
                                                   borderRadius: BorderRadius.circular(8),
@@ -2302,7 +2410,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                                                 ),
                                                 child: Text(
                                                   'طرد 🚪',
-                                                  style: TextStyle(fontFamily: 'Dubai', fontSize: 10, fontWeight: FontWeight.bold, color: Colors.red.shade800),
+                                                  style: TextStyle(fontFamily: 'Dubai', fontSize: 10.5, fontWeight: FontWeight.bold, color: Colors.red.shade800),
                                                 ),
                                               ),
                                             ),
@@ -2320,7 +2428,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                                             },
                                             borderRadius: BorderRadius.circular(8),
                                             child: Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                               decoration: BoxDecoration(
                                                 color: const Color(0xFFFFF3E0),
                                                 borderRadius: BorderRadius.circular(8),
@@ -2328,123 +2436,16 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
                                               ),
                                               child: Text(
                                                 'إبلاغ 🚩',
-                                                style: TextStyle(fontFamily: 'Dubai', fontSize: 10, fontWeight: FontWeight.bold, color: Colors.deepOrange.shade800),
+                                                style: TextStyle(fontFamily: 'Dubai', fontSize: 10.5, fontWeight: FontWeight.bold, color: Colors.deepOrange.shade800),
                                               ),
                                             ),
                                           ),
                                         ],
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: GestureDetector(
-                                    onTap: sid == null
-                                        ? null
-                                        : () {
-                                            Navigator.of(context).push(
-                                              MaterialPageRoute(
-                                                builder: (_) => StudentRecordScreen(
-                                                  studentId: sid,
-                                                  studentName: name,
-                                                ),
-                                              ),
-                                            );
-                                          },
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.end,
-                                      children: [
-                                        Text(
-                                          '${handRaised ? '✋ ' : ''}$name',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontFamily: 'Dubai',
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 14,
-                                            decoration: TextDecoration.underline,
-                                          ),
-                                        ),
-                                      const SizedBox(height: 2),
-                                      Wrap(
-                                        spacing: 6,
-                                        runSpacing: 2,
-                                        alignment: WrapAlignment.end,
-                                        children: [
-                                          if (violations > 0)
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                              decoration: BoxDecoration(
-                                                color: Colors.red.shade50,
-                                                borderRadius: BorderRadius.circular(8),
-                                              ),
-                                              child: Text(
-                                                '⚠️ خروج: $violations',
-                                                style: TextStyle(
-                                                  fontFamily: 'Dubai',
-                                                  fontSize: 10,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: Colors.red.shade700,
-                                                ),
-                                              ),
-                                            ),
-                                          if (eval != null)
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                              decoration: BoxDecoration(
-                                                color: eval['attendance_status'] == 'absent'
-                                                    ? Colors.red.shade50
-                                                    : (eval['attendance_status'] == 'not_recited'
-                                                        ? Colors.orange.shade50
-                                                        : const Color(0xFFD3EADB)),
-                                                borderRadius: BorderRadius.circular(8),
-                                              ),
-                                              child: Text(
-                                                eval['attendance_status'] == 'absent' ||
-                                                        eval['attendance_status'] == 'not_recited'
-                                                    ? '${eval['scoreText']}'
-                                                    : '${eval['scoreText'] ?? 'تم التقييم'} ✓',
-                                                style: TextStyle(
-                                                  fontFamily: 'Dubai',
-                                                  fontSize: 10,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: eval['attendance_status'] == 'absent'
-                                                      ? Colors.red.shade700
-                                                      : (eval['attendance_status'] == 'not_recited'
-                                                          ? Colors.orange.shade900
-                                                          : const Color(0xFF00875A)),
-                                                ),
-                                              ),
-                                            ),
-                                          Text(
-                                            isOnline ? 'متصل بالبث الآن 🟢' : 'مسجل بالحلقة',
-                                            style: TextStyle(
-                                              fontFamily: 'Dubai',
-                                              fontSize: 11,
-                                              color: isOnline ? const Color(0xFF00875A) : Colors.grey.shade600,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                ),
-                                const SizedBox(width: 10),
-                                CircleAvatar(
-                                  radius: 18,
-                                  backgroundColor: const Color(0xFF00875A).withOpacity(0.12),
-                                  child: Text(
-                                    name.isNotEmpty ? String.fromCharCode(name.runes.first) : 'ط',
-                                    style: const TextStyle(
-                                      fontFamily: 'Dubai',
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF00875A),
+                                      ],
                                     ),
-                                  ),
-                                ),
-                              ],
+                                  ],
+                                ],
+                              ),
                             ),
                           );
                         },
@@ -3569,7 +3570,56 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
     );
   }
 
+  Future<void> _autoCloseRoomIfEmpty() async {
+    if (_hasEndedClass || widget.classRoomId == null) return;
+    if (_remoteUsers.isNotEmpty) return;
+    _hasEndedClass = true;
+    try {
+      await _apiClient
+          .endClass(
+            widget.classRoomId!,
+            autoCloseEmpty: true,
+            liveCount: 0,
+          )
+          .timeout(const Duration(seconds: 4));
+    } catch (_) {}
+  }
+
+  Future<void> _leaveRoomGracefully() async {
+    if (_isLeavingRoom) return;
+    _isLeavingRoom = true;
+    try {
+      if (_isRecording) {
+        await _stopMixedAudioRecording();
+        if (widget.classRoomId != null && _pendingRecordingPath != null) {
+          await _uploadRecordingToServer(keepOpen: true);
+        }
+      }
+      try {
+        await ZegoExpressEngine.instance.stopPreview();
+        if (_isPublishing) {
+          final streamId = 'stream_${widget.roomId}_$_zegoUserId';
+          if (_activeCdnUrls.isNotEmpty) {
+            await _clearCdnRelays(streamId);
+          }
+          await ZegoExpressEngine.instance.stopPublishingStream();
+          _isPublishing = false;
+        }
+      } catch (_) {}
+      await _autoCloseRoomIfEmpty();
+    } finally {
+      if (mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+    }
+  }
+
   Future<void> _stopCallPublish() async {
+    // إذا لم يكن هناك أي مشارك آخر داخل الحلقة، إغلاق المكالمة يغلق الحلقة تلقائياً ويخرج بنظافة
+    if (_remoteUsers.isEmpty && widget.classRoomId != null) {
+      await _leaveRoomGracefully();
+      return;
+    }
     if (_isRecording) {
       await _stopMixedAudioRecording();
       if (widget.classRoomId != null && _pendingRecordingPath != null) {
@@ -3600,9 +3650,8 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
   }
 
   Future<void> _destroyZego() async {
-    // عند مغادرة أي غرفة مفتوحة ولا يوجد فيها أي متصل آخر، أُغلقها تلقائياً على السيرفر
-    if (_hasJoinedZegoRoom &&
-        !_hasEndedClass &&
+    // احتياطي: عند تدمير الشاشة دون وجود أي متصل آخر في الحلقة، أُغلقها تلقائياً على السيرفر
+    if (!_hasEndedClass &&
         _remoteUsers.isEmpty &&
         widget.classRoomId != null) {
       _hasEndedClass = true;
@@ -3826,15 +3875,18 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: !(_strictExamMode && !widget.isSheikh),
+      canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _strictExamMode && !widget.isSheikh) {
+        if (didPop) return;
+        if (_strictExamMode && !widget.isSheikh) {
           AppFeedback.showError(
             context,
             'وضع التسميع المشدد 🔒',
             'لا يمكن الخروج من الغرفة أثناء التسميع المشدد إلا بعد إنهاء الشيخ للوضع',
           );
+          return;
         }
+        _leaveRoomGracefully();
       },
       child: Directionality(
         textDirection: TextDirection.rtl,
@@ -4110,7 +4162,7 @@ class _LiveRecitationRoomState extends State<LiveRecitationRoom> with WidgetsBin
           Row(
             children: [
               GestureDetector(
-                onTap: () => Navigator.pop(context),
+                onTap: _leaveRoomGracefully,
                 child: Container(
                   width: 38,
                   height: 38,
